@@ -4,6 +4,8 @@ services:
     name: us-quote-desk
     runtime: docker
     plan: free
+    autoDeploy: true   # every push to main updates the live site by itself
+    branch: main
     healthCheckPath: /healthz
     buildFilter:
       ignoredPaths:
@@ -23,5 +25,5 @@ services:
         sync: false
       - key: FEDEX_ACCOUNT_NUMBER
         sync: false
-      - key: FEDEX_ENV
-        value: sandbox   # change to production once the company account keys are in
+      - key: OPENTAXRATE_KEY
+        sync: false   # optional: raises the street-level tax lookup limit

@@ -48,14 +48,14 @@ const SRC = {
 
 const r6 = (n) => Math.round(n * 1e6) / 1e6;
 const cache = new Map(); // address key -> {at, value}
-const TTL = 24 * 3600e3;
+const TTL = 7 * 24 * 3600e3; // local rates change at most once a quarter
 let otrPausedUntil = 0;
 
-async function get(url, { timeout = 12000, text = false } = {}) {
+async function get(url, { timeout = 12000, text = false, headers = {} } = {}) {
   const ctl = new AbortController();
   const t = setTimeout(() => ctl.abort(), timeout);
   try {
-    const r = await fetch(url, { signal: ctl.signal, headers: { 'User-Agent': 'quote-desk/1.0', Accept: text ? '*/*' : 'application/json' } });
+    const r = await fetch(url, { signal: ctl.signal, headers: { 'User-Agent': 'quote-desk/1.0', Accept: text ? '*/*' : 'application/json', ...headers } });
     const body = text ? await r.text() : await r.json().catch(() => null);
     return { ok: r.ok, status: r.status, body, headers: r.headers };
   } finally { clearTimeout(t); }
@@ -106,17 +106,41 @@ async function washington(addr) {
   return { rate, jurisdiction: `${titleCase(name)}, Washington (location code ${attr('response', 'loccode')})`, parts: [{ kind: 'state', name: 'Washington', rate: 0.065 }, { kind: 'local', name: titleCase(name), rate: r6(rate - 0.065) }], precision: code === '0' || code === '2' ? 'address' : 'zip', source: SRC.WA, zip: attr('addressline', 'zip') };
 }
 
-async function openTaxRate(addr) {
-  if (Date.now() < otrPausedUntil) return { busy: true };
+// OpenTaxRate is free and keyless, so calls go one at a time with a short gap,
+// and a "slow down" answer is waited out (up to about 20 seconds) instead of
+// falling back to a less exact rate.
+let otrChain = Promise.resolve(); let otrLast = 0;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+function openTaxRate(addr) {
+  const job = otrChain.then(() => openTaxRateNow(addr));
+  otrChain = job.catch(() => {});
+  return job;
+}
+async function openTaxRateNow(addr) {
   const qs = new URLSearchParams({ street: addr.line1, city: addr.city, state: addr.state, zip: addr.zip.slice(0, 5) });
-  const headers = process.env.OPENTAXRATE_KEY ? `&key=${encodeURIComponent(process.env.OPENTAXRATE_KEY)}` : '';
-  const r = await get('https://api.opentaxrate.com/v1/rate?' + qs + headers);
-  if (r.status === 429) { otrPausedUntil = Date.now() + (Number(r.headers.get('retry-after')) || 60) * 1000; return { busy: true }; }
-  const b = r.body;
-  if (!r.ok || !b || typeof b.rate !== 'number') return null;
-  // zip_area with settled jurisdictions means every part of the ZIP has the same rate.
-  const precise = ['street', 'zip4', 'map', 'authority', 'statewide'].includes(b.match) || (b.match === 'zip_area' && b.jurisdictions === 'settled');
-  return { rate: b.rate, parts: (b.parts || []).map((p) => ({ kind: p.kind, name: p.name, rate: p.rate })), jurisdiction: [...new Set((b.parts || []).filter((p) => p.kind !== 'state').map((p) => titleCase(p.name)))].join(', ') || stateName(addr.state), precision: precise && b.jurisdictions !== 'ambiguous' ? 'address' : 'zip', source: SRC.otr, alternatives: (b.alternatives || []).map((a) => a.rate) };
+  let waited = 0;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    if (Date.now() < otrPausedUntil) {
+      const wait = otrPausedUntil - Date.now();
+      if (waited + wait > 25000) return { busy: true, retryAfter: Math.ceil(wait / 1000) };
+      await sleep(wait); waited += wait;
+    }
+    const gap = 700 - (Date.now() - otrLast); if (gap > 0) await sleep(gap);
+    otrLast = Date.now();
+    let r;
+    try { r = await get('https://api.opentaxrate.com/v1/rate?' + qs, { headers: process.env.OPENTAXRATE_KEY ? { 'x-api-key': process.env.OPENTAXRATE_KEY } : {} }); } catch { if (attempt < 1) { await sleep(1500); continue; } return null; }
+    if (r.status === 429 || r.status >= 500) {
+      const ra = Number(r.headers.get('retry-after')) || (r.status === 429 ? 5 : 2);
+      otrPausedUntil = Date.now() + ra * 1000;
+      continue;
+    }
+    const b = r.body;
+    if (!r.ok || !b || typeof b.rate !== 'number') return null;
+    // zip_area with settled jurisdictions means every part of the ZIP has the same rate.
+    const precise = ['street', 'zip4', 'map', 'authority', 'statewide'].includes(b.match) || (b.match === 'zip_area' && b.jurisdictions === 'settled');
+    return { rate: b.rate, parts: (b.parts || []).map((p) => ({ kind: p.kind, name: p.name, rate: p.rate })), jurisdiction: [...new Set((b.parts || []).filter((p) => p.kind !== 'state').map((p) => titleCase(p.name)))].join(', ') || stateName(addr.state), precision: precise && b.jurisdictions !== 'ambiguous' ? 'address' : 'zip', source: SRC.otr, alternatives: (b.alternatives || []).map((a) => a.rate) };
+  }
+  return { busy: true, retryAfter: Math.max(5, Math.ceil((otrPausedUntil - Date.now()) / 1000)) };
 }
 
 function sstZip(addr, date) {
@@ -147,7 +171,7 @@ export async function taxRate(address, { date = new Date().toISOString().slice(0
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < TTL) return hit.value;
   const value = await resolve(addr, date);
-  if (value.ok && value.precision !== 'state') cache.set(key, { at: Date.now(), value });
+  if (value.ok && value.precision !== 'state' && !value.retryAfter) cache.set(key, { at: Date.now(), value });
   return value;
 }
 
@@ -182,15 +206,16 @@ async function resolve(addr, date) {
 
   let otr = null;
   try { otr = await openTaxRate(addr); tried.push(SRC.otr); } catch { otr = null; }
-  if (otr?.busy) notes.push('The free address-level tax service is busy right now. Try "Check again" in a minute for a street-level rate.');
+  const retry = otr?.busy ? { retryAfter: otr.retryAfter || 60 } : {};
+  if (otr?.busy) notes.push('The street-level tax service asked us to wait a moment. The desk checks again automatically.');
   const sst = sstZip(addr, date); if (sst) tried.push(SRC.sst);
   if (otr && !otr.busy && otr.precision === 'address') {
     if (sst && Math.abs(sst.rate - otr.rate) > 0.0001) notes.push(`The state's ZIP table gives ${(sst.rate * 100).toFixed(3)}% for this ZIP. The street-level rate (${(otr.rate * 100).toFixed(3)}%) is used because ZIP codes can cross city and district lines.`);
     if (otr.alternatives?.length) notes.push('The address sits near a tax boundary. Other possible rates: ' + otr.alternatives.map((x) => (x * 100).toFixed(3) + '%').join(', ') + '.');
     return done(otr);
   }
-  if (sst) return done({ ...sst, notes: notes.concat('This rate is from the state\'s official ZIP code table. A street-level check was not available, so confirm it if the customer questions it.') });
+  if (sst) return done({ ...sst, ...retry, notes: notes.concat(otr?.busy ? 'Until then the rate is from the state\'s official ZIP code table.' : 'This rate is from the state\'s official ZIP code table. A street-level check was not available, so confirm it if the customer questions it.') });
   if (otr && !otr.busy) return done({ ...otr, precision: 'zip' });
   notes.push(`Only the ${stateName(addr.state)} state rate is known. City, county and district taxes could not be looked up, so the quote will say tax is extra instead of showing an amount.`);
-  return done({ rate: STATE_RATES[addr.state], precision: 'state', jurisdiction: stateName(addr.state) + ' (state rate only)', parts: [{ kind: 'state', name: stateName(addr.state), rate: STATE_RATES[addr.state] }], source: `${stateName(addr.state)} state rate (local taxes not included)` });
+  return done({ ...retry, rate: STATE_RATES[addr.state], precision: 'state', jurisdiction: stateName(addr.state) + ' (state rate only)', parts: [{ kind: 'state', name: stateName(addr.state), rate: STATE_RATES[addr.state] }], source: `${stateName(addr.state)} state rate (local taxes not included)` });
 }

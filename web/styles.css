@@ -324,7 +324,7 @@ input[type=search] { min-height: 38px; }
 .state-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 0 12px; margin: 8px 0 12px; }
 .state-grid .check { font-size: 13.5px; padding: 4px 0; }
 .pack-list { display: grid; gap: 6px; max-height: 520px; overflow: auto; padding-right: 4px; }
-.pack-row { display: grid; grid-template-columns: minmax(160px, 1fr) 2fr; gap: 12px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line-2); }
+.pack-row { display: grid; grid-template-columns: minmax(180px, 1fr) 2fr minmax(140px, 1fr); gap: 12px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line-2); }
 .pack-row select { min-height: 36px; padding-top: 6px; padding-bottom: 6px; font-size: 14px; }
 
 /* ---------- toast + dialog */
@@ -381,3 +381,4 @@ dialog#preview::backdrop { background: rgba(15, 27, 45, .55); }
   .recent-row { flex-wrap: wrap; }
 }
 @media print { .top, .step-nav, .side, .stepper { display: none; } }
+.card-bd .lead { padding: 0 0 12px; }

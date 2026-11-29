@@ -12,7 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { fedexRates, fedexConfigured } from './fedex.js';
+import { fedexRates, fedexLive } from './fedex.js';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const DATA = JSON.parse(fs.readFileSync(path.join(DIR, 'data/fedex-data.json'), 'utf8'));
@@ -107,12 +107,12 @@ export async function freightQuote(input) {
   const cartons = pk.reduce((s, p) => s + p.count, 0);
 
   // Live account rate when the company's production FedEx keys are configured.
-  if (fedexConfigured() && process.env.FEDEX_ENV !== 'sandbox') {
+  if (fedexLive()) {
     try {
       const live = await fedexRates({ zip, state: input.state, city: input.city, residential: !!input.residential, boxes: input.packages.map((p) => ({ count: p.count, dimsCm: p.dimsCm, weight: p.weightKg })), declaredValue: input.declaredValue });
       if (live.ok) {
         const wanted = ['FEDEX_GROUND', 'GROUND_HOME_DELIVERY', 'FEDEX_2_DAY', 'STANDARD_OVERNIGHT', 'FEDEX_EXPRESS_SAVER', 'PRIORITY_OVERNIGHT'];
-        const services = live.rates.filter((r) => wanted.includes(r.service)).map((r) => ({ id: r.service, name: r.serviceName, amount: usd(r.amount), transit: r.transit, surcharges: [] }));
+        const services = live.rates.filter((r) => wanted.includes(r.service)).map((r) => ({ id: r.service, name: r.serviceName, amount: usd(r.amount), base: usd(r.base), listAmount: r.listAmount, transit: r.transit || (r.zone ? `zone ${r.zone}` : ''), surcharges: r.surcharges.filter((x) => x.amount) }));
         const rec = services.find((s) => /GROUND/.test(s.id)) || services[0];
         return { ok: true, mode: 'account', label: 'FedEx account rate', services, recommended: rec?.id, packages: pk, cartons, notes, missing: [], sources: { rates: 'FedEx Rate API, Advanced Navigation Corp. account' } };
       }
@@ -124,7 +124,7 @@ export async function freightQuote(input) {
   if (!zone) return { ok: false, missing: [`a FedEx zone for ZIP ${zip}. Alaska, Hawaii, Puerto Rico and military addresses are not in the published contiguous US zone chart`], notes, packages: pk };
   if (day < DATA.effective || day > DATA.through) return { ok: false, missing: [`FedEx list rates for ${day}. The rates in the app run from ${DATA.effective} to ${DATA.through}. Load the new FedEx rate file in Settings`], notes, packages: pk };
   const odd = pk.filter((p) => !p.standard || p.billableLb > 150);
-  if (odd.length) return { ok: false, oversize: true, missing: [`the ${odd.map((p) => `${p.name} box is ${p.issues.join(', ') || 'over 150 lb'}`).join(' and the ')}. FedEx adds handling charges for boxes this size that the published list rate does not cover, so get a quote from FedEx (fedex.com or the FedEx account rep) and enter it with "Use a different figure"`], notes, packages: pk };
+  if (odd.length) return { ok: false, oversize: true, missing: [`the ${odd.map((p) => `${/\b(box|case)$/i.test(p.name) ? p.name : p.name + " box"} is ${p.issues.join(', ') || 'over 150 lb'}`).join(' and the ')}. FedEx adds handling charges for boxes this size that the published list rate does not cover, so get a quote from FedEx (fedex.com or the FedEx account rep) and enter it with "Use a different figure"`], notes, packages: pk };
 
   await refreshFuel();
   const fuel = within(day, [...(input.fuel || []), ...fetchedFuel, ...KNOWN_FUEL]);

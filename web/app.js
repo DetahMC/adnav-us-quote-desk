@@ -7,7 +7,7 @@ import { parseSalesforceItems, US_STATES } from './core/salesforce.js';
 import { newQuote, fromSalesforce, deriveNames, todayISO, stateName } from './core/model.js';
 import { evaluate, contentHash } from './core/rules.js';
 import { buildPackage, sharepointPath, approvalKey, isApproved, safe } from './core/package.js';
-import { loadPackaging, packOrder, setPackagingOverrides, packagingInfo } from './core/packaging.js';
+import { loadPackaging, packOrder, setPackagingOverrides, packagingInfo, guideGroupFor } from './core/packaging.js';
 import { loadLeadTimes, suggestLeadTime, leadTimeSource } from './core/leadtime.js';
 import { deriveTax } from './core/tax.js';
 import * as store from './core/store.js';
@@ -274,11 +274,14 @@ async function runTax(force) {
   const key = taxKeyOf(); const lk = Q._taxLookup || {};
   if (!force && lk.key === key && (lk.result || lk.pending)) return;
   const qid = Q.id;
-  Q._taxLookup = { key, pending: true }; refresh();
+  Q._taxLookup = { key, pending: true, retries: lk.retries || 0, result: force === 'auto' ? lk.result : undefined }; if (force !== 'auto') refresh();
   try {
     const r = await fetch('api/tax', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ street: a.street, city: a.city, state: a.state, zip: a.zip }) }).then((x) => x.json());
     if (!Q || Q.id !== qid || taxKeyOf() !== key) return;
-    Q._taxLookup = { key, result: r, at: Date.now() };
+    const retries = force === 'auto' ? (lk.retries || 0) + 1 : 0;
+    Q._taxLookup = { key, result: r, at: Date.now(), retries };
+    // The street-level service asked us to wait: check again by itself, a few times at most.
+    if (r && r.retryAfter && retries < 4) { clearTimeout(runTax.t); runTax.t = setTimeout(() => { if (Q && Q.id === qid && taxKeyOf() === key) runTax('auto'); }, (r.retryAfter + 2) * 1000); }
   } catch { if (Q && Q.id === qid) Q._taxLookup = { key, error: 'the tax lookup could not be reached' }; }
   refresh(true);
 }
@@ -470,7 +473,7 @@ function lineNote(l) {
 }
 function packOptions(sel) {
   const { boxes, groups } = packagingInfo();
-  return `<option value="">Choose</option><optgroup label="Its own box, one per unit">${Object.entries(boxes).map(([b, d]) => `<option value="box:${esc(b)}" ${sel === 'box:' + b ? 'selected' : ''}>${esc(b)} box (${d.dims.join(' × ')} cm, ${d.weight} kg packed)</option>`).join('')}</optgroup>
+  return `<option value="">Choose</option><optgroup label="Its own box, one per unit">${Object.entries(boxes).map(([b, d]) => `<option value="box:${esc(b)}" ${sel === 'box:' + b ? 'selected' : ''}>${esc(boxName(b))} (${d.dims.join(' × ')} cm, ${d.weight} kg packed)</option>`).join('')}</optgroup>
     <optgroup label="Packed together with similar items">${Object.entries(groups).map(([g, d]) => `<option value="${esc(g)}" ${sel === g ? 'selected' : ''}>Same as ${esc(d.label)}</option>`).join('')}</optgroup>
     <option value="none" ${sel === 'none' ? 'selected' : ''}>Nothing to ship (service, licence, warranty, document)</option>`;
 }
@@ -485,9 +488,10 @@ function leadPackHtml(ev) {
   const packHtml = (pack.unknown.length ? pack.unknown.map((p) => `<div class="unknown-part">${note('warn', `How does <b>${esc(p)}</b> ship? It is not in the packaging guide yet. Choose once and it is remembered for everyone.`)}
       <div class="grid tight"><div class="f c8"><label for="pk_${esc(p)}">Packing for ${esc(p)}</label><select id="pk_${esc(p)}" data-pack-part="${esc(p)}">${packOptions('')}</select></div>
       <div class="c4 end"><button class="btn" data-action="save-pack" data-part="${esc(p)}">Save</button></div></div></div>`).join('') : '')
-    + (pack.boxes.length ? `<div class="boxes">${pack.boxes.map((b) => `<div class="box-chip"><b>${b.count} × ${esc(b.box)} box</b><span>${b.dims} cm · ${b.weight} kg each</span></div>`).join('')}</div><p class="small muted">From the shipping packaging guide. About ${pack.totalWeight} kg in total.</p>` : (!pack.unknown.length ? '<p class="small muted">Nothing to ship for these lines.</p>' : ''));
+    + (pack.boxes.length ? `<div class="boxes">${pack.boxes.map((b) => `<div class="box-chip"><b>${b.count} × ${esc(boxName(b.box))}</b><span>${b.dims} cm · ${b.weight} kg each</span></div>`).join('')}</div><p class="small muted">From the shipping packaging guide. About ${pack.totalWeight} kg in total.</p>` : (!pack.unknown.length ? '<p class="small muted">Nothing to ship for these lines.</p>' : ''));
   return { lead, packHtml };
 }
+const boxName = (b) => (/\b(box|case)$/i.test(b) ? b : `${b} box`);
 function stepItems(ev) {
   const byIndex = new Map(ev.calc.lines.map((l) => [l.index, l]));
   let k = -1;
@@ -532,7 +536,7 @@ function stepDelivery(ev) {
     if (sh.pending) ship = '<div class="loading-line"><span class="spinner sm"></span> Working out FedEx shipping…</div>';
     else if (r && r.ok && sh.status === 'confirmed') {
       ship = `<div class="services">${r.services.map((s) => `<label class="service ${sh.service === s.id ? 'on' : ''}"><input type="radio" name="svc" data-action="svc" value="${esc(s.id)}" ${sh.service === s.id ? 'checked' : ''}><span class="grow"><b>${esc(s.name)}</b>${s.id === r.recommended ? ' <span class="pill ok">Recommended</span>' : ''}<small>${esc(s.transit)}</small></span><b class="amt">${money(s.amount)}</b></label>`).join('')}</div>
-        <details class="breakdown"><summary>How this was worked out</summary><ul>${(r.packages || []).map((p) => `<li>${p.count} × ${esc(p.name)} box, ${p.inches.join(' × ')} in, ${p.actualLb} lb actual, ${p.dimLb} lb dimensional: billed at ${p.billableLb} lb each</li>`).join('')}
+        <details class="breakdown"><summary>How this was worked out</summary><ul>${(r.packages || []).map((p) => `<li>${p.count} × ${esc(boxName(p.name))}, ${p.inches.join(' × ')} in, ${p.actualLb} lb actual, ${p.dimLb} lb dimensional: billed at ${p.billableLb} lb each</li>`).join('')}
           <li>${esc(sh.detail || '')}</li>${(r.notes || []).map((n) => `<li>${esc(n)}</li>`).join('')}${r.mode === 'list' && r.rateFile ? `<li>FedEx standard list rates ${esc(longDate(r.rateFile.effective))} to ${esc(longDate(r.rateFile.through))}; fuel surcharge for the week of ${esc(longDate((r.fuelWeek || [])[0] || ''))}.</li>` : ''}</ul></details>
         <p class="small muted">${r.mode === 'list' ? 'FedEx published list rate: what FedEx charges without an account discount. Once the company FedEx account is connected, quotes use the account rate.' : 'FedEx account rate for these boxes.'}</p>`;
     } else ship = note('warn', r && r.oversize ? `This order needs a quote from FedEx: ${esc(sh.missing)}.` : `Shipping could not be worked out: ${esc(sh.missing || 'unknown reason')}.`) + (fl.error || (r && !r.ok && !r.oversize) ? '<button class="btn" data-action="freight-retry">Try again</button> ' : '');
@@ -776,6 +780,7 @@ function coerce(path, el) {
 const STRUCTURAL = /^(deliveryTerm|paymentTerms|ownerId|shipTo\.state|rates\.validityDays|lines\.\d+\.approver)$/;
 function onInput(e) {
   const el = e.target;
+  if (el.dataset.action === 'pk-find') { const t = el.value.trim().toUpperCase(); document.querySelectorAll('.pack-row').forEach((r) => r.classList.toggle('hidden', !!t && !r.dataset.part.toUpperCase().includes(t))); return; }
   if (!Q) return;
   const path = el.dataset.path; if (!path) return;
   if (el.type === 'checkbox' || el.type === 'radio' || el.tagName === 'SELECT') return;
@@ -897,8 +902,13 @@ async function saveOwnerProfile() {
   const o = (CFG.owners || []).find((x) => x.id === Q.ownerId); if (!o) return;
   const upd = { ...o };
   document.querySelectorAll('[data-owner-field]').forEach((el) => { if (el.value.trim()) upd[el.dataset.ownerField] = el.value.trim(); });
-  const list = (CFG.owners || []).map((x) => (x.id === o.id ? upd : x));
-  if (await saveShared('owners', { value: list })) { toast(`Saved to ${o.name}'s profile.`); save(); rerenderStep(); }
+  if (!SERVER.ok) return toast('Profiles can only be saved when the site runs on its server.');
+  try {
+    const r = await fetch(`api/owner/${encodeURIComponent(o.id)}/contact`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: upd.title, email: upd.email, phone: upd.phone, base: (SHARED.owners && SHARED.owners.length) ? undefined : CFG.owners }) });
+    const j = await r.json();
+    if (!r.ok || !j.ok) return toast(`Could not save: ${j.error || r.status}`, 6000);
+    SHARED = j.data || SHARED; mergeCfg(); toast(`Saved to ${o.name}'s profile.`); save(); rerenderStep();
+  } catch (e) { toast(`Could not save: ${e.message}`, 6000); }
 }
 async function savePacking(part) {
   const sel = document.querySelector(`[data-pack-part="${CSS.escape(part)}"]`);
@@ -981,6 +991,7 @@ function renderSettings(tab) {
   app.innerHTML = `<div class="page settings"><div class="qhead"><div class="grow"><div class="eyebrow">Admin</div><h1>Settings</h1></div></div>
     <p class="muted">${esc(where)} They apply to every quote from now on.</p>
     <div class="tabs" role="tablist">${SET_TABS.map(([id, t]) => `<a role="tab" aria-selected="${tab === id}" class="${tab === id ? 'on' : ''}" href="#/settings/${id}">${t}</a>`).join('')}</div>
+    <p class="small muted">${SERVER.version ? `Site version ${esc(SERVER.version)}. ` : ''}The site updates itself within a few minutes of every change pushed to GitHub.</p>
     <div class="settings-body">${({ owners: setOwners, tax: setTax, shipping: setShipping, company: setCompany, backup: setBackup }[tab] || setOwners)()}</div></div>`;
 }
 function setOwners() {
@@ -1016,13 +1027,16 @@ function setShipping() {
   const fuel = CFG.shipping.fuel || [];
   const ov = (CFG.packaging || {}).overrides || {};
   const unmapped = allParts().map((p) => p.part).filter((p) => !ov[p.toUpperCase()] && packOrder([{ part: p, qty: 1 }]).unknown.length);
-  return card('FedEx', `<p class="lead">${SERVER.fedexMode === 'production' ? 'The company FedEx account is connected, so quotes use the account rate.' : 'Quotes use the FedEx published list rates for 2026. To quote the company account rate, put the production FedEx keys and the account number on the host (see the README).'}</p>
+  return card('FedEx', `<p class="lead">${SERVER.fedex ? 'The company FedEx account is connected: every quote asks FedEx for the account rate for its boxes.' : 'Every quote is priced from its boxes with the FedEx 2026 published list rates (zones from Huntsville, dimensional weight, residential, delivery-area, demand, fuel and declared-value charges). Once the company FedEx account is connected, quotes ask FedEx directly for the account rate instead.'}</p>
+      <div class="row-btns"><button class="btn" data-action="set-fedex-check">Test the FedEx connection</button></div><div id="fedex-status"></div>
+      ${SERVER.fedex ? '' : `<details class="breakdown"><summary>How to connect the company FedEx account (about 10 minutes)</summary><ol class="small"><li>Sign in at developer.fedex.com with the FedEx login that manages the company shipping account.</li><li>Open the project that has the Rate API (the one the current test keys came from) and choose <b>Production key</b>. FedEx asks for the company's 9-digit FedEx account number and links it.</li><li>On Render, open the site's <b>Environment</b> page and set FEDEX_CLIENT_ID, FEDEX_CLIENT_SECRET and FEDEX_ACCOUNT_NUMBER to the production values, and delete FEDEX_ENV. Save; the site restarts by itself.</li><li>Come back here and press <b>Test the FedEx connection</b>.</li></ol></details>`}
       <div class="sub-head">Fuel surcharge</div><p class="small muted">FedEx changes it every week (<a href="https://www.fedex.com/en-us/shipping/fuel-surcharge.html" target="_blank" rel="noopener">FedEx fuel surcharge page</a>). The site tries to read it automatically and has the weeks up to 6 December 2026 built in. Add newer weeks here if a quote says the fuel surcharge is missing.</p>
       <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Week starting</th><th>Week ending</th><th>Ground %</th><th>Express %</th><th></th></tr></thead><tbody>
       ${fuel.map((r, i) => `<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td>${(r[2] * 100).toFixed(2)}</td><td>${(r[3] * 100).toFixed(2)}</td><td><button class="btn link small danger" data-action="set-fuel-del" data-i="${i}">Remove</button></td></tr>`).join('')}
       <tr><td><input type="date" id="fu-a" aria-label="Week starting"></td><td><input type="date" id="fu-b" aria-label="Week ending"></td><td><input id="fu-g" inputmode="decimal" placeholder="28.75" aria-label="Ground percent"></td><td><input id="fu-e" inputmode="decimal" placeholder="30.00" aria-label="Express percent"></td><td><button class="btn small" data-action="set-fuel-add">Add</button></td></tr></tbody></table></div>`)
-    + card('Packing for parts the guide does not cover', `<p class="lead">${unmapped.length ? `${unmapped.length} price-list parts are not in the shipping packaging guide. Set how each one ships once, and every quote can work out freight for it. Warranties, services, licences and certificates are already set to ship nothing.` : 'Every price-list part has its packing set.'}</p>
-      <div class="pack-list">${[...unmapped, ...Object.keys(ov)].map((p) => `<div class="pack-row"><label class="mono" for="ov_${esc(p)}">${esc(p)}</label><select id="ov_${esc(p)}" data-ovr="${esc(p)}">${packOptions(ov[p.toUpperCase()] || '').replace('<option value="">Choose</option>', '<option value="">Not set</option>')}</select></div>`).join('')}</div>
+    + card('Packing for every product', `<p class="lead">How each price-list part ships, from the shipping packaging guide (box sizes and weights: ${Object.entries(packagingInfo().boxes).map(([b, d]) => `${esc(b)} ${d.dims.join(' × ')} cm, ${d.weight} kg`).join('; ')}). FedEx is priced from these boxes. ${esc(packagingInfo().mapped || '')}</p>
+      <div class="grid tight"><div class="f c6"><label for="pk-find">Find a part</label><input id="pk-find" type="search" placeholder="For example CERTUS" data-action="pk-find"></div><div class="c6 end small muted">${Object.keys(ov).length ? `${Object.keys(ov).length} part${Object.keys(ov).length > 1 ? 's' : ''} changed from the guide.` : 'Nothing changed from the guide.'}</div></div>
+      <div class="pack-list">${allParts().map((x) => x.part).map((p) => { const guide = guideGroupFor(p) || ''; const cur = ov[p.toUpperCase()] || guide; const one = packOrder([{ part: p, qty: 1 }]); return `<div class="pack-row" data-part="${esc(p)}"><label class="mono" for="ov_${esc(p)}">${esc(p)}${ov[p.toUpperCase()] ? ' <span class="pill info">changed</span>' : ''}</label><select id="ov_${esc(p)}" data-ovr="${esc(p)}" data-guide="${esc(guide)}">${packOptions(cur).replace('<option value="">Choose</option>', guide ? '' : '<option value="">Not set</option>')}</select><span class="small muted">${one.boxes.length ? 'One unit: ' + one.boxes.map((b) => `${b.count} × ${esc(b.box)}`).join(', ') : cur === 'none' ? 'Nothing ships' : ''}</span></div>`; }).join('')}</div>
       <div class="row-btns"><span class="grow"></span><button class="btn primary" data-action="set-pack-save">Save packing</button></div>`);
 }
 function setCompany() {
@@ -1084,9 +1098,14 @@ async function settingsAction(a, b) {
       break;
     }
     case 'set-fuel-del': { const f = [...(CFG.shipping.fuel || [])]; f.splice(Number(b.dataset.i), 1); if (await saveShared('shipping', { value: { ...CFG.shipping, fuel: f } })) renderSettings('shipping'); break; }
+    case 'set-fedex-check': {
+      const el = $('#fedex-status'); el.innerHTML = '<div class="loading-line"><span class="spinner sm"></span> Asking FedEx…</div>';
+      try { const r = await fetch('api/fedex/check').then((x) => x.json()); el.innerHTML = note(r.ok ? 'ok' : r.state === 'no-keys' || r.state === 'sandbox-keys' || r.state === 'sandbox' ? 'info' : 'warn', esc(r.message)); } catch (e) { el.innerHTML = note('bad', 'The site server did not answer.'); }
+      break;
+    }
     case 'set-pack-save': {
       const overrides = { ...((CFG.packaging || {}).overrides || {}) };
-      document.querySelectorAll('[data-ovr]').forEach((s) => { const k = s.dataset.ovr.toUpperCase(); if (s.value) overrides[k] = s.value; else delete overrides[k]; });
+      document.querySelectorAll('[data-ovr]').forEach((s) => { const k = s.dataset.ovr.toUpperCase(); if (s.value && s.value !== s.dataset.guide) overrides[k] = s.value; else delete overrides[k]; });
       if (await saveShared('packaging', { value: { ...(CFG.packaging || {}), overrides } })) { toast('Packing saved.'); renderSettings('shipping'); }
       break;
     }

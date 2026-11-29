@@ -10,8 +10,15 @@ export function loadPackaging(data, overrides) {
   return PK;
 }
 export function setPackagingOverrides(o) { OVR = o || {}; }
-export function packagingInfo() { return PK ? { boxes: PK.boxes, groups: PK.groups, source: PK.source } : null; }
+export function packagingInfo() { return PK ? { boxes: PK.boxes, groups: PK.groups, source: PK.source, mapped: PK._mapped } : null; }
 
+/** The packing from the guide (and its family rules), ignoring admin changes. */
+export function guideGroupFor(part) {
+  const p = String(part || '').toUpperCase();
+  if (PK.noShip.some((re) => re.test(p))) return 'none';
+  for (const [re, g] of PK.partGroups) if (re.test(p)) return g;
+  return null;
+}
 export function groupFor(part) {
   const p = String(part || '').toUpperCase();
   if (OVR[p]) return OVR[p];

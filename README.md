@@ -9,8 +9,8 @@ Internal web app for Advanced Navigation Corp. A salesperson drops in a Salesfor
 
 Worked out automatically:
 
-- **Sales tax** from the ship-to address (`server/tax.js`): US Census geocoder (checks the address and the ZIP), California CDTFA and Washington DOR address lookups, Pennsylvania, Florida and New York City local rates, OpenTaxRate, the Streamlined Sales Tax ZIP tables, then the state rate. Only street, city, state and ZIP are sent. Whether the company collects tax, whether duties and shipping are taxed, and customer exemptions are separate settings and questions. If no rate can be found, the quote uses the standard "tax added at invoice" wording; it never assumes zero.
-- **FedEx shipping** (`server/freight.js`) from the packaging guide: boxes and weights per part, dimensional weight, zone from Huntsville 35824, residential, delivery area, fuel and declared value (DAP) surcharges, Ground and 2Day. Without company FedEx keys it uses the published FedEx list rates and says so; with production keys it uses the account rate. Boxes over the FedEx standard limits are not guessed: the app asks for a FedEx quote.
+- **Sales tax** in every state from the ship-to address (`server/tax.js`): US Census geocoder (checks the address and the ZIP), California CDTFA and Washington DOR address lookups, Pennsylvania, Florida and New York City local rates, OpenTaxRate, the Streamlined Sales Tax ZIP tables, then the state rate. Only street, city, state and ZIP are sent. Whether the company collects tax, whether duties and shipping are taxed, and customer exemptions are separate settings and questions. If no rate can be found, the quote uses the standard "tax added at invoice" wording; it never assumes zero. OpenTaxRate allows about 10 lookups a minute per server without a key; the desk queues lookups, waits out a busy answer and re-checks by itself. An `OPENTAXRATE_KEY` from opentaxrate.com raises that limit.
+- **FedEx shipping** (`server/freight.js`) from the packaging guide: every price-list part has its boxes (the guide's groups, plus family rules for parts the guide does not name, listed in Settings), dimensional weight, zone from Huntsville 35824, residential, delivery area, fuel and declared value (DAP) surcharges, Ground and 2Day. Without company FedEx keys it uses the published FedEx list rates and says so; with production keys it uses the account rate. Boxes over the FedEx standard limits are not guessed: the app asks for a FedEx quote.
 - **Lead time** from the Salesforce Item Lead Time report, pricing rules, gates and approvals (`web/core/rules.js`).
 
 Quotes save automatically in each user's browser (quotes in localStorage, uploaded files in IndexedDB). Shared settings (account owners, tax setup, packing, remembered customers) are kept on the server. Nothing is sent to Salesforce, SharePoint or Outlook. The app only produces files.
@@ -27,16 +27,17 @@ npm start            # http://localhost:8080
 
 ### Host it on Render (free)
 
-1. Sign in at [render.com](https://render.com) with GitHub and give Render access to this repository.
-2. Click **New > Blueprint** and pick this repository. Render reads `render.yaml`.
-3. Fill in:
+1. Open **[Deploy to Render](https://render.com/deploy?repo=https://github.com/DetahMC/adnav-us-quote-desk)**, sign in with GitHub and give Render access to this repository. (Or: Render dashboard > **New > Blueprint** > this repository.) Render reads `render.yaml`.
+2. Fill in:
    - `SITE_PASSWORD`: the team password for the whole site (required on a public host: the site contains the price list and the bank letter). The browser asks for any user name plus this password.
    - `ADMIN_PASSWORD` (optional): a second password needed to change Settings.
    - `GITHUB_TOKEN` (recommended): a fine-grained GitHub token with **Contents: read and write** on this repository only. Settings are then saved as small commits to `config/shared-settings.json`, so they survive restarts. Render ignores that folder, so a save does not redeploy the site. Without the token, settings live on the host's disk, which the free plan wipes on every restart; Settings > Backup then lets you download and restore them.
    - FedEx keys: leave empty to use the published list rates.
-4. Click **Apply**. The first build takes about 5 minutes. The site is then at `https://us-quote-desk.onrender.com` (or similar).
+3. Click **Apply**. The first build takes about 5 minutes. The site is then at `https://us-quote-desk.onrender.com` (or similar).
 
-The free plan sleeps after 15 minutes without visitors, and the first visit after that takes about a minute. PDF conversion takes about 12 seconds on the free plan. Every push to `main` redeploys.
+**Updates are automatic:** every change pushed to `main` on GitHub rebuilds and replaces the live site within about 5 minutes, with nothing to click. Settings shows the site version (the commit) that is running.
+
+The free plan sleeps after 15 minutes without visitors, and the first visit after that takes about a minute. PDF conversion takes about 12 seconds on the free plan.
 
 ### Docker (includes LibreOffice for PDF)
 
@@ -53,7 +54,8 @@ Without keys the app quotes FedEx published list rates (2026 rate tables in `ser
 
 1. In the FedEx Developer Portal, create a project with the **Rate API** and link the company FedEx account.
 2. Request production keys. Test (sandbox) keys only return FedEx sample prices, so the app ignores them for quotes.
-3. Set `FEDEX_CLIENT_ID`, `FEDEX_CLIENT_SECRET`, `FEDEX_ACCOUNT_NUMBER` and `FEDEX_ENV=production` on the host (or in a local `.env`, never committed).
+3. Set `FEDEX_CLIENT_ID`, `FEDEX_CLIENT_SECRET` and `FEDEX_ACCOUNT_NUMBER` on the host (Render > the service > Environment), and remove `FEDEX_ENV`. Locally, use a `.env` file (never committed).
+4. Settings > Shipping and packing > **Test the FedEx connection** says whether the keys are test keys, refused, missing the account number, or live.
 
 The server calls the Rate API only. It never creates shipments or labels.
 

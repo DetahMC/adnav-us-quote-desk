@@ -12,7 +12,7 @@ import os from 'node:os';
 import crypto from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { fedexRates, fedexConfigured } from './fedex.js';
+import { fedexRates, fedexConfigured, fedexLive, fedexEnv, fedexCheck } from './fedex.js';
 import { taxRate } from './tax.js';
 import { freightQuote } from './freight.js';
 import { loadConfig, saveSection, backend } from './config-store.js';
@@ -64,14 +64,31 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === '/healthz') { res.writeHead(200); return res.end('ok'); }
   if (!authorized(req)) { res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="US Quote Desk", charset="UTF-8"', 'Content-Type': 'text/plain' }); return res.end('Sign in with the team password.'); }
   try {
-    if (url.pathname === '/api/health') return json(res, 200, { ok: true, pdf: !!SOFFICE, fedex: fedexConfigured(), fedexMode: fedexConfigured() ? (process.env.FEDEX_ENV === 'sandbox' ? 'sandbox' : 'production') : 'none', tax: true, freight: true, settings: backend(), adminPassword: !!ADMIN_PASSWORD });
+    if (url.pathname === '/api/health') return json(res, 200, { ok: true, pdf: !!SOFFICE, fedex: fedexLive(), fedexMode: fedexLive() ? 'production' : process.env.FEDEX_CLIENT_ID ? 'not-live' : 'none', tax: true, freight: true, settings: backend(), adminPassword: !!ADMIN_PASSWORD, version: (process.env.RENDER_GIT_COMMIT || process.env.SOURCE_VERSION || '').slice(0, 7) });
     if (url.pathname === '/api/tax' && req.method === 'POST') {
       const a = await readJson(req, 1e4);
       // Only the delivery address is used; nothing else from the quote is sent anywhere.
       return json(res, 200, await taxRate({ street: a.street, city: a.city, state: a.state, zip: a.zip }, { date: a.date }));
     }
+    if (url.pathname === '/api/fedex/check') return json(res, 200, await fedexCheck());
     if (url.pathname === '/api/freight' && req.method === 'POST') return json(res, 200, await freightQuote(await readJson(req, 1e5)));
     if (url.pathname === '/api/config' && req.method === 'GET') return json(res, 200, { ok: true, backend: backend(), data: await loadConfig() });
+    // A salesperson fills in their own missing title, email or phone from the Customer step (no admin password).
+    const om = /^\/api\/owner\/([A-Za-z0-9_-]+)\/contact$/.exec(url.pathname);
+    if (om && req.method === 'PUT') {
+      const { title, email, phone, base } = await readJson(req, 1e5);
+      const clean = (v) => String(v || '').trim().slice(0, 120);
+      let found = false;
+      // Until an admin saves the owner list, it comes from the site's starting settings, which the browser sends as base.
+      const data = await saveSection('owners', (cur) => ((cur && cur.length ? cur : Array.isArray(base) ? base.slice(0, 50) : [])).map((o) => {
+        if (o.id !== om[1]) return o;
+        found = true;
+        const upd = { ...o };
+        for (const [k, v] of Object.entries({ title, email, phone })) if (clean(v) && !o[k]) upd[k] = clean(v); // fills blanks only; admins change existing details
+        return upd;
+      }), 'account owner');
+      return json(res, found ? 200 : 404, found ? { ok: true, backend: backend(), data } : { ok: false, error: 'Unknown account owner' });
+    }
     const cm = /^\/api\/config\/([a-z]+)$/.exec(url.pathname);
     if (cm && req.method === 'PUT') {
       if (!SECTIONS.has(cm[1])) return json(res, 404, { ok: false, error: 'Unknown settings section' });

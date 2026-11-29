@@ -23,10 +23,11 @@ export function deriveTax(q, cfg) {
   if (!st) return { status: 'unresolved', note: 'no ship-to state yet' };
   if (!collects(cfg, st)) return { status: 'not-collected', note: `Advanced Navigation Corp. does not collect sales tax in ${stateName(st)} (company tax setup)` };
   const lk = q._taxLookup || {};
-  if (lk.pending) return { status: 'unresolved', note: 'looking up the rate', pending: true };
+  if (lk.pending && !lk.result) return { status: 'unresolved', note: 'looking up the rate', pending: true };
   const r = lk.result;
   if (!r) return { status: 'unresolved', note: lk.error || 'the rate has not been looked up yet' };
   if (!r.ok) return { status: 'unresolved', note: r.error || 'the rate lookup failed' };
+  if (r.precision === 'state' && r.retryAfter && (lk.retries || 0) < 4) return { status: 'unresolved', note: 'finishing the street-level lookup', pending: true };
   if (r.precision === 'state') return { status: 'unresolved', rate: r.rate, note: `only the ${stateName(st)} state rate is known; local rates could not be looked up` };
   return {
     status: 'calculated', rate: r.rate, jurisdiction: r.jurisdiction, source: r.source, precision: r.precision, checked: r.checked,
