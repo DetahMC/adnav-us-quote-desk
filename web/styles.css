@@ -379,7 +379,10 @@ dialog#preview::backdrop { background: rgba(15, 27, 45, .55); }
   .line { position: relative; }
   .line-grid .icon-btn { top: 8px; right: 8px; }
   .q-row { flex-direction: column; align-items: stretch; gap: 10px; }
-  .seg { align-self: flex-start; }
+  .seg { align-self: flex-start; max-width: 100%; }
+  .seg button { white-space: normal; }
+  .seg.wide { display: flex; width: 100%; border-radius: 16px; }
+  .seg.wide button { flex: 1; border-radius: 13px; }
   .q.open { margin: 0 -20px; }
   .card-hd { padding: 14px 16px 0; } .card-bd { padding: 12px 16px 16px; } .card .lead { padding: 4px 16px 0; }
   .step-nav { flex-wrap: wrap; }

@@ -77,6 +77,13 @@ export function productName(part) {
   for (const t of rest) { if (t in SUFFIX) { if (SUFFIX[t]) extras.push(SUFFIX[t]); } else codes.push(t); }
   return [[fam[1], ...codes.map(word)].join(' '), ...extras].join(', ');
 }
+/** The price-list spelling of a typed part number ("certus mini d" -> "CERTUS-MINI-D"), or the text unchanged. */
+export function normalizePart(text) {
+  const t = String(text || '').trim().toUpperCase();
+  if (!t || !PRICE_INDEX) return text;
+  for (const c of [t, t.replace(/[\s_]+/g, '-').replace(/-+/g, '-'), t.replace(/\s+/g, '')]) { const e = PRICE_INDEX.get(c); if (e) return e.part; }
+  return text;
+}
 export function allParts() { return PRICE_INDEX ? [...PRICE_INDEX.values()] : []; }
 
 // Policy 2: accessories, cables, antennas and warranties never get the volume

@@ -102,6 +102,7 @@ export async function freightQuote(input) {
   const day = input.shipDate || new Date().toISOString().slice(0, 10);
   if (!/^\d{5}$/.test(zip)) missing.push('the delivery ZIP code');
   if (!input.packages?.length) missing.push('the boxes for this order');
+  else if (!input.packages.every((p) => Number.isInteger(p?.count) && p.count > 0 && Array.isArray(p.dimsCm) && p.dimsCm.length === 3 && p.dimsCm.every((d) => d > 0) && p.weightKg > 0)) missing.push('box sizes and weights (the order has a box with no size, weight or count)');
   if (missing.length) return { ok: false, missing, notes };
   const pk = preparePackages(input.packages);
   const cartons = pk.reduce((s, p) => s + p.count, 0);

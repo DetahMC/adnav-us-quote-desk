@@ -56,7 +56,7 @@ export function packOrder(lines) {
   const unknown = [];
   for (const l of lines) {
     const qty = Number(l.qty) || 0;
-    if (!qty) continue;
+    if (!Number.isInteger(qty) || qty <= 0) continue; // the quantity check on the line reports it
     const g = groupFor(l.part);
     if (!g) { unknown.push(l.part); continue; }
     if (g === 'none') continue;

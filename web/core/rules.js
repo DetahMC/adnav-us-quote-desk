@@ -2,6 +2,8 @@
 // the Quote Desk Guide and the calculator. Everything a salesperson would
 // otherwise have to know is decided here.
 import { calculate, money, paymentDays, isService } from './pricing.js';
+import { zipState, validZip } from './zipstate.js';
+import { stateName } from './model.js';
 
 export const GATE4_QUICK = ['Dominic Day', 'Carlos Aguirre', 'Ted Evans', 'Mike Cohen'];
 export const EARLIER_PRICE_GROUP = 'Mike Cohen, Dominic Day, Troy Spier and Chuck Matheny';
@@ -40,12 +42,17 @@ export function evaluate(q) {
   if (!lineCount) blockers.push({ field: 'lines', text: 'Add at least one item.' });
   for (const l of calc.lines) if (!l.ok) blockers.push({ field: `line-${l.index}`, text: `${l.part}: ${l.check}` });
   if (!q.customer) blockers.push({ field: 'customer', text: 'Customer legal name' });
+  const email = String((q.contact && q.contact.email) || '').trim();
+  if (email && !/^[^\s@,;]+@[^\s@,;]+\.[A-Za-z]{2,}$/.test(email)) blockers.push({ field: 'contact', text: `Contact email "${email}" does not look right` });
+  else if (!email) questions.push({ field: 'contact', text: 'Contact email. The customer email is addressed to it; without it you fill in the To line yourself.' });
   if (!q.quoteDate) blockers.push({ field: 'quoteDate', text: 'Quote date' });
   if (!(q.accountManager && q.accountManager.name)) blockers.push({ field: 'ownerId', text: 'Who the quote is from (account manager, AE or SDR)' });
   if (!q.sfQuote) questions.push({ field: 'sfQuote', text: 'Salesforce quote number. Not needed to build or review the quote. Policy asks for one on every offer, so add it when it exists; the review email tells BD Operations it is still to come.' });
   if (q.deliveryTerm !== 'FCA') {
     if (!q.shipTo.city || !q.shipTo.state) blockers.push({ field: 'shipTo', text: 'Ship-to city and state' });
     if (!q.shipTo.zip) blockers.push({ field: 'shipTo', text: 'Ship-to ZIP code' });
+    else if (!validZip(q.shipTo.zip)) blockers.push({ field: 'shipTo', text: `Ship-to ZIP code "${q.shipTo.zip}" should be 5 digits` });
+    else if (q.shipTo.state && zipState(q.shipTo.zip) && zipState(q.shipTo.zip) !== q.shipTo.state) questions.push({ field: 'shipTo', text: `Ship-to ZIP ${q.shipTo.zip} is a ${stateName(zipState(q.shipTo.zip))} ZIP, but the state is ${stateName(q.shipTo.state)}. Check the ZIP and the state: tax and shipping depend on them.` });
     if (q.shipping.status !== 'confirmed') blockers.push({ field: 'shipping', text: q.shipping.missing ? `Shipping could not be worked out: ${q.shipping.missing}` : 'Shipping charge, Huntsville to customer' });
   }
   const days = paymentDays(q.paymentTerms);

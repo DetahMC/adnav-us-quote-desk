@@ -19,7 +19,10 @@ import { loadConfig, saveSection, backend } from './config-store.js';
 
 const SECTIONS = new Set(['owners', 'company', 'tax', 'shipping', 'packaging', 'rates', 'customers', 'catalog']);
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
-const readJson = async (req, limit = 2e6) => JSON.parse((await body(req, limit)).toString('utf8') || '{}');
+const readJson = async (req, limit = 2e6) => {
+  const raw = (await body(req, limit)).toString('utf8') || '{}';
+  try { return JSON.parse(raw); } catch { throw Object.assign(new Error('The request was not valid JSON.'), { status: 400 }); }
+};
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../web');
 const PORT = Number(process.env.PORT || 8080);
@@ -138,7 +141,7 @@ const server = http.createServer(async (req, res) => {
   } catch (e) {
     if (e.code === 'ENOENT') return json(res, 404, { error: 'not found' });
     console.error(e);
-    json(res, 500, { ok: false, error: String(e.message || e) });
+    json(res, e.status || 500, { ok: false, error: String(e.message || e) });
   }
 });
 function json(res, code, obj) { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(obj)); }

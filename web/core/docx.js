@@ -77,8 +77,8 @@ export function paymentText(term) {
 }
 export function deliveryHeader(q) {
   if (q.deliveryTerm === 'FCA') return 'FCA (Incoterms 2020), Advanced Navigation Corp., Huntsville, Alabama';
-  if (q.deliveryTerm === 'DAP') return `DAP (Incoterms 2020), ${namedPlace(q)}`;
-  return `CPT (Incoterms 2020), ${destination(q)}`;
+  if (q.deliveryTerm === 'DAP') return ['DAP (Incoterms 2020)', namedPlace(q)].filter(Boolean).join(', ');
+  return ['CPT (Incoterms 2020)', destination(q)].filter(Boolean).join(', ');
 }
 export function namedPlace(q) { return [q.shipTo.street.join(', '), destination(q), q.shipTo.zip].filter(Boolean).join(', '); }
 
@@ -420,6 +420,11 @@ export function fillTemplate(doc, header, q, ev) {
     const ts = all(p, 't').filter((t) => t.textContent !== '');
     for (let i = 1; i < ts.length; i++) if (/\s$/.test(ts[i - 1].textContent) && /^\s/.test(ts[i].textContent)) ts[i].textContent = ts[i].textContent.replace(/^\s+/, '');
     if (ts.length) ts[ts.length - 1].textContent = ts[ts.length - 1].textContent.replace(/\s+$/, '');
+    // A name ending in a period ("Acme Inc.") followed by the sentence's own period.
+    for (let i = 0; i < ts.length; i++) {
+      ts[i].textContent = ts[i].textContent.replace(/([A-Za-z])\.\.(?!\.)/g, '$1.');
+      if (i && /[A-Za-z]\.$/.test(ts[i - 1].textContent) && /^\.(?!\.)/.test(ts[i].textContent)) ts[i].textContent = ts[i].textContent.slice(1);
+    }
   }
 
   // ---- Safety net: no red text may reach the customer.

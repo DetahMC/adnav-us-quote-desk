@@ -12,6 +12,8 @@ function b64(bytes) {
   for (let i = 0; i < bytes.length; i += chunk) s += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
   return btoa(s);
 }
+// A name ending in a period ("Acme Inc.") followed by the sentence's own period.
+const tidy = (s) => s.replace(/([A-Za-z])\.\.(?!\.)/g, '$1.');
 function wrap76(s) { return s.replace(/.{1,76}/g, (m) => m + CRLF); }
 function encWord(s) { // RFC 2047 for non-ASCII subjects and names
   return /^[\x20-\x7e]*$/.test(s) ? s : `=?UTF-8?B?${b64(new TextEncoder().encode(s))}?=`;
@@ -105,15 +107,15 @@ export function reviewEmail(q, ev, ctx) {
     : `Full bid path, because of: ${ev.fullReasons.join('; ')}.`;
   const docs = (ctx.customerDocs || []).map((d) => d.name);
   const folder = ctx.sharepointPath;
-  const text = [
+  let text = [
     'Hello BD Operations,',
     '',
     `Please review the attached quote for ${q.customer}. The draft quote and the price calculator are attached.`,
     '',
     `1. Customer: ${q.customer}${q.division && q.division !== q.customer ? ', ' + q.division : ''}. Contact: ${[q.contact.name, q.contact.title, q.contact.email, q.contact.phone].filter(Boolean).join(', ') || 'not stated'}. ${q.sfQuote ? 'Salesforce quote ' + q.sfQuote + '.' : `No Salesforce quote yet (policy asks for one on every offer); the quote goes out as ${quoteRef(q)} until one is created.`}`,
     `2. Request: ${q.request || 'not stated'}${q.customerRef ? ' (customer reference ' + q.customerRef + ')' : ''}. Answer needed by: ${q.responseDue ? longDate(q.responseDue) : 'not stated'}.`,
-    `3. Customer documents: ${docs.length ? docs.join(', ') + ' (in folder 03)' : 'none received with the request; no customer terms, flowdowns or purchase order'}.`,
-    `4. Items:\n${linesText(c)}\n   Ship to: ${addressLines(q.shipTo).join(', ')}. Delivery: ${deliveryHeader(q)}. Payment: ${paymentText(q.paymentTerms)}.`,
+    `3. Customer documents: ${[docs.length ? docs.join(', ') + ' (in folder 03)' : 'none attached', q.terms === 'customer' ? `their terms: ${q.customerTermsDoc || 'named in the request'}` : q.terms === 'agreed' ? `agreed terms: ${q.agreedTerms}` : 'no customer terms', q.flowdowns ? `flowdowns: ${q.flowdowns.replace(/\.$/, '')}` : 'no flowdowns'].join('; ')}.`,
+    `4. Items:\n${linesText(c)}\n  Ship to: ${addressLines(q.shipTo).join(', ')}. Delivery: ${deliveryHeader(q)}. Payment: ${paymentText(q.paymentTerms)}.`,
     `5. Files: draft quote and price calculator attached. SharePoint folder: ${folder}`,
     `6. Earlier or negotiated price: ${q.earlierPrice ? 'yes, dated ' + longDate(q.earlierPriceDate) : 'none'}.`,
     `7. Anything unusual: ${unusual.length ? unusual.join('. ') + '.' : 'nothing unusual'}`,
@@ -137,6 +139,7 @@ export function reviewEmail(q, ev, ctx) {
     '',
     `Prepared by ${q.preparedBy || (q.accountManager && q.accountManager.name) || ''} with the US Quote Desk. Package ${ctx.version}.`,
   ].filter((x) => x !== null).join('\n');
+  text = tidy(text);
   return { to: 'sales@adnav.us', subject, text, html: textToHtml(text, c) };
 }
 
@@ -160,7 +163,7 @@ export function customerEmail(q, ev, ctx) {
     'Kind regards,',
     [am.name, am.title, 'Advanced Navigation Corp.', am.email, am.phone].filter(Boolean).join('\n'),
   ].join('\n');
-  return { to: q.contact.email || '', subject, text };
+  return { to: q.contact.email || '', subject, text: tidy(text) };
 }
 
 export function conflictNotes(q, ev) {

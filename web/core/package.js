@@ -2,7 +2,7 @@
 // Works in the browser and in Node: the caller passes JSZip, DOMParser,
 // XMLSerializer, the two template files and (optionally) a PDF converter.
 import { evaluate, contentHash } from './rules.js';
-import { quoteRef } from './model.js';
+import { quoteRef, deriveNames } from './model.js';
 import { fillTemplate, documentText } from './docx.js';
 import { buildCalculatorXlsx } from './xlsx.js';
 import { buildEml, reviewEmail, customerEmail } from './emails.js';
@@ -152,8 +152,10 @@ ${emails.slice(1).filter((e) => !/customer/i.test(e)).map((e) => `<p>Also send <
  * attachments: { salesforcePdf?: {name, bytes}, customerDocs?: [{name, bytes}] }
  */
 export async function buildPackage(q, env, attachments = {}) {
-  const ev = evaluate(q);
   const version = contentHash(q);
+  // Folder and request names are always filled, even if the caller skipped them.
+  q = deriveNames({ ...q });
+  const ev = evaluate(q);
   const names = fileNames(q);
   const { JSZip, DOMParser, XMLSerializer } = env;
 

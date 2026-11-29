@@ -2,10 +2,11 @@
 // All business logic lives in web/core; this file asks only the questions a
 // person can answer, runs the automatic lookups (sales tax, freight, lead
 // time, packing) and hands the finished files out.
-import { loadPriceList, allParts, money, longDate, PAYMENT_TERMS, APPROVERS_PRICE, FEE_SETTERS, pct } from './core/pricing.js';
+import { loadPriceList, allParts, normalizePart, productName, money, longDate, PAYMENT_TERMS, APPROVERS_PRICE, FEE_SETTERS, pct } from './core/pricing.js';
 import { parseSalesforceItems, US_STATES } from './core/salesforce.js';
 import { newQuote, fromSalesforce, fromEmail, deriveNames, todayISO, stateName, quoteRef } from './core/model.js';
 import { parseRequestEmail } from './core/intake.js';
+import { zipState } from './core/zipstate.js';
 import { evaluate, contentHash } from './core/rules.js';
 import { buildPackage, sharepointPath, approvalKey, isApproved, safe } from './core/package.js';
 import { loadPackaging, packOrder, setPackagingOverrides, packagingInfo, guideGroupFor } from './core/packaging.js';
@@ -452,6 +453,8 @@ const pctTxt = (r) => (r * 100).toFixed(3).replace(/0+$/, '').replace(/\.$/, '')
 
 // ---- step 1: customer
 function addrCheckHtml() {
+  const zs = zipState(Q.shipTo.zip);
+  if (Q.shipTo.state && zs && zs !== Q.shipTo.state) return note('warn', `ZIP ${esc(Q.shipTo.zip)} is a ${esc(stateName(zs))} ZIP, but the state is ${esc(stateName(Q.shipTo.state))}. Check both: tax and shipping depend on them.`);
   const lk = (Q._taxLookup || {}).result;
   if (!lk || !lk.ok || !lk.address) return '';
   const z = String(Q.shipTo.zip || '').slice(0, 5);
@@ -563,7 +566,7 @@ function stepItems(ev) {
     return `<div class="line" data-line="${i}">
       <div class="line-grid">
         <div class="f"><label for="lp${i}">Part number</label><input id="lp${i}" data-path="lines.${i}.part" list="parts" value="${esc(l.part)}" placeholder="Start typing" class="${!l.part ? 'need' : ''} mono" autocomplete="off"></div>
-        <div class="f"><label for="ld${i}">Description on the quote</label><input id="ld${i}" data-path="lines.${i}.desc" value="${esc(l.desc)}" placeholder="From the datasheet"></div>
+        <div class="f"><label for="ld${i}">Description on the quote</label><input id="ld${i}" data-path="lines.${i}.desc" value="${esc(l.desc)}" placeholder="${esc(productName(l.part) ? productName(l.part) + ' (automatic)' : 'From the datasheet')}"></div>
         <div class="f qty"><label for="lq${i}">Quantity</label><input id="lq${i}" type="number" min="1" step="1" inputmode="numeric" data-path="lines.${i}.qty" value="${esc(l.qty)}"></div>
         <div class="price"><span>Unit</span><b data-unit="${i}">${cl && cl.unit !== null ? money(cl.unit) : '–'}</b></div>
         <div class="price"><span>Line total</span><b data-ext="${i}">${cl && cl.ext !== null ? money(cl.ext) : '–'}</b></div>
@@ -713,8 +716,9 @@ function stepApproval(ev) {
       ${rec ? '' : `<div class="appr-form grid tight"><div class="f c5"><label for="ab_${i}">Approved by</label><input id="ab_${i}" list="appr_${i}" data-appr-by="${esc(key)}" placeholder="Name, as in the approval email"><datalist id="appr_${i}">${who.map((w) => `<option value="${esc(w)}">`).join('')}</datalist></div>
         <div class="f c4"><label for="ad_${i}">Date</label><input id="ad_${i}" type="date" data-appr-date="${esc(key)}" value="${todayISO()}"></div><div class="c3 end"><button class="btn" data-action="approve" data-key="${esc(key)}">Record</button></div></div>`}</li>`;
   }).join('');
+  // An unfinished quote is never filed or sent for review: the folders and emails would carry blanks.
+  if (!ev.ready) return card('Finish the quote first', `${note('warn', `Filing and review open once ${ev.blockers.length > 1 ? `these ${ev.blockers.length} things are` : 'this is'} done.`)}<ul class="todo">${ev.blockers.map((b) => `<li><span class="dot bad"></span><span class="grow">${esc(b.text)}</span><a class="btn small" href="#/q/${Q.id}/${stepOf(b.field)}">Fix</a></li>`).join('')}</ul>`);
   return `
-  ${!ev.ready ? note('warn', `The quote still has ${ev.blockers.length} thing${ev.blockers.length > 1 ? 's' : ''} to finish (see Review). You can still file it and send it for review; the email lists what is open.`) : ''}
   ${card('1. File it in SharePoint', `
     <div class="q-row plain"><div class="q-text"><b>Does ${esc(Q.customer || 'this customer')} already have a folder in Bids (deal files)?</b><span>${known ? 'We have quoted them before with this desk, so probably yes.' : 'Not sure? Choose Yes. The steps tell you what to do if the folder is missing.'}</span></div>
       <div class="seg"><button class="${f.newCustomer === true ? 'on' : ''}" data-action="filing" data-k="newCustomer" data-v="true">No, new customer</button><button class="${f.newCustomer !== true ? 'on' : ''}" data-action="filing" data-k="newCustomer" data-v="false">Yes</button></div></div>
@@ -783,7 +787,7 @@ function sideHtml(ev) {
   <section class="card status-card">
     <div class="status-top"><span class="pill ${kind}">${esc(label)}</span><span class="small muted">${ev.path === 'quick' ? 'Quick-turn' : 'Full bid'}</span></div>
     ${ev.blockers.length ? `<ul class="mini">${ev.blockers.slice(0, 6).map((b) => `<li><a href="#/q/${Q.id}/${stepOf(b.field)}">${esc(b.text)}</a></li>`).join('')}${ev.blockers.length > 6 ? `<li class="muted">and ${ev.blockers.length - 6} more</li>` : ''}</ul>` : '<p class="small">Nothing missing.</p>'}
-    <div class="side-actions"><button class="btn small" data-action="preview">${ICON.eye} Preview</button><button class="btn small" data-action="download-zip">${ICON.download} All files</button></div>
+    <div class="side-actions"><button class="btn small" data-action="preview">${ICON.eye} Preview</button>${ev.ready ? `<button class="btn small" data-action="download-zip">${ICON.download} All files</button>` : ''}</div>
   </section>
   <button class="btn ghost small danger" data-action="delete-quote">Delete this quote</button>`;
 }
@@ -853,7 +857,9 @@ function onInput(e) {
   if (!Q) return;
   const path = el.dataset.path; if (!path) return;
   if (el.type === 'checkbox' || el.type === 'radio' || el.tagName === 'SELECT') return;
+  if (/^lines\.\d+\.part$/.test(path)) { const n = normalizePart(el.value); if (n !== el.value) el.value = n; }
   apply(path, coerce(path, el));
+  if (/^shipTo\.(zip|state)$/.test(path)) { const ac = $('#addr-check'); if (ac) ac.innerHTML = addrCheckHtml(); }
   if (/^lines\.\d+\.part$/.test(path)) {
     const i = Number(path.split('.')[1]); const d = catalogDesc(Q.lines[i].part);
     if (d && !Q.lines[i].desc) { Q.lines[i].desc = d; const di = document.getElementById(`ld${i}`); if (di) di.value = d; }
@@ -958,8 +964,8 @@ async function onClick(e) {
     case 'save-pack': return savePacking(b.dataset.part);
     case 'approve': return recordApproval(b.dataset.key);
     case 'unapprove': Q.approvals = (Q.approvals || []).filter((x) => x.key !== b.dataset.key); save(); rerenderStep(); break;
-    case 'download-zip': await withBuild(b, (out) => download(out.zipBytes, out.zipName, 'application/zip')); break;
-    case 'dl': await withBuild(b, (out) => downloadOne(out, b.dataset.what)); break;
+    case 'download-zip': if (!evaluate(Q).ready) { toast('Finish the quote first: the Review step lists what is open.'); break; } await withBuild(b, (out) => download(out.zipBytes, out.zipName, 'application/zip')); break;
+    case 'dl': if (['review', 'customer', 'folder07'].includes(b.dataset.what) && !evaluate(Q).ready) { toast('Finish the quote first: the Review step lists what is open.'); break; } await withBuild(b, (out) => downloadOne(out, b.dataset.what)); break;
     case 'preview': await withBuild(b, (out) => showPreview(out)); break;
     case 'delete-quote': if (window.confirm('Delete this quote from this computer? Files you downloaded are not affected.')) { store.deleteQuote(Q.id); location.hash = '#/'; } break;
   }
@@ -1092,11 +1098,11 @@ function setOwners() {
   const os = CFG.owners || [];
   return card('Who quotes can be from', `<p class="lead">Account managers, AEs and SDRs. Each quote picks one from a list (there is no default); their name, job title, email and phone go in the quote's Contacts section and sign the customer email. Salespeople can also add themselves from a quote.</p>
     <div class="owner-list">${os.map((o, i) => `<div class="owner-row ${o.active === false ? 'inactive' : ''}"><div class="grid tight">
-      <div class="f c3"><label for="on${i}">Name</label><input id="on${i}" data-owner="${i}" data-k="name" value="${esc(o.name)}"></div>
-      <div class="f c3"><label for="or${i}">Role</label><select id="or${i}" data-owner="${i}" data-k="role"><option value=""></option>${ROLES.map((r) => `<option ${o.role === r ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select></div>
-      <div class="f c2"><label for="ot${i}">Job title</label><input id="ot${i}" data-owner="${i}" data-k="title" value="${esc(o.title)}" placeholder="Same as role"></div>
-      <div class="f c2"><label for="oe${i}">Email</label><input id="oe${i}" type="email" data-owner="${i}" data-k="email" value="${esc(o.email)}"></div>
-      <div class="f c2"><label for="op${i}">Phone</label><input id="op${i}" type="tel" data-owner="${i}" data-k="phone" value="${esc(o.phone)}"></div></div>
+      <div class="f c4"><label for="on${i}">Name</label><input id="on${i}" data-owner="${i}" data-k="name" value="${esc(o.name)}"></div>
+      <div class="f c4"><label for="or${i}">Role</label><select id="or${i}" data-owner="${i}" data-k="role"><option value=""></option>${ROLES.map((r) => `<option ${o.role === r ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select></div>
+      <div class="f c4"><label for="ot${i}">Job title</label><input id="ot${i}" data-owner="${i}" data-k="title" value="${esc(o.title)}" placeholder="Same as role"></div>
+      <div class="f c6"><label for="oe${i}">Email</label><input id="oe${i}" type="email" data-owner="${i}" data-k="email" value="${esc(o.email)}"></div>
+      <div class="f c6"><label for="op${i}">Phone</label><input id="op${i}" type="tel" data-owner="${i}" data-k="phone" value="${esc(o.phone)}"></div></div>
       <div class="owner-flags"><label class="check"><input type="checkbox" data-owner="${i}" data-k="active" ${o.active !== false ? 'checked' : ''}> In the list</label></div></div>`).join('')}</div>
     <div class="row-btns"><button class="btn" data-action="set-owner-add">${ICON.plus} Add a person</button><span class="grow"></span><button class="btn primary" data-action="set-owners-save">Save</button></div>`);
 }
