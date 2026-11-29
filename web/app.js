@@ -406,7 +406,7 @@ function stepperHtml(ev) {
   const visited = Q.visited || {};
   return `<ol>${STEPS.map((s, i) => {
     const attention = i < 4 && st[s.id] && (visited[s.id] || i < cur);
-    let done = i < 4 ? !st[s.id] && (visited[s.id] || i < cur) : s.id === 'review' ? ev.ready && visited.review : s.id === 'approval' ? approved : !!Q.issuedAt;
+    let done = i < 4 ? !st[s.id] && (visited[s.id] || i < cur) : s.id === 'review' ? ev.ready && (visited.review || i < cur) : s.id === 'approval' ? approved : !!Q.issuedAt;
     if (i === cur && i < 4 && st[s.id]) done = false;
     const cls = [i === cur ? 'current' : '', attention ? 'attention' : '', done ? 'done' : ''].join(' ');
     return `<li class="${cls}"><a href="#/q/${Q.id}/${s.id}" ${i === cur ? 'aria-current="step"' : ''}><span class="dot">${attention ? '!' : done ? ICON.check : i + 1}</span><span class="lbl"><b>${esc(s.title)}</b><small>${attention ? `${st[s.id]} to finish` : esc(s.sub)}</small></span></a></li>`;
@@ -599,7 +599,7 @@ function stepDelivery(ev) {
     const sh = Q.shipping;
     if (sh.pending) ship = '<div class="loading-line"><span class="spinner sm"></span> Working out FedEx shipping…</div>';
     else if (r && r.ok && sh.status === 'confirmed') {
-      ship = `<div class="services">${r.services.map((s) => `<label class="service ${sh.service === s.id ? 'on' : ''}"><input type="radio" name="svc" data-action="svc" value="${esc(s.id)}" ${sh.service === s.id ? 'checked' : ''}><span class="grow"><b>${esc(s.name)}</b>${s.id === r.recommended ? ' <span class="pill ok">Recommended</span>' : ''}<small>${esc(s.transit)}</small></span><b class="amt">${money(s.amount)}</b></label>`).join('')}</div>
+      ship = `${(r.notes || []).filter((n) => /did not offer Ground|could not be reached|did not return an account rate/.test(n)).map((n) => note('warn', esc(n))).join('')}<div class="services">${r.services.map((s) => `<label class="service ${sh.service === s.id ? 'on' : ''}"><input type="radio" name="svc" data-action="svc" value="${esc(s.id)}" ${sh.service === s.id ? 'checked' : ''}><span class="grow"><b>${esc(s.name)}</b>${s.id === r.recommended ? ' <span class="pill ok">Recommended</span>' : ''}<small>${esc(s.transit)}</small></span><b class="amt">${money(s.amount)}</b></label>`).join('')}</div>
         <details class="breakdown"><summary>How this was worked out</summary><ul>${(r.packages || []).map((p) => `<li>${p.count} × ${esc(boxName(p.name))}, ${p.inches.join(' × ')} in, ${p.actualLb} lb actual, ${p.dimLb} lb dimensional: billed at ${p.billableLb} lb each</li>`).join('')}
           <li>${esc(sh.detail || '')}</li>${(r.notes || []).map((n) => `<li>${esc(n)}</li>`).join('')}${r.mode === 'list' && r.rateFile ? `<li>FedEx standard list rates ${esc(longDate(r.rateFile.effective))} to ${esc(longDate(r.rateFile.through))}; fuel surcharge for the week of ${esc(longDate((r.fuelWeek || [])[0] || ''))}.</li>` : ''}</ul></details>
         <p class="small muted">${r.mode === 'list' ? 'FedEx published list rate: what FedEx charges without an account discount. Once the company FedEx account is connected, quotes use the account rate.' : 'FedEx account rate for these boxes.'}</p>`;
@@ -701,37 +701,69 @@ async function renderPreviewInline() {
 }
 
 // ---- step 6: file and approve
+// ---- steps 6 and 7: one guided task list. Only the current task is open;
+// finished tasks fold away with a check, later ones wait their turn.
+function finishTasks(ev) {
+  const h = contentHash(Q); const d = Q.done || {};
+  const approved = isApproved(Q, ev, h);
+  return [
+    { id: 'folders', stage: 'approval', title: 'Put the files in SharePoint', done: d.folders === h, summary: sharepointPath(Q) },
+    { id: 'review', stage: 'approval', title: 'Send it to BD Operations for review', done: Q.submittedHash === h, summary: 'Review email downloaded for this version' },
+    { id: 'approvals', stage: 'approval', title: 'Record the approvals', done: approved, summary: `${ev.approvals.length} approval${ev.approvals.length > 1 ? 's' : ''} recorded` },
+    { id: 'customer', stage: 'send', title: 'Email the quote to the customer', done: d.customer === h, summary: `To ${Q.contact.email || 'the customer'}` },
+    { id: 'folder07', stage: 'send', title: 'Save what you sent in folder 07', done: d.folder07 === h, summary: '07 Gate 4 Record and Submission' },
+    { id: 'wrap', stage: 'send', title: 'Finish up', done: !!Q.issuedAt, summary: Q.issuedAt ? `Sent on ${longDate(Q.issuedAt.slice(0, 10))}` : '' },
+  ];
+}
+function taskList(ev, stage, bodies) {
+  const all = finishTasks(ev);
+  const cur = all.find((t) => !t.done);
+  const mine = all.filter((t) => t.stage === stage);
+  const n0 = all.indexOf(mine[0]);
+  return `<ol class="tasks">${mine.map((t, k) => {
+    const i = n0 + k; const open = Q._open ? Q._open === t.id : cur === t;
+    const later = !t.done && cur && all.indexOf(cur) < i;
+    const cls = t.done ? 'done' : open ? 'current' : later ? 'later' : '';
+    return `<li class="task ${cls} ${open ? 'open' : ''}">
+      <button class="task-hd" data-action="task-open" data-id="${t.id}" aria-expanded="${open}"><span class="task-n">${t.done ? ICON.check : i + 1}</span><span class="grow"><b>${esc(t.title)}</b>${t.done && !open && t.summary ? `<small>${esc(t.summary)}</small>` : later && !open ? `<small>After step ${all.indexOf(cur) + 1}</small>` : ''}</span>${t.done && !open ? '<span class="task-again">Show</span>' : ''}</button>
+      ${open ? `<div class="task-bd">${bodies[t.id]()}</div>` : ''}</li>`;
+  }).join('')}</ol>`;
+}
 function stepApproval(ev) {
+  // An unfinished quote is never filed or sent for review: the folders and emails would carry blanks.
+  if (!ev.ready) return card('Finish the quote first', `${note('warn', `Filing and review open once ${ev.blockers.length > 1 ? `these ${ev.blockers.length} things are` : 'this is'} done.`)}<ul class="todo">${ev.blockers.map((b) => `<li><span class="dot bad"></span><span class="grow">${esc(b.text)}</span><a class="btn small" href="#/q/${Q.id}/${stepOf(b.field)}">Fix</a></li>`).join('')}</ul>`);
   const f = Q.filing || {};
   const known = !!customerMemory(Q.customer);
   const h = contentHash(Q);
   const recs = (Q.approvals || []).filter((a) => a.hash === h);
   const stale = (Q.approvals || []).filter((a) => a.hash !== h).length;
-  const rows = ev.approvals.map((a, i) => {
-    const key = approvalKey(a, i);
-    const rec = recs.find((x) => x.key === key);
-    const who = a.who.split(/, | or | and |\(|\)/).map((s) => s.trim()).filter((s) => /^[A-Z][a-z]+ [A-Z]/.test(s));
-    return `<li class="appr ${rec ? 'done' : ''}"><div class="appr-main"><span class="dot ${rec ? 'ok' : 'warn'}">${rec ? ICON.check : ''}</span><div class="grow"><b>${esc(a.what)}</b><span class="small muted">${esc(a.who)}</span>
-      ${rec ? `<span class="small">Approved by ${esc(rec.by)} on ${esc(longDate(rec.date))}. <button class="btn link small" data-action="unapprove" data-key="${esc(key)}">Undo</button></span>` : ''}</div></div>
-      ${rec ? '' : `<div class="appr-form grid tight"><div class="f c5"><label for="ab_${i}">Approved by</label><input id="ab_${i}" list="appr_${i}" data-appr-by="${esc(key)}" placeholder="Name, as in the approval email"><datalist id="appr_${i}">${who.map((w) => `<option value="${esc(w)}">`).join('')}</datalist></div>
-        <div class="f c4"><label for="ad_${i}">Date</label><input id="ad_${i}" type="date" data-appr-date="${esc(key)}" value="${todayISO()}"></div><div class="c3 end"><button class="btn" data-action="approve" data-key="${esc(key)}">Record</button></div></div>`}</li>`;
-  }).join('');
-  // An unfinished quote is never filed or sent for review: the folders and emails would carry blanks.
-  if (!ev.ready) return card('Finish the quote first', `${note('warn', `Filing and review open once ${ev.blockers.length > 1 ? `these ${ev.blockers.length} things are` : 'this is'} done.`)}<ul class="todo">${ev.blockers.map((b) => `<li><span class="dot bad"></span><span class="grow">${esc(b.text)}</span><a class="btn small" href="#/q/${Q.id}/${stepOf(b.field)}">Fix</a></li>`).join('')}</ul>`);
-  return `
-  ${card('1. File it in SharePoint', `
-    <div class="q-row plain"><div class="q-text"><b>Does ${esc(Q.customer || 'this customer')} already have a folder in Bids (deal files)?</b><span>${known ? 'We have quoted them before with this desk, so probably yes.' : 'Not sure? Choose Yes. The steps tell you what to do if the folder is missing.'}</span></div>
-      <div class="seg"><button class="${f.newCustomer === true ? 'on' : ''}" data-action="filing" data-k="newCustomer" data-v="true">No, new customer</button><button class="${f.newCustomer !== true ? 'on' : ''}" data-action="filing" data-k="newCustomer" data-v="false">Yes</button></div></div>
-    <div class="q-row plain"><div class="q-text"><b>Is this a revised quote for a request that is already filed?</b><span>For example, the customer changed the quantity.</span></div>
-      <div class="seg"><button class="${!f.revision ? 'on' : ''}" data-action="filing" data-k="revision" data-v="false">No, new request</button><button class="${f.revision ? 'on' : ''}" data-action="filing" data-k="revision" data-v="true">Yes, a revision</button></div></div>
-    <div class="grid">${field('customerFolder', 'Customer folder', { cls: 'c4', hint: 'Legal name as on their POs' })}${field('division', 'Division or site folder', { cls: 'c4' })}${field('requestFolder', 'Request folder', { cls: 'c4', hint: 'Request number and title' })}</div>
-    <div class="path">${ICON.folder}<span>${esc(sharepointPath(Q))}</span></div>
-    <div id="filing-steps"><div class="loading-line"><span class="spinner sm"></span> Preparing the filing steps…</div></div>
-    <button class="btn primary" data-action="download-zip">${ICON.download} Download the SharePoint folders (.zip)</button>`)}
-  ${card('2. Send it to BD Operations for review', `<p>The email is addressed to ${esc(CFG.directory.salesReview || 'sales@adnav.us')} with the quote, the price calculator${SERVER.pdf ? ', the PDF' : ''} and the customer's documents attached, and covers everything the review needs. Open it, read it, press Send.</p>
-    <button class="btn primary" data-action="dl" data-what="review">${ICON.mail} Download the review email</button>${Q.submittedHash ? `<span class="small muted"> ${Q.submittedHash === h ? 'Downloaded for this version.' : 'The quote changed after you downloaded it. Send the new version.'}</span>` : ''}`)}
-  ${card('3. Record the approvals', `${stale ? note('warn', `${stale} earlier approval${stale > 1 ? 's were' : ' was'} for a version that has since changed, so ${stale > 1 ? 'they no longer count' : 'it no longer counts'}.`) : ''}
-    <p class="small muted">Record each one when the approval email arrives. Any change to the quote afterwards clears them, so the customer only ever gets what was approved.</p><ul class="approvals">${rows}</ul>`, { aside: `<span class="pill ${ev.path === 'quick' ? 'info' : 'warn'}">${ev.path === 'quick' ? 'Quick-turn quote' : 'Full bid'}</span>` })}`;
+  const bodies = {
+    folders: () => `
+      <div class="q-row plain"><div class="q-text"><b>Does ${esc(Q.customer)} already have a folder in Bids (deal files)?</b><span>${known ? 'We have quoted them before with this desk, so probably yes.' : 'Not sure? Choose Yes. The steps say what to do if it is missing.'}</span></div>
+        <div class="seg"><button class="${f.newCustomer === true ? 'on' : ''}" data-action="filing" data-k="newCustomer" data-v="true">No, new customer</button><button class="${f.newCustomer !== true ? 'on' : ''}" data-action="filing" data-k="newCustomer" data-v="false">Yes</button></div></div>
+      <div class="q-row plain"><div class="q-text"><b>Is this a new version of a quote already filed?</b><span>For example, the customer changed the quantity.</span></div>
+        <div class="seg"><button class="${!f.revision ? 'on' : ''}" data-action="filing" data-k="revision" data-v="false">No</button><button class="${f.revision ? 'on' : ''}" data-action="filing" data-k="revision" data-v="true">Yes</button></div></div>
+      <div class="path">${ICON.folder}<span>${esc(sharepointPath(Q))}</span></div>
+      <div class="row-btns"><button class="btn primary" data-action="download-zip" data-task="folders">${ICON.download} Download the folders (.zip)</button><span class="small muted">The quote, the calculator and the customer's documents, already in the right numbered folders.</span></div>
+      <div class="sub-head">Then, in SharePoint</div>
+      <div id="filing-steps"><div class="loading-line"><span class="spinner sm"></span> Preparing the steps…</div></div>
+      <details class="breakdown"><summary>Change the folder names</summary><div class="grid">${field('customerFolder', 'Customer folder', { cls: 'c4', hint: 'Legal name as on their POs' })}${field('division', 'Division or site folder', { cls: 'c4' })}${field('requestFolder', 'Request folder', { cls: 'c4', hint: 'Request number and title' })}</div></details>`,
+    review: () => `<p>One email to ${esc(CFG.directory.salesReview || 'sales@adnav.us')} with everything BD Operations needs: the quote, the price calculator${SERVER.pdf ? ', the PDF' : ''}, the customer's documents and a summary. Open it in Outlook and press Send.</p>
+      ${Q.terms === 'customer' ? note('info', 'It also asks Leah Hess and Alli Martin for the terms check on the customer\'s terms. When they reply, add any exceptions on the Questions step; the desk then asks you to send the new version.') : ''}
+      <div class="row-btns"><button class="btn primary" data-action="dl" data-what="review">${ICON.mail} Download the review email</button></div>
+      ${Q.submittedHash && Q.submittedHash !== h ? note('warn', 'The quote changed after you sent it for review. Send this version instead.') : ''}`,
+    approvals: () => `${stale ? note('warn', `${stale} earlier approval${stale > 1 ? 's were' : ' was'} for a version that has since changed, so ${stale > 1 ? 'they no longer count' : 'it no longer counts'}.`) : ''}
+      <p class="small muted">${ev.path === 'quick' ? 'Quick-turn quote.' : 'Full bid.'} Record each approval when its email arrives.</p><ul class="approvals">${ev.approvals.map((a, i) => {
+        const key = approvalKey(a, i);
+        const rec = recs.find((x) => x.key === key);
+        const who = a.who.split(/, | or | and |\(|\)/).map((x) => x.trim()).filter((x) => /^[A-Z][a-z]+ [A-Z]/.test(x));
+        return `<li class="appr ${rec ? 'done' : ''}"><div class="appr-main"><span class="dot ${rec ? 'ok' : 'warn'}">${rec ? ICON.check : ''}</span><div class="grow"><b>${esc(a.what)}</b><span class="small muted">${esc(a.who)}</span>
+          ${rec ? `<span class="small">Approved by ${esc(rec.by)} on ${esc(longDate(rec.date))}. <button class="btn link small" data-action="unapprove" data-key="${esc(key)}">Undo</button></span>` : ''}</div></div>
+          ${rec ? '' : `<div class="appr-form grid tight"><div class="f c5"><label for="ab_${i}">Approved by</label><input id="ab_${i}" list="appr_${i}" data-appr-by="${esc(key)}" placeholder="Name, as in the approval email"><datalist id="appr_${i}">${who.map((w) => `<option value="${esc(w)}">`).join('')}</datalist></div>
+            <div class="f c4"><label for="ad_${i}">Date</label><input id="ad_${i}" type="date" data-appr-date="${esc(key)}" value="${todayISO()}"></div><div class="c3 end"><button class="btn" data-action="approve" data-key="${esc(key)}">Record</button></div></div>`}</li>`;
+      }).join('')}</ul>`,
+  };
+  return taskList(ev, 'approval', bodies);
 }
 async function renderFilingSteps() {
   const el = $('#filing-steps'); if (!el) return;
@@ -753,18 +785,20 @@ function stepSend(ev) {
     return card('Waiting for approval', `${note('warn', 'The quote goes to the customer only after every approval is recorded.')}<ul class="todo">${missing.map((a) => `<li><span class="dot warn"></span><span class="grow">${esc(a.what)}<br><span class="small muted">${esc(a.who)}</span></span></li>`).join('')}</ul><a class="btn" href="#/q/${Q.id}/approval">Record approvals</a>`);
   }
   const diffs = ev.calc.lines.filter((l) => l.sfUnit !== null && l.unit !== null && Math.abs(l.sfUnit - l.unit) > 0.005);
-  return `
-  ${note('ok', '<b>Approved.</b> Everything below is the approved version.')}
-  ${card('1. Email the customer', `<p>The email is addressed to ${esc(Q.contact.email || 'the customer (add their email on the Customer step)')}, with the quote PDF and the bank letter (Attachment A) attached.</p>
-    <div class="row-btns"><button class="btn primary" data-action="dl" data-what="customer">${ICON.mail} Download the customer email</button><button class="btn" data-action="dl" data-what="pdf">${ICON.download} Quote PDF</button><button class="btn" data-action="dl" data-what="bank">${ICON.download} Bank letter</button></div>
-    ${!SERVER.pdf ? note('warn', 'This copy of the site cannot make PDFs, so the email has no PDF attached. Open the Word quote, choose File > Save as > PDF, and attach it.') : ''}`)}
-  ${card('2. Keep a copy in SharePoint', `<p>Folder <b>07 Gate 4 Record and Submission</b> keeps exactly what went out: the PDF, the bank letter, the email and the Gate 4 record with the approvals filled in.</p>
-    <button class="btn" data-action="dl" data-what="folder07">${ICON.download} Download the 07 files (.zip)</button> <span class="small muted">Then save the sent email from Outlook in 07 as well.</span>`)}
-  ${card('3. Finish up', `<ul class="todo">
-    ${!Q.sfQuote ? `<li><span class="dot warn"></span><span class="grow">Create the Salesforce quote for ${esc(Q.customer || 'this customer')} with these prices, then type its number on the Customer step so the files match it.<br><button class="btn small" data-action="copy-sf">${ICON.file} Copy the lines for Salesforce</button></span></li>` : diffs.length ? `<li><span class="dot warn"></span><span class="grow">Correct Salesforce ${esc(Q.sfQuote)}: ${diffs.map((l) => `${esc(l.part)} to ${money(l.unit)} (it has ${money(l.sfUnit)})`).join('; ')}.</span></li>` : '<li><span class="dot ok"></span><span class="grow">Salesforce prices already match the quote.</span></li>'}
-    ${Q.tax.status === 'exempt' ? `<li><span class="dot warn"></span><span class="grow">Make sure the exemption certificate is in ${esc(Q.customerFolder || Q.customer)}'s SharePoint folder.</span></li>` : ''}
-    </ul>
-    <label class="check"><input type="checkbox" data-action="issued" ${Q.issuedAt ? 'checked' : ''}> I sent the quote to the customer${Q.issuedAt ? ` on ${esc(longDate(Q.issuedAt.slice(0, 10)))}` : ''}</label>`)}`;
+  const bodies = {
+    customer: () => `<p>Addressed to ${esc(Q.contact.email || 'the customer (add their email on the Customer step)')}, with the quote PDF and the bank letter (Attachment A) attached. Open it in Outlook, read it, press Send.</p>
+      <div class="row-btns"><button class="btn primary" data-action="dl" data-what="customer">${ICON.mail} Download the customer email</button><button class="btn" data-action="dl" data-what="pdf">${ICON.download} Quote PDF</button><button class="btn" data-action="dl" data-what="bank">${ICON.download} Bank letter</button></div>
+      ${!SERVER.pdf ? note('warn', 'This copy of the site cannot make PDFs, so the email has no PDF attached. Open the Word quote, choose File > Save as > PDF, and attach it.') : ''}`,
+    folder07: () => `<p>Upload these into <b>07 Gate 4 Record and Submission</b> in the request folder: the PDF, the bank letter, the email and the Gate 4 record with the approvals. Then drag the sent email from Outlook in too.</p>
+      <div class="path">${ICON.folder}<span>${esc(sharepointPath(Q))} &gt; 07 Gate 4 Record and Submission</span></div>
+      <div class="row-btns"><button class="btn primary" data-action="dl" data-what="folder07">${ICON.download} Download the 07 files (.zip)</button></div>`,
+    wrap: () => `<ul class="todo">
+      ${!Q.sfQuote ? `<li><span class="dot warn"></span><span class="grow">Create the Salesforce quote with these prices, then type its number on the Customer step.<br><button class="btn small" data-action="copy-sf">${ICON.file} Copy the lines for Salesforce</button></span></li>` : diffs.length ? `<li><span class="dot warn"></span><span class="grow">Correct Salesforce ${esc(Q.sfQuote)}: ${diffs.map((l) => `${esc(l.part)} to ${money(l.unit)} (it has ${money(l.sfUnit)})`).join('; ')}.</span></li>` : '<li><span class="dot ok"></span><span class="grow">Salesforce prices already match the quote.</span></li>'}
+      ${Q.tax.status === 'exempt' ? `<li><span class="dot warn"></span><span class="grow">Put the exemption certificate in ${esc(Q.customerFolder || Q.customer)}'s SharePoint folder.</span></li>` : ''}
+      </ul>
+      <label class="check"><input type="checkbox" data-action="issued" ${Q.issuedAt ? 'checked' : ''}> I sent the quote to the customer${Q.issuedAt ? ` on ${esc(longDate(Q.issuedAt.slice(0, 10)))}` : ''}</label>`,
+  };
+  return `${Q.issuedAt ? note('ok', '<b>Done.</b> The quote is sent and filed.') : ''}${taskList(ev, 'send', bodies)}`;
 }
 
 // ---- side panel
@@ -964,7 +998,10 @@ async function onClick(e) {
     case 'save-pack': return savePacking(b.dataset.part);
     case 'approve': return recordApproval(b.dataset.key);
     case 'unapprove': Q.approvals = (Q.approvals || []).filter((x) => x.key !== b.dataset.key); save(); rerenderStep(); break;
-    case 'download-zip': if (!evaluate(Q).ready) { toast('Finish the quote first: the Review step lists what is open.'); break; } await withBuild(b, (out) => download(out.zipBytes, out.zipName, 'application/zip')); break;
+    case 'download-zip': if (!evaluate(Q).ready) { toast('Finish the quote first: the Review step lists what is open.'); break; } await withBuild(b, (out) => download(out.zipBytes, out.zipName, 'application/zip'));
+      if (b.dataset.task) { markDone(b.dataset.task); toast('Downloaded. Unzip it and drag the folders into SharePoint as the steps say.', 6000); }
+      break;
+    case 'task-open': Q._open = b.getAttribute('aria-expanded') === 'true' ? 'none' : b.dataset.id; rerenderStep(); break;
     case 'dl': if (['review', 'customer', 'folder07'].includes(b.dataset.what) && !evaluate(Q).ready) { toast('Finish the quote first: the Review step lists what is open.'); break; } await withBuild(b, (out) => downloadOne(out, b.dataset.what)); break;
     case 'preview': await withBuild(b, (out) => showPreview(out)); break;
     case 'delete-quote': if (window.confirm('Delete this quote from this computer? Files you downloaded are not affected.')) { store.deleteQuote(Q.id); location.hash = '#/'; } break;
@@ -1019,6 +1056,7 @@ async function savePacking(part) {
   save(); rerenderStep(); autoLookups(0);
 }
 function recordApproval(key) {
+  Q._open = null;
   const by = (document.querySelector(`[data-appr-by="${CSS.escape(key)}"]`) || {}).value || '';
   const date = (document.querySelector(`[data-appr-date="${CSS.escape(key)}"]`) || {}).value || todayISO();
   if (!by.trim()) return toast('Enter who approved it, as written in the approval email.');
@@ -1056,6 +1094,7 @@ async function withBuild(btn, fn) {
   catch (e) { console.error(e); toast(`Something went wrong building the files: ${e.message}. Your quote is saved; press the button again.`, 7000); }
   finally { btn.disabled = false; btn.innerHTML = label; }
 }
+function markDone(task) { (Q.done ||= {})[task] = contentHash(Q); Q._open = null; save(); rerenderStep(); }
 function download(bytes, name, mime) {
   const url = URL.createObjectURL(new Blob([bytes], { type: mime }));
   const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
@@ -1066,15 +1105,15 @@ async function downloadOne(out, what) {
   if (what === 'xlsx') return download(out.calcXlsx, out.names.calc, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   if (what === 'bank') return TEMPLATES.bank ? download(TEMPLATES.bank, out.names.bankLetter, 'application/pdf') : toast('The bank letter is not available on this site.');
   if (what === 'pdf') { if (out.quotePdf) return download(out.quotePdf, out.names.quotePdf, 'application/pdf'); await showPreview(out); toast('Choose "Save as PDF" in the print window.'); setTimeout(() => window.print(), 700); return; }
-  if (what === 'review') { Q.submittedHash = contentHash(Q); save(); const e = out.emlFiles[0]; download(e.bytes, e.name, 'message/rfc822'); return rerenderStep(); }
-  if (what === 'customer') { const e = out.emlFiles[1]; return download(e.bytes, e.name, 'message/rfc822'); }
+  if (what === 'review') { Q.submittedHash = contentHash(Q); Q._open = null; save(); const e = out.emlFiles[0]; download(e.bytes, e.name, 'message/rfc822'); return rerenderStep(); }
+  if (what === 'customer') { const e = out.emlFiles[1]; download(e.bytes, e.name, 'message/rfc822'); markDone('customer'); return; }
   if (what === 'folder07') {
     const z = new window.JSZip(); const f = z.folder('07 Gate 4 Record and Submission');
     if (out.quotePdf) f.file(out.names.quotePdf, out.quotePdf);
     if (TEMPLATES.bank) f.file(out.names.bankLetter, TEMPLATES.bank);
     f.file(out.names.sentEmail, out.emlFiles[1].bytes);
     f.file(out.names.gate4, out.gate4.replace(/\n/g, '\r\n'));
-    return download(await z.generateAsync({ type: 'uint8array' }), `${safe(Q.customer)} ${safe(quoteRef(Q))} - 07 sent copies.zip`, 'application/zip');
+    download(await z.generateAsync({ type: 'uint8array' }), `${safe(Q.customer)} ${safe(quoteRef(Q))} - 07 sent copies.zip`, 'application/zip'); markDone('folder07'); return;
   }
 }
 async function showPreview(out) {

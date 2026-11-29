@@ -102,7 +102,7 @@ export function evaluate(q) {
 
 // Stable fingerprint of everything that changes the quote content.
 // Approvals carry the hash they were given against, so any later edit voids them.
-const HASH_SKIP = new Set(['approvals', 'id', 'createdAt', 'notes', 'updatedAt', 'step', 'issuedAt', 'submittedHash', 'importNotes', 'filing', 'taxExemptAsked', 'visited']);
+const HASH_SKIP = new Set(['approvals', 'id', 'createdAt', 'notes', 'updatedAt', 'step', 'issuedAt', 'submittedHash', 'importNotes', 'filing', 'taxExemptAsked', 'visited', 'done', 'answered', 'fromEmailAnswers']);
 export function contentHash(q) {
   // Only what changes the quote's content counts: bookkeeping (save time, the
   // step the user is on, lookups in progress, filing answers) never voids an approval.

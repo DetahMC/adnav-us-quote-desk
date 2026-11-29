@@ -67,7 +67,7 @@ label.btn input[type=file] { display: none; }
 .icon-btn { display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: var(--r-sm); border: 1px solid transparent; background: transparent; color: var(--ink-3); cursor: pointer; }
 .icon-btn:hover { background: var(--bad-soft); color: var(--bad); }
 .icon-btn svg { width: 18px; height: 18px; }
-.row-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.row-btns { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 14px; }
 
 /* ---------- page frames */
 main { padding: 28px 28px 80px; }
@@ -407,3 +407,24 @@ dialog#preview::backdrop { background: rgba(15, 27, 45, .55); }
 .found > div.warn dt, .found > div.warn dd { color: var(--warn); }
 @media (max-width: 760px) { .found > div { grid-template-columns: 1fr; gap: 2px; } }
 .start span.tag { font-size: 11.5px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--accent); }
+
+/* ---------- guided task list (file, approve, send) */
+.tasks { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.task { background: #fff; border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--sh); overflow: hidden; }
+.task-hd { display: flex; align-items: center; gap: 14px; width: 100%; padding: 16px 20px; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.task-hd b { display: block; font-size: 16px; font-weight: 750; }
+.task-hd small { display: block; font-size: 13px; color: var(--ink-3); margin-top: 2px; overflow-wrap: anywhere; }
+.task-n { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 50%; border: 2px solid var(--line); font-weight: 800; font-size: 14px; color: var(--ink-3); background: #fff; }
+.task-n svg { width: 16px; height: 16px; }
+.task.current .task-n { background: var(--accent); border-color: var(--accent); color: #fff; box-shadow: 0 0 0 4px var(--accent-soft); }
+.task.current { border-color: var(--accent-line); box-shadow: var(--sh-2); }
+.task.done .task-n { background: var(--ok); border-color: var(--ok); color: #fff; }
+.task.done:not(.open) .task-hd b { color: var(--ink-2); }
+.task.later:not(.open) { background: var(--tint); box-shadow: none; }
+.task.later:not(.open) .task-hd b { color: var(--ink-3); font-weight: 650; }
+.task-again { font-size: 13px; font-weight: 700; color: var(--accent); }
+.task-bd { padding: 0 20px 20px 66px; }
+.task-bd > :last-child { margin-bottom: 0; }
+.task-bd .row-btns { margin: 14px 0 0; }
+@media (max-width: 760px) { .task-bd { padding: 0 16px 16px; } .task-hd { padding: 14px 16px; } }
+.steps li { overflow-wrap: anywhere; }

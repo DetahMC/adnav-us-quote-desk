@@ -110,7 +110,12 @@ export async function freightQuote(input) {
   // Live account rate when the company's production FedEx keys are configured.
   if (fedexLive()) {
     try {
-      const live = await fedexRates({ zip, state: input.state, city: input.city, residential: !!input.residential, boxes: input.packages.map((p) => ({ count: p.count, dimsCm: p.dimsCm, weight: p.weightKg })), declaredValue: input.declaredValue });
+      const ask = () => fedexRates({ zip, state: input.state, city: input.city, residential: !!input.residential, boxes: input.packages.map((p) => ({ count: p.count, dimsCm: p.dimsCm, weight: p.weightKg })), declaredValue: input.declaredValue });
+      let live = await ask();
+      // FedEx now and then leaves Ground out of an answer. Ask once more before
+      // falling back to a dearer service, and say so if Ground is still missing.
+      const hasGround = (r) => r.ok && r.rates.some((x) => /GROUND/.test(x.service));
+      if (live.ok && !hasGround(live)) { const again = await ask().catch(() => null); if (again && hasGround(again)) live = again; else notes.push('FedEx did not offer Ground for this address this time, so the cheapest service it offered is selected. Opening this step again later asks FedEx again.'); }
       if (live.ok) {
         const wanted = ['FEDEX_GROUND', 'GROUND_HOME_DELIVERY', 'FEDEX_2_DAY', 'STANDARD_OVERNIGHT', 'FEDEX_EXPRESS_SAVER', 'PRIORITY_OVERNIGHT'];
         const services = live.rates.filter((r) => wanted.includes(r.service)).map((r) => ({ id: r.service, name: r.serviceName, amount: usd(r.amount), base: usd(r.base), listAmount: r.listAmount, transit: r.transit || (r.zone ? `zone ${r.zone}` : ''), surcharges: r.surcharges.filter((x) => x.amount) }));

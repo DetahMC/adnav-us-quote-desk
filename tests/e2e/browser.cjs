@@ -30,7 +30,9 @@ const { chromium } = require('playwright'); const path = require('path'); const 
   await page.screenshot({ path: `${out}/approved.png`, fullPage: true });
   await go('send'); await page.waitForTimeout(2000); await page.screenshot({ path: `${out}/send.png`, fullPage: true });
   console.log('SEND', (await page.$eval('#step', (e) => e.innerText)).replace(/\s+/g, ' ').slice(0, 600));
-  await dl('[data-action="dl"][data-what="customer"]', 'customer'); await dl('[data-action="dl"][data-what="bank"]', 'bank'); await dl('[data-action="dl"][data-what="folder07"]', '07');
+  // One task at a time: the customer email task closes once its email is downloaded.
+  await dl('[data-action="dl"][data-what="bank"]', 'bank'); await dl('[data-action="dl"][data-what="customer"]', 'customer'); await page.waitForTimeout(500);
+  await dl('[data-action="dl"][data-what="folder07"]', '07'); await page.waitForTimeout(500);
   await page.click('[data-action="issued"]'); await page.waitForTimeout(500);
   await page.reload(); await page.waitForTimeout(3000);
   console.log('AFTER RELOAD', (await page.$eval('#stepper', (e) => e.innerText)).replace(/\s+/g, ' '));
