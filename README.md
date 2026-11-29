@@ -1,6 +1,6 @@
 # US Quote Desk
 
-Internal web app for Advanced Navigation Corp. A salesperson drops in a Salesforce quote PDF, or types the same details, and is walked through seven steps: Customer, Products, Delivery and tax, Questions, Review, File and approve, Send. The app produces everything needed to issue the quote under the US Pricing and Bid Policy v1:
+Internal web app for Advanced Navigation Corp. A salesperson pastes the customer's request email, drops in a Salesforce quote PDF, or types the details, picks who the quote is from (account manager, AE or SDR; there is no default), and is walked through seven steps: Customer, Products, Delivery and tax, Questions, Review, File and approve, Send. The app produces everything needed to issue the quote under the US Pricing and Bid Policy v1:
 
 - the customer quotation on the US Bid Template (Word, plus PDF when the server has LibreOffice), with every red instruction resolved from the salesperson's answers
 - the filled US Quote Price Calculator (Excel). It recalculates on open and its figures match the app.
@@ -8,6 +8,8 @@ Internal web app for Advanced Navigation Corp. A salesperson drops in a Salesfor
 - the Gate 4 record and the nine numbered SharePoint folders in one ZIP, with filing steps for a new customer, an existing customer or a revised request (`START HERE.html`), plus the folder 07 copies of what was sent
 
 Worked out automatically:
+
+- **The customer's email** (`web/core/intake.js`): customer, contact and signature phone, ship-to and bill-to, price-list parts and quantities (with "did you mean" for unknown parts), their RFQ number, the answer-by date, DAP or FCA hints, FAR/DFARS flowdowns, DFARS 252.225-7013 duty-free entry, their own terms, a signed-acceptance request and tax-exemption mentions. A Salesforce quote number is not needed: the customer's reference (or a desk number) is used until one exists, and the review email says so.
 
 - **Sales tax** in every state from the ship-to address (`server/tax.js`): US Census geocoder (checks the address and the ZIP), California CDTFA and Washington DOR address lookups, Pennsylvania, Florida and New York City local rates, OpenTaxRate, the Streamlined Sales Tax ZIP tables, then the state rate. Only street, city, state and ZIP are sent. Whether the company collects tax, whether duties and shipping are taxed, and customer exemptions are separate settings and questions. If no rate can be found, the quote uses the standard "tax added at invoice" wording; it never assumes zero. OpenTaxRate allows about 10 lookups a minute per server without a key; the desk queues lookups, waits out a busy answer and re-checks by itself. An `OPENTAXRATE_KEY` from opentaxrate.com raises that limit.
 - **FedEx shipping** (`server/freight.js`) from the packaging guide: every price-list part has its boxes (the guide's groups, plus family rules for parts the guide does not name, listed in Settings), dimensional weight, zone from Huntsville 35824, residential, delivery area, fuel and declared value (DAP) surcharges, Ground and 2Day. Without company FedEx keys it uses the published FedEx list rates and says so; with production keys it uses the account rate. Boxes over the FedEx standard limits are not guessed: the app asks for a FedEx quote.
@@ -56,6 +58,7 @@ The server calls the Rate API only. It never creates shipments or labels.
 npm test                                   # quote engine, Word/Excel/ZIP/email output, packing, lead times
 npm run backtest                           # every price-list part x 5 scenarios, recalculated by the real Excel calculator (LibreOffice); must say 0 mismatches
 npm run e2e -- http://localhost:8080/ out/e2e   # all seven steps in Chromium with the real Q-030347 PDF; must end with ERRORS []
+node tests/e2e/email.cjs http://localhost:8080/ out/e2e-email 390   # the pasted-email path, no Salesforce number, at phone width
 ```
 
 ## Where the rules live
@@ -67,6 +70,7 @@ npm run e2e -- http://localhost:8080/ out/e2e   # all seven steps in Chromium wi
 | Bid template filling | `web/core/docx.js` |
 | Calculator filling | `web/core/xlsx.js` |
 | Salesforce PDF import | `web/core/salesforce.js` |
+| Customer email import | `web/core/intake.js` |
 | Emails, ZIP, filing instructions | `web/core/emails.js`, `web/core/package.js` |
 | Sales tax lookup and shipping rates | `server/tax.js`, `server/freight.js`, `web/core/tax.js` |
 | Guided steps and Settings screens | `web/app.js`, `web/styles.css` |
