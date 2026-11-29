@@ -5,7 +5,7 @@ import { evaluate, contentHash } from './rules.js';
 import { quoteRef, deriveNames } from './model.js';
 import { fillTemplate, documentText } from './docx.js';
 import { buildCalculatorXlsx } from './xlsx.js';
-import { buildEml, reviewEmail, customerEmail } from './emails.js';
+import { buildEml, reviewEmail, customerEmail, termsCheckEmail } from './emails.js';
 import { packOrder } from './packaging.js';
 import { money, longDate } from './pricing.js';
 
@@ -43,7 +43,9 @@ export function fileNames(q) {
     gate4: `${base}_Gate4_Record.txt`,
     bankLetter: `Attachment A - AdNav ${safe(q.customerFolder || q.customer) || 'Customer'} ${safe(quoteRef(q))} Bank Letter JPMorgan.pdf`,
     sentEmail: `${base}_Sent_to_customer.eml`,
-    terms: `${base}_Terms_Check_Request.txt`,
+    terms: `${base}_Terms_Check_Request.eml`,
+    overview: `${base}_Gate3_Opportunity_Overview.txt`,
+    matrix: `${base}_Compliance_Matrix.csv`,
   };
 }
 
@@ -115,7 +117,11 @@ export function filingInstructions(q, ev, names, version, extra) {
   if (extra.salesforce) files.push(['06 Proposal or Quote', names.salesforce, 'Salesforce quote (internal record, never sent to the customer)']);
   for (const d of extra.customerDocs || []) files.push(['03 Customer Request (Gate 3 trigger)', safe(d.name), 'Received from the customer']);
   files.push(['07 Gate 4 Record and Submission', names.gate4, ev.path === 'quick' ? 'Gate 4 record with the quick-turn waiver of Gates 1 to 3' : 'Gate record for the full bid']);
-  if (q.terms === 'customer') files.push(['05 Compliance Matrix and Exceptions', names.terms, 'Terms check request for Leah Hess and Alli Martin']);
+  if (q.terms === 'customer') files.push(['05 Compliance Matrix and Exceptions', names.terms, 'Terms check request for Leah Hess and Alli Martin (save their reply here too)']);
+  if (ev.path === 'full') {
+    files.push(['04 Gate 3 Capture Plan', names.overview, 'Opportunity overview and GO or NO GO, started for you: complete it with the opportunity owner']);
+    files.push(['05 Compliance Matrix and Exceptions', names.matrix, 'Requirements compliance matrix, started for you from the request']);
+  }
   if (extra.sent) {
     files.push(['07 Gate 4 Record and Submission', names.quotePdf, 'Copy of the quote exactly as sent']);
     if (extra.bankLetter) files.push(['07 Gate 4 Record and Submission', names.bankLetter, 'Attachment A as sent']);
@@ -123,6 +129,56 @@ export function filingInstructions(q, ev, names, version, extra) {
   }
   if (q.tax && q.tax.status === 'exempt') steps.push(`Save ${q.customer}'s sales tax exemption certificate in the customer folder "${custF}" if it is not there already.`);
   return { path: sharepointPath(q), steps, files, version };
+}
+
+/** The terms check request as an Outlook draft, with the customer's documents attached. */
+export function termsCheckEml(q, attachments = {}, ctx = {}) {
+  const e = termsCheckEmail(q, { ...ctx, customerDocs: attachments.customerDocs || [] });
+  return buildEml({ ...e, attachments: (attachments.customerDocs || []).map((d) => ({ name: d.name, bytes: d.bytes, mime: d.mime || 'application/octet-stream' })) });
+}
+
+/** Policy section 17 item 1, started from what the desk knows. The judgement lines are left for the opportunity owner. */
+export function opportunityOverview(q, ev) {
+  const c = ev.calc;
+  return [
+    `GATE 3 OPPORTUNITY OVERVIEW: ${q.customer}, ${q.request || quoteRef(q)}`,
+    `Quote ${quoteRef(q)}    Quote date ${longDate(q.quoteDate)}    Value ${money(c.total)}${q.responseDue ? `    Answer due ${longDate(q.responseDue)}` : ''}`,
+    '',
+    `Customer: ${q.customer}${q.division && q.division !== q.customer ? ', ' + q.division : ''}. Contact: ${[q.contact.name, q.contact.title, q.contact.email].filter(Boolean).join(', ')}.`,
+    `Requirement: ${c.lines.map((l) => `${l.qty} x ${l.part}`).join('; ')}. Delivery ${q.deliveryTerm}, ${paymentLabel(q.paymentTerms)}.`,
+    `Why this is a full bid: ${ev.fullReasons.join('; ')}.`,
+    '',
+    'Fit (how our product meets the requirement): ',
+    'Competition: ',
+    'Chance of winning (%): ',
+    '  Bands: below 30% low probability; 30 to 50% conditional pursuit; 50 to 70% competitive position; above 70% strong position.',
+    'Recommendation (GO or NO GO): ',
+    '',
+    'Decision (US President or delegate, Mike Cohen): GO / NO GO    By: ____________    Date: ________',
+    '',
+    'Prepared with the US Quote Desk. Complete the blank lines with the opportunity owner, then save in 04 Gate 3 Capture Plan.',
+  ].join('\n');
+}
+const paymentLabel = (t) => (t === 'Prepay' ? 'payment in advance' : t || 'Net 30');
+
+/** Policy section 17 item 2: requirements compliance matrix, one row per requirement the desk can see. */
+export function complianceMatrix(q, ev) {
+  const rows = [['Requirement or clause', 'Source', 'Our response (Comply, Exception or Clarification)', 'Notes']];
+  for (const l of ev.calc.lines) rows.push([`Supply ${l.qty} x ${l.part}${l.desc ? ' (' + l.desc + ')' : ''}`, q.request || 'Request', 'Comply', `${money(l.unit)} each`]);
+  rows.push([`Delivery: ${q.deliveryTerm}`, 'Request', 'Comply', '']);
+  rows.push([`Payment: ${paymentLabel(q.paymentTerms)}`, 'Request', 'Comply', '']);
+  if (q.leadTime) rows.push(['Lead time', 'Request', 'Comply', q.leadTime]);
+  if (q.dpas) rows.push([`DPAS rating ${q.dpas}`, 'Request', 'Comply', '']);
+  const clauses = [...new Set(String(q.flowdowns || '').match(/(?:FAR|DFARS)?\s*(?:52\.\d{3}-\d{1,4}|252\.\d{3}-\d{4})/g) || [])].map((x) => x.trim());
+  for (const cl of clauses) rows.push([cl, 'Flowdowns', '', /252\.225-7013/.test(cl) ? 'Duty-free entry' : '']);
+  if (q.terms === 'customer') {
+    rows.push([q.customerTermsDoc || 'Customer terms', 'Customer terms', q.termsCheck === 'none' ? 'Comply' : q.termsCheck === 'exceptions' ? 'Exceptions below' : '', 'Terms check by Leah Hess and Alli Martin']);
+    if (q.termsCheck === 'exceptions') for (const e of q.exceptions || []) if (e.clause) rows.push([e.clause, q.customerTermsDoc || 'Customer terms', 'Exception', `${e.change}. ${e.reason}`]);
+  }
+  if (q.prototype) rows.push([`Prototype units: ${q.prototypeProduct}`, 'Quote', 'Clarification', 'Sold on the prototype terms in the quote']);
+  if (q.nonCatalog) rows.push([q.nonCatalogReason || 'Non-routine scope', 'Request', '', '']);
+  const cell = (v) => (/[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v));
+  return '\ufeff' + rows.map((r) => r.map(cell).join(',')).join('\r\n') + '\r\n';
 }
 
 const escH = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -163,7 +219,15 @@ export async function buildPackage(q, env, attachments = {}) {
   const dz = await JSZip.loadAsync(env.bidTemplate);
   const doc = new DOMParser().parseFromString(await dz.file('word/document.xml').async('string'), 'application/xml');
   const hdr = new DOMParser().parseFromString(await dz.file('word/header1.xml').async('string'), 'application/xml');
-  const { leftovers } = fillTemplate(doc, hdr, q, ev);
+  const { leftovers } = fillTemplate(doc, hdr, q, ev, { bankLetterName: names.bankLetter });
+  // No red or green proofing squiggles when the quote is opened in Word: product
+  // names, part numbers and CAGE codes are not dictionary words.
+  const sx = dz.file('word/settings.xml');
+  if (sx) {
+    let st = await sx.async('string');
+    if (!/<w:hideSpellingErrors\/>/.test(st)) st = st.replace(/(<w:settings\b[^>]*>)/, '$1<w:hideSpellingErrors/><w:hideGrammaticalErrors/>');
+    dz.file('word/settings.xml', st);
+  }
   dz.file('word/document.xml', new XMLSerializer().serializeToString(doc));
   dz.file('word/header1.xml', new XMLSerializer().serializeToString(hdr));
   // Word recalculates page numbers in the footer on open.
@@ -215,7 +279,11 @@ export async function buildPackage(q, env, attachments = {}) {
     if (env.bankLetter) f['07'].file(names.bankLetter, env.bankLetter);
     f['07'].file(names.sentEmail, emlFiles[1].bytes);
   }
-  if (q.terms === 'customer') f['05'].file(names.terms, `Terms check request: ${q.customerTermsDoc}\r\nSend to sales@adnav.us for Leah Hess and Alli Martin. Record their result here.\r\n`);
+  if (q.terms === 'customer') f['05'].file(names.terms, termsCheckEml(q, attachments, ctx));
+  if (ev.path === 'full') {
+    f['04'].file(names.overview, opportunityOverview(q, ev).replace(/\n/g, '\r\n'));
+    f['05'].file(names.matrix, complianceMatrix(q, ev));
+  }
   const em = z.folder('Emails');
   for (const e of emlFiles) em.file(e.name, e.bytes);
   z.file('START HERE.html', startHereHtml(q, ev, filing, emlFiles.map((e) => e.name)));

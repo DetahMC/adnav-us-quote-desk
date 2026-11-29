@@ -2,13 +2,13 @@
 // All business logic lives in web/core; this file asks only the questions a
 // person can answer, runs the automatic lookups (sales tax, freight, lead
 // time, packing) and hands the finished files out.
-import { loadPriceList, allParts, normalizePart, productName, money, longDate, PAYMENT_TERMS, APPROVERS_PRICE, FEE_SETTERS, pct } from './core/pricing.js';
+import { loadPriceList, allParts, normalizePart, productName, isAccessory, money, longDate, PAYMENT_TERMS, APPROVERS_PRICE, FEE_SETTERS, pct } from './core/pricing.js';
 import { parseSalesforceItems, US_STATES } from './core/salesforce.js';
 import { newQuote, fromSalesforce, fromEmail, deriveNames, todayISO, stateName, quoteRef } from './core/model.js';
 import { parseRequestEmail } from './core/intake.js';
 import { zipState } from './core/zipstate.js';
 import { evaluate, contentHash } from './core/rules.js';
-import { buildPackage, sharepointPath, approvalKey, isApproved, safe } from './core/package.js';
+import { buildPackage, sharepointPath, approvalKey, isApproved, safe, termsCheckEml, fileNames } from './core/package.js';
 import { loadPackaging, packOrder, setPackagingOverrides, packagingInfo, guideGroupFor } from './core/packaging.js';
 import { loadLeadTimes, suggestLeadTime, leadTimeSource } from './core/leadtime.js';
 import { deriveTax } from './core/tax.js';
@@ -34,7 +34,7 @@ const STEPS = [
 const stepIndex = (id) => STEPS.findIndex((s) => s.id === id);
 function stepOf(field) {
   const f = String(field || '');
-  if (/^(customer|sfQuote|quoteDate|shipTo|billTo|contact|owner|accountManager)/.test(f)) return 'customer';
+  if (/^(customer$|customerRef|customerFolder|sfQuote|quoteDate|shipTo|billTo|contact|owner|accountManager|request|responseDue|program|dpas)/.test(f)) return 'customer';
   if (/^(lines|line-|leadTime)/.test(f)) return 'items';
   if (/^(shipping|paymentApprover|tax)/.test(f)) return 'delivery';
   return 'questions';
@@ -547,7 +547,7 @@ function leadPackHtml(ev) {
   const leadAuto = Q.leadTimeAuto !== false;
   const lead = leadAuto
     ? (sg.text ? note('ok', `<b>${esc(sg.text)}</b>, from the Salesforce lead-time report (${esc(leadTimeSource().replace(/^.*last modified /, 'updated '))}): ${sg.perLine.map((x) => `${esc(x.part)} ${x.weeks} weeks`).join(', ')}. <button class="btn link" data-action="lead-manual">Change it</button>`)
-      : sg.ask.length ? note('warn', `The lead-time report has no figure for ${esc(sg.ask.join(', '))}${sg.ask.length === 1 ? '' : ''} at the quantity quoted. Ask Chuck Matheny or Elizabeth Gomez, then <button class="btn link" data-action="lead-manual">enter it</button>. Until then the quote says "To be confirmed at order".`) : Q.lines.some((l) => String(l.part || '').trim()) ? note('warn', `The lead-time report covers the main units only, not cables and accessories like these. Ask Chuck Matheny or Elizabeth Gomez, then <button class="btn link" data-action="lead-manual">enter it</button>. Until then the quote says "To be confirmed at order".`) : note('info', 'Add products and the lead time appears here.'))
+      : sg.ask.length ? note('warn', `The lead-time report has no figure for ${esc(sg.ask.join(', '))}${sg.ask.length === 1 ? '' : ''} at the quantity quoted. Ask Chuck Matheny or Elizabeth Gomez, then <button class="btn link" data-action="lead-manual">enter it</button>. The quote is finished once it is in.`) : Q.lines.some((l) => String(l.part || '').trim()) ? note('warn', `The lead-time report covers the main units only, not cables and accessories like these. Ask Chuck Matheny or Elizabeth Gomez, then <button class="btn link" data-action="lead-manual">enter it</button>. The quote is finished once it is in.`) : note('info', 'Add products and the lead time appears here.'))
     : `<div class="grid">${field('leadTime', 'Lead time on the quote', { cls: 'c8', ph: 'For example: 6 weeks after receipt of order' })}<div class="c4 end">${sg.text ? `<button class="btn" data-action="lead-auto">Use the report: ${esc(sg.text)}</button>` : ''}</div></div>`;
   const packHtml = (pack.unknown.length ? pack.unknown.map((p) => `<div class="unknown-part">${note('warn', `How does <b>${esc(p)}</b> ship? It is not in the packaging guide yet. Choose once and it is remembered for everyone.`)}
       <div class="grid tight"><div class="f c8"><label for="pk_${esc(p)}">Packing for ${esc(p)}</label><select id="pk_${esc(p)}" data-pack-part="${esc(p)}">${packOptions('')}</select></div>
@@ -657,7 +657,7 @@ function stepQuestions(ev) {
   const docs = Object.entries(FILES).filter(([k]) => k.startsWith('doc:'));
   return `
   ${card('Their paperwork', `
-    ${yesNo('customerTerms', Q.terms === 'customer', 'Did the customer send their own terms and conditions?', 'In the request, an attachment or a link.', field('customerTermsDoc', 'Name, revision and date of their terms', { cls: 'c12', need: true, ph: 'For example: Leidos Terms LGL-50 Rev F, 1 June 2026' }) + `<div class="c12">${note('info', 'Leah Hess and Alli Martin check them before the quote goes out; the review email asks for it. Add their exceptions here when they reply.')}</div>` + exceptionsEditor())}
+    ${yesNo('customerTerms', Q.terms === 'customer', 'Did the customer send their own terms and conditions?', 'In the request, an attachment or a link.', field('customerTermsDoc', 'Name, revision and date of their terms', { cls: 'c12', need: true, ph: 'For example: Leidos Terms LGL-50 Rev F, 1 June 2026' }) + termsCheckHtml())}
     ${Q.terms !== 'customer' ? yesNo('agreedTerms', Q.terms === 'agreed', 'Do we already have signed or agreed terms with this customer?', 'A master agreement, or terms Leah has confirmed.', field('agreedTerms', 'Name and revision of the agreed terms', { cls: 'c8', need: true }) + field('agreedTermsDate', 'Agreed on', { cls: 'c4', type: 'date' })) : ''}
     ${yesNo('flowdownsOn', !!Q.flowdownsOn, 'Does the request include prime contract flowdowns?', 'FAR or DFARS clauses passed down from their government contract.', field('flowdowns', 'What the quote should say about them', { cls: 'c12', area: true, ph: 'For example: Flowdowns FAR 52.204-21 and DFARS 252.204-7012 noted; no exceptions.' }))}
     ${yesNo('dutyFree', !!Q.dutyFree, 'Does their purchase order flow down DFARS 252.225-7013 duty-free entry?', 'Removes the duties line. BD Operations confirms it in the review.')}
@@ -673,11 +673,24 @@ function stepQuestions(ev) {
   ${card('Documents from the customer', `${docs.length ? `<ul class="files">${docs.map(([k, f]) => `<li>${ICON.file}<span class="grow">${esc(f.name)}</span><button class="btn link danger" data-action="del-doc" data-k="${esc(k)}">Remove</button></li>`).join('')}</ul>` : '<p class="small muted">None added yet. Add the RFQ, drawings, their terms or their emails. They are filed in folder 03 and attached to the review email.</p>'}
     <label class="btn">${ICON.plus} Add documents<input type="file" multiple hidden data-action="add-docs"></label>`)}`;
 }
+// Filing Guide step 5: ask for the terms check, wait for it, record the answer.
+function termsCheckHtml() {
+  const tc = Q.termsCheck || '';
+  const opt = (v, label) => `<button class="${tc === v ? 'on' : ''}" data-action="terms-check" data-v="${v}" aria-pressed="${tc === v}">${label}</button>`;
+  return `<div class="c12 terms-check">
+    <ol class="mini-steps">
+      <li class="${Q.termsAskedAt ? 'done' : 'current'}"><div><b>Ask for the terms check</b><span>One email to ${esc((CFG.directory && CFG.directory.salesReview) || 'sales@adnav.us')} for Leah Hess and Alli Martin, with their documents attached. Add the documents below first.</span>
+        <div class="row-btns"><button class="btn ${Q.termsAskedAt ? '' : 'primary'}" data-action="terms-email">${ICON.mail} Download the terms check email</button>${Q.termsAskedAt ? `<span class="small muted">Downloaded ${esc(longDate(Q.termsAskedAt.slice(0, 10)))}</span>` : ''}</div></div></li>
+      <li class="${tc ? 'done' : Q.termsAskedAt ? 'current' : ''}"><div><b>What did they say?</b><span>The quote waits for their answer, so no unfinished exception ever reaches the customer.</span>
+        <div class="seg" role="group" aria-label="Terms check result">${opt('', 'Not back yet')}${opt('none', 'No exceptions')}${opt('exceptions', 'Exceptions')}</div></div></li>
+    </ol>
+    ${tc === 'exceptions' ? exceptionsEditor() : ''}</div>`;
+}
 function exceptionsEditor() {
   const ex = Q.exceptions || [];
   return `<div class="c12"><div class="sub-head">Exceptions from the terms check</div>${ex.map((e, i) => `<div class="grid exc-row">
     ${field(`exceptions.${i}.clause`, 'Clause', { cls: 'c3' })}${field(`exceptions.${i}.change`, 'Change we ask for', { cls: 'c4' })}${field(`exceptions.${i}.reason`, 'Why', { cls: 'c4' })}<div class="c1 end"><button class="icon-btn" aria-label="Remove exception" data-action="del-exc" data-i="${i}">${ICON.x}</button></div></div>`).join('')}
-    <button class="btn link" data-action="add-exc">${ICON.plus} Add an exception</button> <span class="small muted">Leave empty until the terms check comes back; the quote then says "to be completed after the terms check".</span></div>`;
+    <button class="btn link" data-action="add-exc">${ICON.plus} Add an exception</button> <span class="small muted">Copy each one from their reply: the clause, the change we ask for and why. They go in the quote as a numbered section.</span></div>`;
 }
 
 // ---- step 5: review
@@ -749,7 +762,7 @@ function stepApproval(ev) {
       <div id="filing-steps"><div class="loading-line"><span class="spinner sm"></span> Preparing the steps…</div></div>
       <details class="breakdown"><summary>Change the folder names</summary><div class="grid">${field('customerFolder', 'Customer folder', { cls: 'c4', hint: 'Legal name as on their POs' })}${field('division', 'Division or site folder', { cls: 'c4' })}${field('requestFolder', 'Request folder', { cls: 'c4', hint: 'Request number and title' })}</div></details>`,
     review: () => `<p>One email to ${esc(CFG.directory.salesReview || 'sales@adnav.us')} with everything BD Operations needs: the quote, the price calculator${SERVER.pdf ? ', the PDF' : ''}, the customer's documents and a summary. Open it in Outlook and press Send.</p>
-      ${Q.terms === 'customer' ? note('info', 'It also asks Leah Hess and Alli Martin for the terms check on the customer\'s terms. When they reply, add any exceptions on the Questions step; the desk then asks you to send the new version.') : ''}
+      ${ev.path === 'full' ? note('info', `Full bid (${esc(ev.fullReasons.join('; '))}). Before sending, fill in the opportunity overview in folder 04 and the compliance matrix in folder 05 with the opportunity owner: both are in the download, already started.`) : ''}
       <div class="row-btns"><button class="btn primary" data-action="dl" data-what="review">${ICON.mail} Download the review email</button></div>
       ${Q.submittedHash && Q.submittedHash !== h ? note('warn', 'The quote changed after you sent it for review. Send this version instead.') : ''}`,
     approvals: () => `${stale ? note('warn', `${stale} earlier approval${stale > 1 ? 's were' : ' was'} for a version that has since changed, so ${stale > 1 ? 'they no longer count' : 'it no longer counts'}.`) : ''}
@@ -794,11 +807,23 @@ function stepSend(ev) {
       <div class="row-btns"><button class="btn primary" data-action="dl" data-what="folder07">${ICON.download} Download the 07 files (.zip)</button></div>`,
     wrap: () => `<ul class="todo">
       ${!Q.sfQuote ? `<li><span class="dot warn"></span><span class="grow">Create the Salesforce quote with these prices, then type its number on the Customer step.<br><button class="btn small" data-action="copy-sf">${ICON.file} Copy the lines for Salesforce</button></span></li>` : diffs.length ? `<li><span class="dot warn"></span><span class="grow">Correct Salesforce ${esc(Q.sfQuote)}: ${diffs.map((l) => `${esc(l.part)} to ${money(l.unit)} (it has ${money(l.sfUnit)})`).join('; ')}.</span></li>` : '<li><span class="dot ok"></span><span class="grow">Salesforce prices already match the quote.</span></li>'}
+      <li><span class="dot ${Q.missionTag ? 'ok' : 'warn'}"></span><span class="grow">Name the Salesforce opportunity with its mission tag, so it shows on the U.S. Pursuits Dashboard. Not sure which tag fits? Ask BD Operations.
+        <span class="opp"><select data-path="missionTag" aria-label="Mission tag"><option value="">Pick the tag</option>${MISSION_TAGS.map(([grp, tags]) => `<optgroup label="${grp}">${tags.map((t) => `<option ${Q.missionTag === t ? 'selected' : ''}>${t}</option>`).join('')}</optgroup>`).join('')}</select>
+        ${Q.missionTag ? `<code>${esc(oppName())}</code> <button class="btn small" data-action="copy-opp">Copy</button>` : ''}</span></span></li>
       ${Q.tax.status === 'exempt' ? `<li><span class="dot warn"></span><span class="grow">Put the exemption certificate in ${esc(Q.customerFolder || Q.customer)}'s SharePoint folder.</span></li>` : ''}
       </ul>
       <label class="check"><input type="checkbox" data-action="issued" ${Q.issuedAt ? 'checked' : ''}> I sent the quote to the customer${Q.issuedAt ? ` on ${esc(longDate(Q.issuedAt.slice(0, 10)))}` : ''}</label>`,
   };
   return `${Q.issuedAt ? note('ok', '<b>Done.</b> The quote is sent and filed.') : ''}${taskList(ev, 'send', bodies)}`;
+}
+
+// Policy section 15: "[TAG] customer or program, product and quantity".
+const MISSION_TAGS = [['Defense', ['FIRES', 'UAS', 'CUAS', 'LAND', 'NGC2', 'MARITIME']], ['Commercial', ['MINING', 'ENERGY', 'RAIL', 'MARINE', 'AERO', 'COMM']]];
+function oppName() {
+  const ls = (Q.lines || []).filter((l) => l.part);
+  const main = ls.find((l) => !isAccessory(l.part)) || ls[0];
+  const prod = main ? `${productName(main.part) || main.part} ${main.qty} ${Number(main.qty) === 1 ? 'unit' : 'units'}` : '';
+  return `[${Q.missionTag || 'TAG'}] ${Q.program || Q.customer}${prod ? ', ' + prod : ''}`;
 }
 
 // ---- side panel
@@ -884,7 +909,7 @@ function coerce(path, el) {
   return el.value;
 }
 // Changes that alter which questions are shown re-render the step.
-const STRUCTURAL = /^(deliveryTerm|paymentTerms|ownerId|shipTo\.state|rates\.validityDays|lines\.\d+\.approver)$/;
+const STRUCTURAL = /^(deliveryTerm|paymentTerms|ownerId|shipTo\.state|rates\.validityDays|lines\.\d+\.approver|missionTag)$/;
 function onInput(e) {
   const el = e.target;
   if (el.dataset.action === 'pk-find') { const t = el.value.trim().toUpperCase(); document.querySelectorAll('.pack-row').forEach((r) => r.classList.toggle('hidden', !!t && !r.dataset.part.toUpperCase().includes(t))); return; }
@@ -978,6 +1003,17 @@ async function onClick(e) {
     case 'del-line': Q.lines.splice(Number(b.dataset.i), 1); autoNames(); save(); rerenderStep(); autoLookups(300); break;
     case 'show-exc': Q.lines[Number(b.dataset.i)].showExc = true; rerenderStep(); break;
     case 'add-exc': (Q.exceptions ||= []).push({ clause: '', change: '', reason: '' }); save(); rerenderStep(); break;
+    case 'terms-check': Q.termsCheck = b.dataset.v; if (Q.termsCheck === 'exceptions' && !(Q.exceptions || []).length) Q.exceptions = [{ clause: '', change: '', reason: '' }]; save(); rerenderStep(); break;
+    case 'terms-email': {
+      sync();
+      const docs = Object.entries(FILES).filter(([k]) => k.startsWith('doc:')).map(([, f]) => f);
+      const bytes = termsCheckEml(clone(Q), { customerDocs: docs }, { sharepointPath: sharepointPath(Q), directory: CFG.directory || {} });
+      download(bytes, `0 Terms check request to sales@adnav.us - ${safe(quoteRef(Q))}.eml`, 'message/rfc822');
+      Q.termsAskedAt = new Date().toISOString(); save(); rerenderStep();
+      if (!docs.length) toast('No documents were attached. Attach their terms in Outlook before sending.');
+      break;
+    }
+    case 'copy-opp': { const t = oppName(); try { await navigator.clipboard.writeText(t); toast('Copied the opportunity name.'); } catch { toast(t); } break; }
     case 'del-exc': Q.exceptions.splice(Number(b.dataset.i), 1); save(); rerenderStep(); break;
     case 'del-doc': delete FILES[b.dataset.k]; await store.delFile(Q.id, b.dataset.k); rerenderStep(); break;
     case 'lead-manual': Q.leadTimeAuto = false; save(); rerenderStep(); document.getElementById('f_leadTime')?.focus(); break;

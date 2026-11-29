@@ -1,7 +1,7 @@
 // The quote record. Salesforce uploads and manual entry both produce this
 // shape, and every output (Word, Excel, emails, filing) reads only from it.
 import { normalizeDelivery, normalizePayment, parseCityLine } from './salesforce.js';
-import { DEFAULT_RATES } from './pricing.js';
+import { DEFAULT_RATES, longDate, productName } from './pricing.js';
 
 export function todayISO(d = new Date()) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -50,6 +50,7 @@ export function newQuote(settings = {}) {
     terms: 'standard',           // 'standard' | 'agreed' | 'customer'
     agreedTerms: '', agreedTermsDate: '',
     customerTermsDoc: '',
+    termsCheck: '',              // '' (not back yet) | 'none' | 'exceptions': the Leah Hess / Alli Martin terms check
     exceptions: [],              // [{clause, change, reason}]
     flowdowns: '',               // '' = none
     prototype: false, prototypeProduct: '',
@@ -146,8 +147,11 @@ export function mainLine(q) {
 export function defaultRequestTitle(q) {
   const m = mainLine(q);
   const ref = q.customerRef || q.sfQuote;
-  if (!m) return ref ? `${ref} quote request` : '';
-  return `${q.customerRef ? q.customerRef + ' ' : ''}${m.part} quote request`.trim();
+  // Bid template: "Customer request number, title and date, for example RFQ 1234 of 1 December 2026".
+  const when = q.requestDate ? ` of ${longDate(q.requestDate)}` : '';
+  if (q.customerRef) return `${/^(RFQ|RFP|RFI|PO|Request)\b/i.test(q.customerRef) ? '' : 'Request '}${q.customerRef}${when}`;
+  if (!m) return ref ? `Request ${ref}${when}` : '';
+  return `${productName(m.part) || m.part} quote request${when}`;
 }
 export function defaultRequestFolder(q) {
   const m = mainLine(q);

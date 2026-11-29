@@ -428,3 +428,18 @@ dialog#preview::backdrop { background: rgba(15, 27, 45, .55); }
 .task-bd .row-btns { margin: 14px 0 0; }
 @media (max-width: 760px) { .task-bd { padding: 0 16px 16px; } .task-hd { padding: 14px 16px; } }
 .steps li { overflow-wrap: anywhere; }
+
+/* Terms check: two small steps inside the "their own terms" question */
+.terms-check { margin-top: 4px; }
+.mini-steps { list-style: none; margin: 4px 0 8px; padding: 0; counter-reset: ms; display: grid; gap: 10px; }
+.mini-steps > li { counter-increment: ms; display: grid; grid-template-columns: 28px 1fr; gap: 12px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.mini-steps > li::before { content: counter(ms); width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 13px; background: var(--line-2); color: var(--ink-2); }
+.mini-steps > li.current { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(62, 123, 246, .12); }
+.mini-steps > li.current::before { background: var(--accent); color: #fff; }
+.mini-steps > li.done::before { content: "\2713"; background: #1f8a5b; color: #fff; }
+.mini-steps b { display: block; }
+.mini-steps span { display: block; color: var(--ink-2); font-size: 14px; margin: 2px 0 10px; }
+.mini-steps .seg { flex-wrap: wrap; }
+.opp { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.opp select { width: auto; min-width: 160px; }
+.opp code { white-space: normal; overflow-wrap: anywhere; }

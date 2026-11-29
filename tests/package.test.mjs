@@ -9,6 +9,7 @@ import { parseSalesforceItems } from '../web/core/salesforce.js';
 import { fromSalesforce } from '../web/core/model.js';
 import { buildPackage, NUMBERED_FOLDERS } from '../web/core/package.js';
 import { money } from '../web/core/pricing.js';
+import { evaluate } from '../web/core/rules.js';
 
 const parsed = parseSalesforceItems(await pdfItems(new URL('./fixtures/Q-030347.pdf', import.meta.url).pathname));
 const base = () => {
@@ -111,7 +112,7 @@ test('DAP, confirmed tax, Net 60 with cost of money, fee, volume price, duty-fre
 test('Customer terms, prototype, budgetary, flowdowns: full bid with renumbered sections', async () => {
   const q = base();
   q.terms = 'customer'; q.customerTermsDoc = 'Leidos Terms LGL-50 Rev F, 1 June 2026';
-  q.exceptions = [{ clause: '12 Liability', change: 'Cap at order value', reason: 'Commercial item' }];
+  q.termsCheck = 'exceptions'; q.exceptions = [{ clause: '12 Liability', change: 'Cap at order value', reason: 'Commercial item' }];
   q.prototype = true; q.prototypeProduct = 'Chimera Air Release 2';
   q.budgetary = true; q.budgetaryText = '50 units in 2027: $150.00 each.';
   q.flowdowns = 'FAR 52.204-21 noted.';
@@ -120,7 +121,7 @@ test('Customer terms, prototype, budgetary, flowdowns: full bid with renumbered 
   assert.equal(out.ev.path, 'full');
   const t = out.quoteText;
   assert.match(t, /^4\. Exceptions to customer terms/m);
-  assert.match(t, /\(a\) 12 Liability/);
+  assert.match(t, /\(a\) 12 Liability\. Requested change: Cap at order value\. Reason: Commercial item\./);
   assert.match(t, /^5\. Special terms for prototype units/m);
   assert.match(t, /^6\. Prime contract flowdowns/m);
   assert.match(t, /FAR 52\.204-21 noted\./);
@@ -132,7 +133,13 @@ test('Customer terms, prototype, budgetary, flowdowns: full bid with renumbered 
   assert.doesNotMatch(t, /\[[^\]]*\]/);
   assert.deepEqual(out.leftovers, []);
   const z = await JSZip.loadAsync(out.zipBytes);
-  assert.ok(Object.keys(z.files).some((k) => k.includes('05 Compliance Matrix and Exceptions/') && k.endsWith('.txt')));
+  const keys = Object.keys(z.files);
+  assert.ok(keys.some((k) => k.includes('05 Compliance Matrix and Exceptions/') && k.endsWith('_Terms_Check_Request.eml')), 'terms check request in 05');
+  assert.ok(keys.some((k) => k.includes('05 Compliance Matrix and Exceptions/') && k.endsWith('_Compliance_Matrix.csv')), 'compliance matrix in 05');
+  assert.ok(keys.some((k) => k.includes('04 Gate 3 Capture Plan/') && k.endsWith('_Gate3_Opportunity_Overview.txt')), 'opportunity overview in 04');
+  const csv = await z.file(keys.find((k) => k.endsWith('_Compliance_Matrix.csv'))).async('string');
+  assert.match(csv, /12 Liability.*Exception/);
+  assert.match(csv, /FAR 52\.204-21/);
   assert.match(out.gate4, /Path: full bid/);
 });
 
@@ -223,4 +230,35 @@ test('Filing: new customer, existing customer and revision of a filed request', 
   q.tax = { status: 'exempt', note: 'Resale certificate' };
   out = await buildPackage(q, env);
   assert.match(out.filing.steps.join(' '), /exemption certificate in the customer folder "Leidos"/);
+});
+
+test('Customer terms: the quote is not finished until the terms check is back, and never carries a placeholder exception', async () => {
+  const q = base();
+  q.terms = 'customer'; q.customerTermsDoc = 'Acme Terms AT-9 Rev B'; q.leadTime = '6 weeks after receipt of order';
+  let ev = evaluate(q);
+  assert.ok(ev.blockers.some((b) => b.field === 'termsCheck'), 'waits for the terms check');
+  q.termsCheck = 'exceptions';
+  assert.ok(evaluate(q).blockers.some((b) => /Add the exceptions/.test(b.text)));
+  q.exceptions = [{ clause: '9 Warranty', change: '', reason: '' }];
+  assert.ok(evaluate(q).blockers.some((b) => /clause, the change/.test(b.text)));
+  q.termsCheck = 'none'; q.exceptions = [];
+  ev = evaluate(q);
+  assert.ok(!ev.blockers.some((b) => b.field === 'termsCheck'));
+  const out = await buildPackage(q, env);
+  assert.match(out.quoteText, /offered under Acme Terms AT-9 Rev B, without exceptions\./);
+  assert.doesNotMatch(out.quoteText, /Exceptions to customer terms|To be (completed|confirmed)/);
+  assert.match(out.quoteText, /^4\. Prime contract flowdowns/m);
+});
+
+test('Missing lead time blocks the quote instead of printing "To be confirmed"', () => {
+  const q = base(); q.leadTime = '';
+  assert.ok(evaluate(q).blockers.some((b) => b.field === 'leadTime'));
+});
+
+test('The Attachments line names the bank letter file the customer receives, and Word shows no proofing marks', async () => {
+  const out = await buildPackage(base(), env);
+  assert.ok(out.quoteText.includes(out.names.bankLetter), out.names.bankLetter);
+  const z = await JSZip.loadAsync(out.quoteDocx);
+  const st = await z.file('word/settings.xml').async('string');
+  assert.match(st, /<w:hideSpellingErrors\/>/); assert.match(st, /<w:hideGrammaticalErrors\/>/);
 });

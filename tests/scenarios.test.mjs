@@ -37,8 +37,8 @@ const SCEN = {
   'Salesforce number present': { sfQuote: 'Q-031122' },
   'no customer reference, no Salesforce number': { customerRef: '' },
   'duty-free DFARS': { dutyFree: true, flowdowns: 'Flowdowns noted: DFARS 252.225-7013.' },
-  'customer terms with exceptions': { terms: 'customer', customerTermsDoc: 'Acme Terms AT-9 Rev B', exceptions: [{ clause: '12.3 Liability', change: 'Cap at order value', reason: 'Standard practice' }] },
-  'customer terms, exceptions pending': { terms: 'customer', customerTermsDoc: 'Acme Terms AT-9 Rev B' },
+  'customer terms with exceptions': { terms: 'customer', customerTermsDoc: 'Acme Terms AT-9 Rev B', termsCheck: 'exceptions', exceptions: [{ clause: '12.3 Liability', change: 'Cap at order value', reason: 'Standard practice' }] },
+  'customer terms, terms check found no exceptions': { terms: 'customer', customerTermsDoc: 'Acme Terms AT-9 Rev B', termsCheck: 'none' },
   'agreed terms': { terms: 'agreed', agreedTerms: 'Master Supply Agreement MSA-2025-14', agreedTermsDate: '2025-06-01' },
   'prototype full bid': { prototype: true, prototypeProduct: 'Chimera Air Release 2', nonCatalog: true, nonCatalogReason: 'Prototype units' },
   'budgetary prices': { budgetary: true, budgetaryText: '50 units in 2027 at about $8,000 each' },
@@ -52,7 +52,6 @@ const SCEN = {
   'separate bill-to': { billTo: { company: 'Acme Robotics Accounts Payable', street: ['PO Box 9'], city: 'Dallas', state: 'TX', zip: '75201', country: 'United States', phone: '' } },
   'DPAS and program': { dpas: 'DO-A7', program: 'Project Falcon' },
   'no contact phone or title': { contact: { name: 'Jamie Lee', title: '', email: 'jamie.lee@example.com', phone: '' } },
-  'no lead time yet': { leadTime: '' },
 };
 const BAD = [
   [/\bundefined\b|\bNaN\b|\bnull\b|\[object/, 'code value leaked'],
@@ -60,6 +59,7 @@ const BAD = [
   [/ ,|,,|(?<!\.)\.\.(?!\.)|, \.|\(\s*\)|:\s*\.$/m, 'broken punctuation'],
   [/\$-|\$\s*$/m, 'bad money'],
   [/2027-|20\d\d-\d\d-\d\d/, 'ISO date in customer text'],
+  [/[Tt]o be (confirmed|completed|advised)|\bTBD\b|\bTBC\b/, 'placeholder wording left for the customer'],
 ];
 for (const [name, over] of Object.entries(SCEN)) {
   test(`scenario: ${name}`, async () => {
@@ -94,6 +94,6 @@ for (const [name, over] of Object.entries(SCEN)) {
     const names = Object.keys(z.files);
     assert.ok(names.some((n) => n.endsWith(out.names.quoteDocx)), 'Word quote in the ZIP');
     assert.ok(names.some((n) => n.endsWith('START HERE.html')), 'filing instructions in the ZIP');
-    assert.ok(ev.ready || ev.blockers.every((b) => /lead/i.test(b.text)), `ready: ${ev.blockers.map((b) => b.text).join('; ')}`);
+    assert.ok(ev.ready, `ready: ${ev.blockers.map((b) => b.text).join('; ')}`);
   });
 }

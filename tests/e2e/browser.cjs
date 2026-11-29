@@ -33,6 +33,11 @@ const { chromium } = require('playwright'); const path = require('path'); const 
   // One task at a time: the customer email task closes once its email is downloaded.
   await dl('[data-action="dl"][data-what="bank"]', 'bank'); await dl('[data-action="dl"][data-what="customer"]', 'customer'); await page.waitForTimeout(500);
   await dl('[data-action="dl"][data-what="folder07"]', '07'); await page.waitForTimeout(500);
+  // Finish up: name the Salesforce opportunity with its mission tag (policy section 15).
+  await page.selectOption('[data-path="missionTag"]', 'UAS'); await page.waitForTimeout(500);
+  const opp = await page.$eval('.opp code', (e) => e.innerText); console.log('OPPORTUNITY', opp);
+  if (!/^\[UAS\] Leidos/.test(opp)) errors.push('opportunity name: ' + opp);
+  await page.screenshot({ path: `${out}/8-finish.png`, fullPage: true });
   await page.click('[data-action="issued"]'); await page.waitForTimeout(500);
   await page.reload(); await page.waitForTimeout(3000);
   console.log('AFTER RELOAD', (await page.$eval('#stepper', (e) => e.innerText)).replace(/\s+/g, ' '));

@@ -114,7 +114,7 @@ function listJoin(a) { return a.length <= 1 ? a.join('') : a.slice(0, -1).join('
  * @param {Document} header parsed word/header1.xml
  * @param {object} q quote, {object} ev result of rules.evaluate(q)
  */
-export function fillTemplate(doc, header, q, ev) {
+export function fillTemplate(doc, header, q, ev, opts = {}) {
   const calc = ev.calc;
   const cust = q.customer;
   const isFCA = q.deliveryTerm === 'FCA';
@@ -187,6 +187,16 @@ export function fillTemplate(doc, header, q, ev) {
     '[Phone]': q.shipTo.phone || undefined,
   })[t]);
   for (const tc of [billTc, shipTc]) for (const p of kids(tc, 'p')) if (!text(p).trim() && kids(tc, 'p').length > 1) remove(p);
+
+  // ---- Attachments line: the name the customer actually receives (Filing Guide naming habit).
+  if (opts.bankLetterName) {
+    // The line in the header table and the heading on the bank letter page itself.
+    for (const att of all(doc, 'p').filter((p) => /^Attachment A - Advanced Navigation Corp Bank Letter JPMorgan(\.pdf)?$/.test(text(p).trim()))) {
+      const rs = runs(att).filter((r) => text(r)); if (!rs.length) continue;
+      setText(rs[0], /\.pdf$/.test(text(att).trim()) ? opts.bankLetterName : opts.bankLetterName.replace(/\.pdf$/, '')); unred(rs[0]);
+      for (const r of rs.slice(1)) remove(r);
+    }
+  }
 
   // ---- Opening paragraph
   const opening = findPara(blocks, /^Advanced Navigation Corp\., our United States company/);
@@ -291,7 +301,9 @@ export function fillTemplate(doc, header, q, ev) {
   }
 
   // ---- Section numbering (sections 4 and 5 are conditional)
-  const keep4 = q.terms === 'customer';
+  // Section 4 only when the terms check came back with exceptions.
+  const exceptions = (q.exceptions || []).filter((e) => e.clause || e.change || e.reason);
+  const keep4 = q.terms === 'customer' && exceptions.length > 0;
   const keep5 = !!q.prototype;
   const num = { 4: 4, 5: keep4 ? 5 : 4, 6: 4 + (keep4 ? 1 : 0) + (keep5 ? 1 : 0) };
   num[7] = num[6] + 1;
@@ -335,7 +347,10 @@ export function fillTemplate(doc, header, q, ev) {
       if (!q.prototype) replaceInRuns(p, ' Section 5 applies to prototype units.', '');
       else replaceInRuns(p, 'Section 5 applies', `${secRef(5)} applies`);
     }
-    if (q.terms === 'customer') replaceInRuns(p, 'exceptions in Section 4', `exceptions in ${secRef(4)}`);
+    if (q.terms === 'customer') {
+      if (keep4) replaceInRuns(p, 'exceptions in Section 4', `exceptions in ${secRef(4)}`);
+      else replaceInRuns(p, ' with the exceptions in Section 4.', ', without exceptions.');
+    }
     replaceInRuns(p, '  ', ' ');
   }
   const del = blocks.filter((b) => b.localName === 'p' && /^Delivery basis\./.test(text(b)));
@@ -358,14 +373,13 @@ export function fillTemplate(doc, header, q, ev) {
     else {
       resolveRed(s4, () => undefined);
       resolveRed(intro, (t) => (t === '[document name, revision and date]' ? q.customerTermsDoc : undefined));
-      const exs = q.exceptions && q.exceptions.length ? q.exceptions : [{ clause: '', change: '', reason: '' }];
-      exs.forEach((e, i) => {
+      exceptions.forEach((e, i) => {
         const p = item.cloneNode(true);
         replaceInRuns(p, '(a) ', `(${String.fromCharCode(97 + i)}) `);
         resolveRed(p, (t) => {
-          if (t === '[Clause number and title.]') return e.clause || 'To be completed after the terms check.';
-          if (t.startsWith('[replacement wording')) return e.change || 'To be confirmed';
-          if (t.startsWith('[the effect on us')) return e.reason || 'To be confirmed';
+          if (t === '[Clause number and title.]') return /[.?!]$/.test(e.clause.trim()) ? e.clause.trim() : e.clause.trim() + '.';
+          if (t.startsWith('[replacement wording')) return e.change.trim().replace(/[.]$/, '');
+          if (t.startsWith('[the effect on us')) return e.reason.trim().replace(/[.]$/, '');
           return undefined;
         });
         item.parentNode.insertBefore(p, item);

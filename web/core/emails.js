@@ -114,7 +114,7 @@ export function reviewEmail(q, ev, ctx) {
     '',
     `1. Customer: ${q.customer}${q.division && q.division !== q.customer ? ', ' + q.division : ''}. Contact: ${[q.contact.name, q.contact.title, q.contact.email, q.contact.phone].filter(Boolean).join(', ') || 'not stated'}. ${q.sfQuote ? 'Salesforce quote ' + q.sfQuote + '.' : `No Salesforce quote yet (policy asks for one on every offer); the quote goes out as ${quoteRef(q)} until one is created.`}`,
     `2. Request: ${q.request || 'not stated'}${q.customerRef ? ' (customer reference ' + q.customerRef + ')' : ''}. Answer needed by: ${q.responseDue ? longDate(q.responseDue) : 'not stated'}.`,
-    `3. Customer documents: ${[docs.length ? docs.join(', ') + ' (in folder 03)' : 'none attached', q.terms === 'customer' ? `their terms: ${q.customerTermsDoc || 'named in the request'}` : q.terms === 'agreed' ? `agreed terms: ${q.agreedTerms}` : 'no customer terms', q.flowdowns ? `flowdowns: ${q.flowdowns.replace(/\.$/, '')}` : 'no flowdowns'].join('; ')}.`,
+    `3. Customer documents: ${[docs.length ? docs.join(', ') + ' (in folder 03)' : 'none attached', q.terms === 'customer' ? `their terms: ${q.customerTermsDoc || 'named in the request'} (terms check by Leah Hess and Alli Martin: ${q.termsCheck === 'none' ? 'no exceptions' : q.termsCheck === 'exceptions' ? `${(q.exceptions || []).filter((e) => e.clause).length} exception(s), in the quote` : 'not back yet'})` : q.terms === 'agreed' ? `agreed terms: ${q.agreedTerms}` : 'no customer terms', q.flowdowns ? `flowdowns: ${q.flowdowns.replace(/\.$/, '')}` : 'no flowdowns'].join('; ')}.`,
     `4. Items:\n${linesText(c)}\n  Ship to: ${addressLines(q.shipTo).join(', ')}. Delivery: ${deliveryHeader(q)}. Payment: ${paymentText(q.paymentTerms)}.`,
     `5. Files: draft quote and price calculator attached. SharePoint folder: ${folder}`,
     `6. Earlier or negotiated price: ${q.earlierPrice ? 'yes, dated ' + longDate(q.earlierPriceDate) : 'none'}.`,
@@ -154,7 +154,7 @@ export function customerEmail(q, ev, ctx) {
   const text = [
     `Dear ${q.contact.name ? q.contact.name.split(' ')[0] : 'Customer'},`,
     '',
-    `Thank you for your request. Please find attached our quotation ${quoteRef(q)} for ${q.request || 'your request'}, valid until ${longDate(ev.calc.validUntil)}.`,
+    `Thank you for your request${q.customerRef ? ' ' + q.customerRef : ''}. Please find attached our quotation ${quoteRef(q)}, valid until ${longDate(ev.calc.validUntil)}.`,
     '',
     "Please note that this quotation is issued by Advanced Navigation Corp., our United States company in Huntsville, Alabama. Purchase orders should be addressed to Advanced Navigation Corp., 301 James Record Road SW, Suite 250, Huntsville, Alabama 35824. Our banking details are in Attachment A, also attached separately.",
     '',
@@ -164,6 +164,30 @@ export function customerEmail(q, ev, ctx) {
     [am.name, am.title, 'Advanced Navigation Corp.', am.email, am.phone].filter(Boolean).join('\n'),
   ].join('\n');
   return { to: q.contact.email || '', subject, text: tidy(text) };
+}
+
+/** Filing Guide step 5: the terms check request, sent before the quote is finished. */
+export function termsCheckEmail(q, ctx = {}) {
+  const docs = (ctx.customerDocs || []).map((d) => d.name);
+  const lines = (q.lines || []).filter((l) => l.part).map((l) => `  ${l.part} x ${l.qty}`).join('\n');
+  const am = q.accountManager || {};
+  const text = tidy([
+    'Hello BD Operations,',
+    '',
+    `Please run a terms check (Leah Hess and Alli Martin) on ${q.customer}'s terms before this quote goes out: ${q.customerTermsDoc || 'their terms, attached'}.`,
+    '',
+    `1. Customer: ${q.customer}${q.division && q.division !== q.customer ? ', ' + q.division : ''}. Contact: ${[q.contact.name, q.contact.title, q.contact.email, q.contact.phone].filter(Boolean).join(', ') || 'not stated'}.${q.sfQuote ? ' Salesforce quote ' + q.sfQuote + '.' : ''}`,
+    `2. Request: ${q.request || quoteRef(q)}${q.customerRef ? ' (their reference ' + q.customerRef + ')' : ''}. Answer needed by: ${q.responseDue ? longDate(q.responseDue) : 'not stated'}.`,
+    `3. Their documents: ${docs.length ? docs.join(', ') + ' (attached, and in folder 03)' : 'attached'}.${q.flowdowns ? ' Flowdowns: ' + q.flowdowns.replace(/\.$/, '') + '.' : ''}`,
+    `4. Items:\n${lines || '  (to follow)'}\n  Ship to: ${addressLines(q.shipTo).join(', ') || 'not stated'}. Delivery: ${deliveryHeader(q)}. Payment: ${paymentText(q.paymentTerms)}.`,
+    `5. SharePoint request folder: ${ctx.sharepointPath || ''}`,
+    '',
+    'Please reply with either "no exceptions" or the exceptions to take, each with the clause, the change we ask for and the reason. Your result goes in 05 Compliance Matrix and Exceptions.',
+    '',
+    'Thank you,',
+    [am.name, am.title, am.email, am.phone].filter(Boolean).join('\n'),
+  ].join('\n'));
+  return { to: (ctx.directory && ctx.directory.salesReview) || 'sales@adnav.us', subject: `Terms check: ${q.customer} | ${q.customerTermsDoc || 'customer terms'} | ${quoteRef(q)}`, text };
 }
 
 export function conflictNotes(q, ev) {

@@ -57,6 +57,7 @@ The server calls the Rate API only. It never creates shipments or labels.
 ```bash
 npm test                                   # quote engine, Word/Excel/ZIP/email output, packing, lead times
 npm run backtest                           # every price-list part x 5 scenarios, recalculated by the real Excel calculator (LibreOffice); must say 0 mismatches
+npm run outputs                            # renders every scenario quote to pages and fails on any red pixel; checks every calculator reads "Ready"
 npm run e2e -- http://localhost:8080/ out/e2e   # all seven steps in Chromium with the real Q-030347 PDF; must end with ERRORS []
 node tests/e2e/email.cjs http://localhost:8080/ out/e2e-email 390   # the pasted-email path, no Salesforce number, at phone width
 ```

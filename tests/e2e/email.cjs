@@ -27,6 +27,15 @@ const { chromium } = require('playwright'); const path = require('path'); const 
   console.log('TAX', (await page.$eval('#step', (e) => e.innerText)).replace(/\s+/g, ' ').match(/Sales tax.{0,220}/)?.[0]);
   await go('questions'); await page.screenshot({ path: `${out}/4-questions.png`, fullPage: true });
   await page.fill('[data-path="customerTermsDoc"]', 'Orbital Test Co Terms OT-100 Rev C, 1 June 2026'); await page.waitForTimeout(400);
+  // The quote is not finished until the terms check is back.
+  await page.evaluate(() => document.activeElement && document.activeElement.blur()); await page.waitForTimeout(300);
+  const blocked = await page.$eval('.status-card', (e) => e.innerText);
+  if (!/Terms check/.test(blocked)) errors.push('terms check is not shown as outstanding: ' + blocked.replace(/\s+/g, ' '));
+  await dl('[data-action="terms-email"]', 'terms check');
+  await page.click('[data-action="terms-check"][data-v="exceptions"]'); await page.waitForTimeout(300);
+  await page.fill('[data-path="exceptions.0.clause"]', '14 Limitation of Liability'); await page.fill('[data-path="exceptions.0.change"]', 'Limit liability to the order value');
+  await page.fill('[data-path="exceptions.0.reason"]', 'Commercial item sold at list price'); await page.evaluate(() => document.activeElement && document.activeElement.blur()); await page.waitForTimeout(400);
+  await page.screenshot({ path: `${out}/4b-terms-check.png`, fullPage: true });
   await go('review'); await page.waitForTimeout(3000); await page.screenshot({ path: `${out}/5-review.png`, fullPage: true });
   console.log('REVIEW', (await page.$eval('#step', (e) => e.innerText)).replace(/\s+/g, ' ').slice(0, 500));
   await dl('[data-action="dl"][data-what="docx"]', 'docx'); await dl('[data-action="dl"][data-what="pdf"]', 'pdf');

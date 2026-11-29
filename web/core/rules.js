@@ -22,7 +22,7 @@ export const CONFLICTS = [
 export function isFullPath(q, calc) {
   const reasons = [];
   if (q.terms === 'customer') reasons.push('the customer sent its own terms');
-  if ((q.exceptions || []).length) reasons.push('exceptions to customer terms');
+  if (q.terms === 'customer' && q.termsCheck === 'exceptions' && (q.exceptions || []).length) reasons.push('exceptions to customer terms');
   if (q.flowdowns && q.flowdowns.trim()) reasons.push('prime contract flowdowns');
   if (q.prototype || calc.lines.some((l) => l.family === 'prototype')) reasons.push('prototype or development units');
   if (calc.lines.some((l) => isService(l.part))) reasons.push('services in the quote');
@@ -79,13 +79,20 @@ export function evaluate(q) {
   if ((Number(q.rates && q.rates.validityDays) || 30) > 30) approvals.push({ who: 'Finance', what: `Price validity of ${q.rates.validityDays} days (longer than the standard 30)` });
   if (q.terms === 'agreed' && !q.agreedTerms) blockers.push({ field: 'agreedTerms', text: 'Name, revision and date of the agreed terms (Leah Hess confirms)' });
   if (q.terms === 'customer') {
+    // Filing Guide step 5: the terms check comes back before the quote is finished,
+    // so no placeholder exception ever reaches the customer.
     if (!q.customerTermsDoc) blockers.push({ field: 'customerTermsDoc', text: "Customer's terms: document name, revision and date" });
-    approvals.push({ who: 'Leah Hess and Alli Martin (terms check, via sales@adnav.us)', what: 'Terms check on the customer terms before the quote goes out' });
-    if ((q.exceptions || []).some((e) => e.legal)) approvals.push({ who: 'US counsel (Chris Lockwood), through BD Operations', what: 'Exceptions with legal effect' });
+    else if (!['none', 'exceptions'].includes(q.termsCheck)) blockers.push({ field: 'termsCheck', text: 'Terms check from Leah Hess and Alli Martin: send the request on the Questions step, then record their answer' });
+    else if (q.termsCheck === 'exceptions') {
+      const ex = (q.exceptions || []).filter((e) => e.clause || e.change || e.reason);
+      if (!ex.length) blockers.push({ field: 'termsCheck', text: 'Add the exceptions from the terms check, or choose "No exceptions"' });
+      else if (ex.some((e) => !e.clause || !e.change || !e.reason)) blockers.push({ field: 'termsCheck', text: 'Each exception needs the clause, the change we ask for and why' });
+    }
+    if (q.termsCheck === 'exceptions' && (q.exceptions || []).some((e) => e.legal)) approvals.push({ who: 'US counsel (Chris Lockwood), through BD Operations', what: 'Exceptions with legal effect' });
   }
   if (q.prototype && !q.prototypeProduct) blockers.push({ field: 'prototypeProduct', text: 'Which product is the prototype?' });
   if (q.prototype) approvals.push({ who: 'Australia (run price) and Carlos or Ted (any fee)', what: 'Prototype unit price' });
-  if (!q.leadTime) questions.push({ field: 'leadTime', text: 'Lead time (Chuck Matheny or Elizabeth Gomez). The quote says "To be confirmed" until it is entered.' });
+  if (!String(q.leadTime || '').trim()) blockers.push({ field: 'leadTime', text: 'Lead time in weeks after receipt of order (Chuck Matheny or Elizabeth Gomez)' });
   if (calc.lines.some((l) => /^CHIMERA-AIR/.test(l.part))) info.push('Chimera Air tariff code is still open (9014.80.40.00 or 9014.20). The quote uses 9014.80.40.00; check it before sending.');
   if (days > 45 && !calc.costOfMoneyRateSet) info.push('The cost of money rate is not set yet (Finance), so no charge is added.');
   if (q.dutyFree) info.push('Duty-free entry under DFARS 252.225-7013 is applied. BD Operations confirms eligibility.');
@@ -102,7 +109,7 @@ export function evaluate(q) {
 
 // Stable fingerprint of everything that changes the quote content.
 // Approvals carry the hash they were given against, so any later edit voids them.
-const HASH_SKIP = new Set(['approvals', 'id', 'createdAt', 'notes', 'updatedAt', 'step', 'issuedAt', 'submittedHash', 'importNotes', 'filing', 'taxExemptAsked', 'visited', 'done', 'answered', 'fromEmailAnswers']);
+const HASH_SKIP = new Set(['approvals', 'id', 'createdAt', 'notes', 'updatedAt', 'step', 'issuedAt', 'submittedHash', 'importNotes', 'filing', 'taxExemptAsked', 'visited', 'done', 'answered', 'fromEmailAnswers', 'missionTag', 'termsAskedAt']);
 export function contentHash(q) {
   // Only what changes the quote's content counts: bookkeeping (save time, the
   // step the user is on, lookups in progress, filing answers) never voids an approval.

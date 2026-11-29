@@ -9,7 +9,8 @@
     "test": "node --test tests/*.test.mjs",
     "vendor": "node tools/vendor.js",
     "backtest": "sh tests/verify/run.sh",
-    "e2e": "node tests/e2e/browser.cjs"
+    "e2e": "node tests/e2e/browser.cjs",
+    "outputs": "sh tests/verify/outputs.sh"
   },
   "engines": {
     "node": ">=22.9"
