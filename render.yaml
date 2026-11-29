@@ -5,9 +5,18 @@ services:
     runtime: docker
     plan: free
     healthCheckPath: /healthz
+    buildFilter:
+      ignoredPaths:
+        - config/**          # shared settings saved by the site; no redeploy needed
     envVars:
       - key: SITE_PASSWORD
-        sync: false   # Render asks for it during setup
+        sync: false   # team password for the site; Render asks for it during setup
+      - key: ADMIN_PASSWORD
+        sync: false   # optional: a second password needed to change Settings
+      - key: GITHUB_TOKEN
+        sync: false   # fine-grained token with Contents read/write on this repo, so settings survive restarts
+      - key: GITHUB_REPO
+        value: DetahMC/adnav-us-quote-desk
       - key: FEDEX_CLIENT_ID
         sync: false
       - key: FEDEX_CLIENT_SECRET
@@ -15,4 +24,4 @@ services:
       - key: FEDEX_ACCOUNT_NUMBER
         sync: false
       - key: FEDEX_ENV
-        value: sandbox
+        value: sandbox   # change to production once the company account keys are in

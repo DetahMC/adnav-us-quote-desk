@@ -137,11 +137,23 @@ export function calculate(q) {
 
   const subtotal = round2(lines.reduce((s, l) => s + (l.ext || 0), 0)); // K37
   const duties = q.dutyFree ? 0 : round2(subtotal * dutyRate); // K38
-  const taxConfirmed = q.tax && q.tax.status === 'confirmed' ? num(q.tax.amount) : null;
-  const tax = taxConfirmed ?? 0; // K39 (0 when the standard tax wording is used)
   const isFCA = q.deliveryTerm === 'FCA';
   const shippingEntered = num(q.shipping && q.shipping.amount); // K40
   const shippingQuoted = isFCA ? 0 : (shippingEntered ?? 0); // K41
+  // K39 sales tax: an amount a person entered, or the rate found for the
+  // ship-to address applied to the taxable charges. null = not on the quote
+  // (the standard tax wording is used instead).
+  const t = q.tax || {};
+  let taxConfirmed = null; let taxBase = null;
+  if (t.status === 'confirmed') taxConfirmed = num(t.amount);
+  else if (t.status === 'calculated' && typeof t.rate === 'number') {
+    const other = (t.dutiesTaxable === false ? 0 : duties) + (t.shippingTaxable ? shippingQuoted : 0);
+    taxBase = round2(subtotal + other);
+    const s = Number(t.floridaSurtax) || 0; // Florida county surtax applies to the first $5,000 of each item only
+    const capped = s ? lines.reduce((a, l) => a + Math.min(l.ext || 0, 5000 * (l.qty || 0)), 0) + other : 0;
+    taxConfirmed = round2(taxBase * (t.rate - s) + capped * s);
+  }
+  const tax = taxConfirmed ?? 0; // 0 when the standard tax wording is used
   const days = paymentDays(q.paymentTerms);
   const comRate = num(rates.costOfMoneyRate);
   const costOfMoney = days > 45 ? round2((subtotal + duties + tax + shippingQuoted) * (comRate || 0) * (days - 30) / 365) : 0; // K42
@@ -153,7 +165,7 @@ export function calculate(q) {
   const specialApplied = lines.some((l) => l.special !== null);
 
   return {
-    rates, dutyRate, lines, subtotal, duties, tax, taxConfirmed, shippingEntered, shippingQuoted,
+    rates, dutyRate, lines, subtotal, duties, tax, taxConfirmed, taxBase, shippingEntered, shippingQuoted,
     paymentDays: days, costOfMoney, costOfMoneyRateSet: !!comRate, total, totalDutyFree,
     anyFee, volumeApplied, specialApplied, over1M: total > 1000000,
     validUntil: q.quoteDate ? addDays(q.quoteDate, rates.validityDays) : '',

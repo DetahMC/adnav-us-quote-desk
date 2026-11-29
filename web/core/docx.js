@@ -97,6 +97,16 @@ export function warrantyText(calc, q) {
   if (q.prototype || fam.has('prototype')) parts.push('Prototype units: no warranty.');
   return parts.join(' ');
 }
+/** Heading text for 1.1, from the quantities quoted. */
+export function quantityNote(calc) {
+  const ls = calc.lines.filter((l) => l.qty);
+  if (!ls.length) return 'Firm fixed price';
+  const u = (n) => `${n} ${n === 1 ? 'unit' : 'units'}`;
+  if (ls.length === 1) return u(ls[0].qty);
+  const qs = new Set(ls.map((l) => l.qty));
+  if (qs.size === 1) return `${u(ls[0].qty)} of each item`;
+  return 'Quantities as listed';
+}
 function listJoin(a) { return a.length <= 1 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]; }
 
 /**
@@ -143,7 +153,7 @@ export function fillTemplate(doc, header, q, ev) {
         case '[date sent]': return sent;
         case '[Customer legal name]': return cust;
         case '[Buyer name and title]': return [q.contact.name, q.contact.title].filter(Boolean).join(', ') || 'Purchasing';
-        case '[Program name, or delete this row]': return q.program || 'N/A';
+        case '[Program name, or delete this row]': return q.program || undefined;
         case '[FCA Huntsville, CPT (destination) or DAP (named place): pick one in Section 3]': return deliveryHeader(q);
         case '[Rating as stated, or "Not stated in the request"]': return q.dpas || 'Not stated in the request';
         default:
@@ -154,6 +164,8 @@ export function fillTemplate(doc, header, q, ev) {
     if (/Reference:/.test(rowText) && !q.customerRef) {
       for (const t of all(tr, 't')) if (t.textContent === ' / ') remove(t.parentNode);
     }
+    // "Program" shares its row with "Request": with no program, blank the label (the value is already removed).
+    if (!q.program) for (const tc of kids(tr, 'tc')) if (text(tc).trim() === 'Program:') for (const t of all(tc, 't')) t.textContent = '';
     if (/Valid Until:/.test(rowText) && days !== 30) replaceInRuns(tr, '(30 days', `(${days} days`);
     if (/Payment Terms:/.test(rowText)) replaceInRuns(tr, 'Net 30 days from invoice ', paymentText(q.paymentTerms));
   }
@@ -198,8 +210,9 @@ export function fillTemplate(doc, header, q, ev) {
     }
     if (!(calc.taxConfirmed !== null && calc.taxConfirmed > 0)) {
       // No tax row on the quote: don't claim one is shown.
+      // The tax paragraph after the price table explains it instead.
       const r = rs.find((x) => text(x).includes('Any sales or use tax is shown as a separate line.'));
-      if (r) setText(r, text(r).replace('Any sales or use tax is shown as a separate line.', 'Prices exclude sales or use tax, as set out below.'));
+      if (r) setText(r, text(r).replace('Any sales or use tax is shown as a separate line. ', '').replace('Any sales or use tax is shown as a separate line.', ''));
     }
     resolveRed(opening, generic);
     replaceInRuns(opening, '  ', ' ');
@@ -207,7 +220,7 @@ export function fillTemplate(doc, header, q, ev) {
 
   // ---- 1.1 heading
   const h11 = findPara(blocks, /^1\.1 /);
-  if (h11) resolveRed(h11, () => q.quantityNote || undefined);
+  if (h11) resolveRed(h11, () => q.quantityNote || quantityNote(calc));
 
   // ---- Price table
   const rows = kids(priceTbl, 'tr');
@@ -290,6 +303,7 @@ export function fillTemplate(doc, header, q, ev) {
       if (days !== 30) replaceInRuns(v, 'valid for 30 days', `valid for ${days} days`);
     } else if (key === 'Warranty') setCell(v, warrantyText(calc, q));
     else if (key === 'Lead time') setCell(v, q.leadTime || 'To be confirmed at order.');
+    else if (key === 'CAGE code') resolveRed(v, () => (q.uei ? `Unique Entity ID (SAM.gov) ${q.uei}.` : undefined));
     else if (key === 'Country of origin') resolveRed(v, (t) => (t === '[Product]' ? 'All products quoted' : undefined));
     else if (key === 'Commercial Item Determination') resolveRed(v, () => (q.prototype ? `The ${q.prototypeProduct} prototype units are not commercial products; ${secRef(5)} applies to them.` : undefined));
     else if (key === 'Pricing') {

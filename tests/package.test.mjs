@@ -67,7 +67,7 @@ test('Leidos package: totals match the output example, everything consistent', a
   assert.deepEqual(rev.attachments[out.names.calc], Buffer.from(out.calcXlsx));
   const body = out.emails[0].text;
   assert.match(body, /Total: \$307\.88/);
-  assert.match(body, /Sales or use tax: Not confirmed/);
+  assert.match(body, /Sales or use tax: Not worked out/);
   assert.doesNotMatch(body, /Sales or use tax: Confirmed/);
   assert.match(body, /Quick-turn/);
 });
@@ -151,4 +151,76 @@ test('Approvals are void after any change', async () => {
   assert.equal(approvalStatus(q)[0].valid, true);
   q.lines[0].qty = 2;
   assert.equal(approvalStatus(q)[0].valid, false);
+});
+
+test('Calculated tax from the address rate flows into the quote, calculator total and email', async () => {
+  const q = base();
+  q.tax = { status: 'calculated', rate: 0.07, jurisdiction: 'Mississippi', source: 'OpenTaxRate address lookup', precision: 'address', dutiesTaxable: true, shippingTaxable: true };
+  const out = await buildPackage(q, env);
+  const c = out.ev.calc;
+  assert.equal(c.taxBase, 307.88);
+  assert.equal(c.tax, 21.55);
+  assert.equal(c.total, 329.43);
+  assert.match(out.quoteText, /Sales or Use Tax \(USD\) \| \$21\.55/);
+  assert.match(out.quoteText, /Any sales or use tax is shown as a separate line/);
+  assert.match(out.emails[0].text, /Sales or use tax: \$21\.55, shown as its own line: 7\.000% for Mississippi/);
+  q.tax.shippingTaxable = false;
+  const out2 = await buildPackage(q, env);
+  assert.equal(out2.ev.calc.tax, Math.round(182.88 * 0.07 * 100) / 100);
+});
+
+test('Florida county surtax applies to the first $5,000 of each item only', async () => {
+  const { calculate } = await import('../web/core/pricing.js');
+  const q = base();
+  q.lines = [{ part: 'BOREAS-D90-MX5-BLK-EK', qty: 1 }];
+  q.tax = { status: 'calculated', rate: 0.065, floridaSurtax: 0.005, dutiesTaxable: false, shippingTaxable: false };
+  const c = calculate(q);
+  assert.equal(c.tax, Math.round((c.subtotal * 0.06 + 5000 * 0.005) * 100) / 100);
+});
+
+test('No Program row when there is no program; 1.1 states the quantity; UEI only when set', async () => {
+  const q = base();
+  let out = await buildPackage(q, env);
+  assert.doesNotMatch(out.quoteText, /Program:/);
+  assert.doesNotMatch(out.quoteText, /N\/A/);
+  assert.match(out.quoteText, /^1\.1 1 unit/m);
+  assert.doesNotMatch(out.quoteText, /Unique Entity ID/);
+  q.program = 'Next Gen MCM'; q.uei = 'ABCDEFGH1234';
+  q.lines = [{ part: 'GC-POE-CABLE-20M', qty: 2 }, { part: 'SUBSEA-ANT-2', qty: 2 }];
+  out = await buildPackage(q, env);
+  assert.match(out.quoteText, /Program: \| Next Gen MCM/);
+  assert.match(out.quoteText, /^1\.1 2 units of each item/m);
+  assert.match(out.quoteText, /Unique Entity ID \(SAM\.gov\) ABCDEFGH1234/);
+});
+
+test('Approved quote: 07 holds what went to the customer, bank letter named per the filing guide', async () => {
+  const { contentHash, evaluate } = await import('../web/core/rules.js');
+  const { approvalKey } = await import('../web/core/package.js');
+  const q = base();
+  const ev = evaluate(q); const h = contentHash(q);
+  q.approvals = ev.approvals.map((a, i) => ({ key: approvalKey(a, i), by: 'Dominic Day', date: '2026-11-26', hash: h }));
+  const out = await buildPackage(q, { ...env, bankLetter: new Uint8Array(read('web/templates/bank-letter.pdf')), toPdf: async () => new Uint8Array([37, 80, 68, 70]) });
+  assert.equal(out.approved, true);
+  assert.equal(out.names.bankLetter, 'Attachment A - AdNav Leidos Q-030347 Bank Letter JPMorgan.pdf');
+  const z = await JSZip.loadAsync(out.zipBytes);
+  const s7 = 'SharePoint/Leidos/Leidos Long Beach/Q-030347 GC-POE-CABLE-20M 1 unit/07 Gate 4 Record and Submission/';
+  for (const n of [out.names.quotePdf, out.names.bankLetter, out.names.sentEmail, out.names.gate4]) assert.ok(z.file(s7 + n), n);
+  assert.match(out.gate4, /\[x\] Review and approval of every quote before it is sent\. Approved by Dominic Day on 26 November 2026/);
+  const cust = emlAttachments(out.emlFiles[1].bytes);
+  assert.ok(cust.attachments[out.names.bankLetter], 'customer email carries the bank letter');
+  assert.ok(cust.attachments[out.names.quotePdf], 'customer email carries the PDF');
+});
+
+test('Filing: new customer, existing customer and revision of a filed request', async () => {
+  const q = base();
+  q.filing = { newCustomer: true };
+  let out = await buildPackage(q, env);
+  assert.match(out.filing.steps.join(' '), /new customer\. Drag the folder "SharePoint\/Leidos"/);
+  q.filing = { revision: true };
+  out = await buildPackage(q, env);
+  assert.match(out.filing.steps.join(' '), /"NOT CURRENT - " at the front/);
+  q.filing = {};
+  q.tax = { status: 'exempt', note: 'Resale certificate' };
+  out = await buildPackage(q, env);
+  assert.match(out.filing.steps.join(' '), /exemption certificate in the customer folder "Leidos"/);
 });

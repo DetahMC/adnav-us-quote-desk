@@ -64,18 +64,19 @@ function linesText(calc) {
 }
 export function taxStatusText(q, calc) {
   switch (q.tax.status) {
-    case 'confirmed': return `Confirmed: ${money(calc.taxConfirmed)}${q.tax.source ? ' (' + q.tax.source + ')' : ''}, shown as its own line.`;
-    case 'exempt': return `Exempt${q.tax.note ? ': ' + q.tax.note : ''}. The quote uses the standard tax wording. The exemption certificate must be on file before shipment.`;
+    case 'confirmed': return `Entered by hand: ${money(calc.taxConfirmed)}${q.tax.source ? ' (' + q.tax.source + ')' : ''}, shown as its own line.`;
+    case 'calculated': return `${money(calc.taxConfirmed)}, shown as its own line: ${pct(q.tax.rate, 3)} for ${q.tax.jurisdiction || 'the ship-to address'} (${q.tax.source}${q.tax.precision === 'zip' ? ', ZIP-level rate' : ''}) on ${money(calc.taxBase)} of taxable charges (equipment${q.tax.dutiesTaxable === false ? '' : ', duties'}${q.tax.shippingTaxable ? ', shipping' : ''}).`;
+    case 'exempt': return `Exempt${q.tax.note ? ': ' + q.tax.note : ''}. No tax line; the quote uses the standard tax wording. The exemption certificate must be on file in the customer's SharePoint folder before shipment.`;
     case 'not-collected': return `Not collected: ${q.tax.note || 'Advanced Navigation Corp. is not registered to collect in the ship-to state'}. The quote uses the standard tax wording.`;
     default: {
-      const est = q.tax.rate ? ` Estimated rate for ZIP ${q.shipTo.zip}: ${pct(q.tax.rate, 2)} (${q.tax.source || 'rate table'}), which is about ${money(calc.subtotal * q.tax.rate)} on the equipment. This is an estimate only and is not on the quote.` : '';
-      return `Not confirmed. The quote uses the standard tax wording ("Prices exclude any applicable state or local sales or use tax...") and has no tax line.${est}`;
+      const est = q.tax.rate ? ` Only the state rate is known (${pct(q.tax.rate, 3)}); local taxes could not be looked up, so no amount is shown.` : '';
+      return `Not worked out${q.tax.note ? ' (' + q.tax.note + ')' : ''}. The quote uses the standard tax wording ("Prices exclude any applicable state or local sales or use tax...") and has no tax line.${est}`;
     }
   }
 }
 export function shippingStatusText(q, calc) {
   if (q.deliveryTerm === 'FCA') return 'FCA Huntsville: the customer arranges freight, so there is no shipping line.';
-  if (q.shipping.status === 'confirmed') return `${money(calc.shippingQuoted)} ${q.deliveryTerm}, ${q.shipping.source || 'freight figure'}${q.deliveryTerm === 'DAP' ? ', including transit insurance' : ''}.`;
+  if (q.shipping.status === 'confirmed') return `${money(calc.shippingQuoted)} ${q.deliveryTerm}, ${q.shipping.source || 'freight figure'}${q.deliveryTerm === 'DAP' && q.shipping.declaredValue ? ', including declared value cover' : ''}.${q.shipping.detail ? ' ' + q.shipping.detail : ''}`;
   if (q.shipping.status === 'estimate') return `Estimate only: ${money(Number(q.shipping.amount))} (${q.shipping.source}). Not yet confirmed.`;
   return 'Outstanding: no freight figure yet.';
 }
@@ -152,7 +153,7 @@ export function customerEmail(q, ev, ctx) {
     '',
     `Thank you for your request. Please find attached our quotation ${q.sfQuote} for ${q.request || 'your request'}, valid until ${longDate(ev.calc.validUntil)}.`,
     '',
-    "Please note that this quotation is issued by Advanced Navigation Corp., our United States company in Huntsville, Alabama. Purchase orders should be addressed to Advanced Navigation Corp., 301 James Record Road SW, Suite 250, Huntsville, Alabama 35824. Our banking details are in Attachment A.",
+    "Please note that this quotation is issued by Advanced Navigation Corp., our United States company in Huntsville, Alabama. Purchase orders should be addressed to Advanced Navigation Corp., 301 James Record Road SW, Suite 250, Huntsville, Alabama 35824. Our banking details are in Attachment A, also attached separately.",
     '',
     'Please let me know if you have any questions.',
     '',

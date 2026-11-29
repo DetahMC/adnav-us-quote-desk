@@ -13,6 +13,13 @@ import crypto from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { fedexRates, fedexConfigured } from './fedex.js';
+import { taxRate } from './tax.js';
+import { freightQuote } from './freight.js';
+import { loadConfig, saveSection, backend } from './config-store.js';
+
+const SECTIONS = new Set(['owners', 'company', 'tax', 'shipping', 'packaging', 'rates', 'customers']);
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
+const readJson = async (req, limit = 2e6) => JSON.parse((await body(req, limit)).toString('utf8') || '{}');
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../web');
 const PORT = Number(process.env.PORT || 8080);
@@ -57,7 +64,23 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === '/healthz') { res.writeHead(200); return res.end('ok'); }
   if (!authorized(req)) { res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="US Quote Desk", charset="UTF-8"', 'Content-Type': 'text/plain' }); return res.end('Sign in with the team password.'); }
   try {
-    if (url.pathname === '/api/health') return json(res, 200, { ok: true, pdf: !!SOFFICE, fedex: fedexConfigured() });
+    if (url.pathname === '/api/health') return json(res, 200, { ok: true, pdf: !!SOFFICE, fedex: fedexConfigured(), fedexMode: fedexConfigured() ? (process.env.FEDEX_ENV === 'sandbox' ? 'sandbox' : 'production') : 'none', tax: true, freight: true, settings: backend(), adminPassword: !!ADMIN_PASSWORD });
+    if (url.pathname === '/api/tax' && req.method === 'POST') {
+      const a = await readJson(req, 1e4);
+      // Only the delivery address is used; nothing else from the quote is sent anywhere.
+      return json(res, 200, await taxRate({ street: a.street, city: a.city, state: a.state, zip: a.zip }, { date: a.date }));
+    }
+    if (url.pathname === '/api/freight' && req.method === 'POST') return json(res, 200, await freightQuote(await readJson(req, 1e5)));
+    if (url.pathname === '/api/config' && req.method === 'GET') return json(res, 200, { ok: true, backend: backend(), data: await loadConfig() });
+    const cm = /^\/api\/config\/([a-z]+)$/.exec(url.pathname);
+    if (cm && req.method === 'PUT') {
+      if (!SECTIONS.has(cm[1])) return json(res, 404, { ok: false, error: 'Unknown settings section' });
+      const isCustomers = cm[1] === 'customers'; // salespeople save customer details as they quote
+      if (ADMIN_PASSWORD && !isCustomers && req.headers['x-admin-password'] !== ADMIN_PASSWORD) return json(res, 403, { ok: false, error: 'The admin password is needed to change settings.' });
+      const { value, by } = await readJson(req);
+      const data = await saveSection(cm[1], value, String(by || '').slice(0, 80) || 'someone');
+      return json(res, 200, { ok: true, backend: backend(), data });
+    }
     if (url.pathname === '/api/pdf' && req.method === 'POST') {
       if (!SOFFICE) return json(res, 501, { error: 'LibreOffice is not installed on the server' });
       const pdf = await toPdf(await body(req));

@@ -45,7 +45,7 @@ export function evaluate(q) {
   if (q.deliveryTerm !== 'FCA') {
     if (!q.shipTo.city || !q.shipTo.state) blockers.push({ field: 'shipTo', text: 'Ship-to city and state' });
     if (!q.shipTo.zip) blockers.push({ field: 'shipTo', text: 'Ship-to ZIP code' });
-    if (q.shipping.status !== 'confirmed') blockers.push({ field: 'shipping', text: q.deliveryTerm === 'DAP' ? 'Freight figure including transit insurance (DAP)' : 'Freight figure, Huntsville to customer' });
+    if (q.shipping.status !== 'confirmed') blockers.push({ field: 'shipping', text: q.shipping.missing ? `Shipping could not be worked out: ${q.shipping.missing}` : 'Shipping charge, Huntsville to customer' });
   }
   const days = paymentDays(q.paymentTerms);
   if (days > 45) approvals.push({ who: 'Troy Spier, Mike Cohen, Ted Evans, Carlos Aguirre or Chuck Matheny', what: `Payment terms of ${q.paymentTerms}`, field: 'paymentApprover', have: q.paymentApprover });
@@ -63,7 +63,12 @@ export function evaluate(q) {
   if (feeSet && !q.feeSetBy) blockers.push({ field: 'feeSetBy', text: 'Who set the fee (Carlos or Ted)?' });
   for (const l of calc.lines) if (l.special !== null) approvals.push({ who: l.approver || 'Troy Spier, Mike Cohen, Ted Evans, Carlos Aguirre or Chuck Matheny', what: `Special price ${money(l.special)} for ${l.part} (list ${money(l.start)})`, have: l.approver });
   if (feeSet && (calc.volumeApplied || calc.specialApplied)) info.push('This quote has a fee and a volume or special price. The fee was applied to the selected price, as the calculator does. BD Operations confirms in the review.');
-  if (q.tax.status === 'unresolved') info.push('Sales tax is not confirmed, so the quote uses the standard tax wording ("Prices exclude any applicable state or local sales or use tax..."). Enter the amount when you have it.');
+  const tx = q.tax || {};
+  if (tx.status === 'calculated') info.push(`Sales tax ${money(calc.taxConfirmed)}: ${(tx.rate * 100).toFixed(3).replace(/0+$/, '').replace(/\.$/, '')}% for ${tx.jurisdiction || 'the ship-to address'} (${tx.source}), on ${money(calc.taxBase)} of taxable charges.`);
+  else if (tx.status === 'exempt') info.push(`No sales tax charged: ${q.customer || 'the customer'} is exempt${tx.note ? ' (' + tx.note + ')' : ''}. File the exemption certificate in the customer's SharePoint folder before shipment.`);
+  else if (tx.status === 'not-collected') info.push(`No sales tax line: ${tx.note || 'Advanced Navigation Corp. does not collect sales tax in the ship-to state'}. The quote uses the standard tax wording.`);
+  else if (tx.status === 'unresolved') info.push(`Sales tax could not be worked out${tx.note ? ' (' + tx.note + ')' : ''}, so the quote uses the standard wording that tax is added at invoice where it applies.`);
+  if ((Number(q.rates && q.rates.validityDays) || 30) > 30) approvals.push({ who: 'Finance', what: `Price validity of ${q.rates.validityDays} days (longer than the standard 30)` });
   if (q.terms === 'agreed' && !q.agreedTerms) blockers.push({ field: 'agreedTerms', text: 'Name, revision and date of the agreed terms (Leah Hess confirms)' });
   if (q.terms === 'customer') {
     if (!q.customerTermsDoc) blockers.push({ field: 'customerTermsDoc', text: "Customer's terms: document name, revision and date" });
@@ -82,7 +87,7 @@ export function evaluate(q) {
   approvals.unshift({ who: 'BD Operations (sales@adnav.us)', what: 'Review and approval of every quote before it is sent', always: true });
   if (path === 'quick') approvals.splice(1, 0, { who: GATE4_QUICK.join(', ').replace(/, ([^,]*)$/, ' or $1'), what: 'Gate 4 sign-off (quick-turn: Gates 1 to 3 waived)', always: true });
   else approvals.splice(1, 0, { who: 'US President or delegate (Mike Cohen)', what: `Gates 3 and 4 (full bid path: ${fullReasons.join('; ')})`, always: true });
-  if (calc.over1M) approvals.push({ who: 'US President and the US board', what: 'Gate 4 approval for a quote over US$1 million' });
+  if (calc.over1M) approvals.push({ who: 'US President', what: 'Gate 4 approval for a quote over about US$1 million (the US board also approves above a higher amount that is not set yet)' });
 
   return { calc, blockers, questions, approvals, info, path, fullReasons, ready: blockers.length === 0 };
 }
