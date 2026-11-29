@@ -28,7 +28,7 @@ npm start            # http://localhost:8080
 ### Host it on Render (free)
 
 1. Open **[Deploy to Render](https://render.com/deploy?repo=https://github.com/DetahMC/adnav-us-quote-desk)**, sign in with GitHub and give Render access to this repository. (Or: Render dashboard > **New > Blueprint** > this repository.) Render reads `render.yaml`.
-2. Render asks for three values: `FEDEX_CLIENT_ID`, `FEDEX_CLIENT_SECRET` and `FEDEX_ACCOUNT_NUMBER` (the company's FedEx production keys and account). This repository is public, so they are kept only in Render, never in the code. Sales tax needs nothing. Optional extras (all can stay unset): `GITHUB_TOKEN` (a fine-grained token with **Contents: read and write** on this repository, so shared settings survive restarts of the free plan; without it, Settings > Backup covers that), `SITE_PASSWORD` (a team password on the whole site) and `ADMIN_PASSWORD` (a password for Settings).
+2. Nothing to fill in. FedEx account rates and nationwide sales tax are built in. Optional extras (all can stay unset): `GITHUB_TOKEN` (a fine-grained token with **Contents: read and write** on this repository, so shared settings survive restarts of the free plan; without it, Settings > Backup covers that), `SITE_PASSWORD` (a team password on the whole site) and `ADMIN_PASSWORD` (a password for Settings).
 3. Click **Apply**. The first build takes about 5 minutes. The site is then at `https://us-quote-desk.onrender.com` (or similar).
 
 **Updates are automatic:** every change pushed to `main` on GitHub rebuilds and replaces the live site within about 5 minutes, with nothing to click. Settings shows the site version (the commit) that is running.
@@ -46,7 +46,7 @@ docker run -p 8080:8080 --env-file .env us-quote-desk
 
 ## FedEx account rates
 
-With `FEDEX_CLIENT_ID`, `FEDEX_CLIENT_SECRET` and `FEDEX_ACCOUNT_NUMBER` set on the host, every quote gets the company's account rate from the FedEx Rate API for its actual boxes. This repository is public: never commit the keys. (A private copy can instead put them in `server/data/fedex-credentials.json`, which is git-ignored here.) Settings > Shipping and packing > **Test the FedEx connection** confirms it is live. If FedEx is unreachable, the quote falls back to FedEx's 2026 published list rates and says so.
+The company's FedEx production keys and account number are built in (`server/data/fedex-credentials.json`), so every quote gets the company's account rate from the FedEx Rate API for its actual boxes. This repository is public, so anyone can read those keys; they allow rate lookups only. To change them, edit that file or set `FEDEX_CLIENT_ID`, `FEDEX_CLIENT_SECRET` and `FEDEX_ACCOUNT_NUMBER` on the host (those win). Settings > Shipping and packing > **Test the FedEx connection** confirms it is live. If FedEx is unreachable, the quote falls back to FedEx's 2026 published list rates and says so.
 
 The server calls the Rate API only. It never creates shipments or labels.
 
