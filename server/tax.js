@@ -36,11 +36,11 @@ const STATE_FIPS = { AL: '01', AK: '02', AZ: '04', AR: '05', CA: '06', CO: '08',
 const FL_SURTAX = { '12001': 0.015, '12003': 0.01, '12005': 0.01, '12007': 0.01, '12009': 0.01, '12011': 0.01, '12013': 0.015, '12015': 0.01, '12017': 0, '12019': 0.015, '12021': 0, '12023': 0.015, '12027': 0.015, '12029': 0.01, '12031': 0.015, '12033': 0.015, '12035': 0.01, '12037': 0.015, '12039': 0.015, '12041': 0.01, '12043': 0.01, '12045': 0.01, '12047': 0.02, '12049': 0.01, '12051': 0.015, '12053': 0.005, '12055': 0.015, '12057': 0.015, '12059': 0.015, '12061': 0.01, '12063': 0.015, '12065': 0.01, '12067': 0.01, '12069': 0.01, '12071': 0.005, '12073': 0.015, '12075': 0.01, '12077': 0.015, '12079': 0.015, '12081': 0.01, '12083': 0.015, '12085': 0.005, '12086': 0.01, '12087': 0.015, '12089': 0.01, '12091': 0.01, '12093': 0.01, '12095': 0.005, '12097': 0.015, '12099': 0.005, '12101': 0.01, '12103': 0.01, '12105': 0.01, '12107': 0.01, '12109': 0.005, '12111': 0.01, '12113': 0.01, '12115': 0.01, '12117': 0.01, '12119': 0.01, '12121': 0.01, '12123': 0.01, '12125': 0.01, '12127': 0.005, '12129': 0.015, '12131': 0.01, '12133': 0.015 };
 const NYC_COUNTIES = new Set(['36005', '36047', '36061', '36081', '36085']);
 const SRC = {
-  CA: 'California CDTFA address lookup (services.maps.cdtfa.ca.gov)',
-  WA: 'Washington DOR address lookup (webgis.dor.wa.gov)',
+  CA: 'California CDTFA address lookup, services.maps.cdtfa.ca.gov',
+  WA: 'Washington DOR address lookup, webgis.dor.wa.gov',
   census: 'US Census Bureau geocoder',
-  otr: 'OpenTaxRate address lookup (opentaxrate.com)',
-  sst: `Streamlined Sales Tax official ZIP tables (${SST.version})`,
+  otr: 'OpenTaxRate address lookup, opentaxrate.com',
+  sst: `Streamlined Sales Tax official ZIP tables, ${SST.version}`,
   PA: 'Pennsylvania Department of Revenue local sales tax (Allegheny 1%, Philadelphia 2%)',
   FL: 'Florida DOR DR-15DSS discretionary surtax table, 2026',
   NYC: 'NYC Department of Finance: New York City 8.875%',

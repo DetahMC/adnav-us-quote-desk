@@ -1,7 +1,15 @@
 {
-  "_about": "Central settings for every salesperson. Edit this file (or ask your developer) instead of asking salespeople to enter these on each quote.",
+  "_about": "Built-in defaults. Everything here can be changed on the site under Settings; those changes are shared by everyone and override this file.",
   "directory": {
     "salesReview": "sales@adnav.us"
+  },
+  "owners": [
+    { "id": "sean-suri", "name": "Sean Suri", "title": "", "email": "", "phone": "", "active": true, "isDefault": true },
+    { "id": "steven-price", "name": "Steven Price", "title": "", "email": "", "phone": "", "active": true }
+  ],
+  "company": {
+    "secondContact": { "name": "", "title": "", "email": "" },
+    "uei": ""
   },
   "rates": {
     "dutyRegular": 0.018,
@@ -10,12 +18,17 @@
     "costOfMoneyRate": null
   },
   "tax": {
-    "_about": "registeredStates: two-letter codes of states where Advanced Navigation Corp. collects sales tax. Leave null until known; quotes then use the standard tax wording until the salesperson enters the tax amount.",
-    "registeredStates": null,
-    "shippingTaxableStates": []
+    "_about": "collect: 'all' = every state that has a sales tax, or 'list' = only the states in 'states'. Shipping taxability is the general rule for a separately stated delivery charge by common carrier; confirm with Finance.",
+    "collect": "all",
+    "states": ["AL"],
+    "dutiesTaxable": true,
+    "shippingTaxable": ["AR", "CT", "DC", "GA", "HI", "IN", "KS", "KY", "MI", "MN", "MS", "NE", "NJ", "NM", "NY", "NC", "ND", "OH", "PA", "RI", "SC", "SD", "TN", "TX", "VT", "WA", "WI", "WV"],
+    "confirmedBy": "",
+    "confirmedOn": ""
   },
   "shipping": {
     "originZip": "35824",
-    "fedexEnabled": false
+    "defaultService": "ground",
+    "fuel": []
   }
 }

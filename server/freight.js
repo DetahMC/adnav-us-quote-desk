@@ -124,7 +124,7 @@ export async function freightQuote(input) {
   if (!zone) return { ok: false, missing: [`a FedEx zone for ZIP ${zip}. Alaska, Hawaii, Puerto Rico and military addresses are not in the published contiguous US zone chart`], notes, packages: pk };
   if (day < DATA.effective || day > DATA.through) return { ok: false, missing: [`FedEx list rates for ${day}. The rates in the app run from ${DATA.effective} to ${DATA.through}. Load the new FedEx rate file in Settings`], notes, packages: pk };
   const odd = pk.filter((p) => !p.standard || p.billableLb > 150);
-  if (odd.length) return { ok: false, missing: [`a FedEx quote for ${odd.map((p) => `the ${p.name} box (${p.issues.join(', ') || 'over 150 lb'})`).join(' and ')}. Boxes this size get FedEx additional handling charges the list rate does not cover`], notes, packages: pk };
+  if (odd.length) return { ok: false, oversize: true, missing: [`the ${odd.map((p) => `${p.name} box is ${p.issues.join(', ') || 'over 150 lb'}`).join(' and the ')}. FedEx adds handling charges for boxes this size that the published list rate does not cover, so get a quote from FedEx (fedex.com or the FedEx account rep) and enter it with "Use a different figure"`], notes, packages: pk };
 
   await refreshFuel();
   const fuel = within(day, [...(input.fuel || []), ...fetchedFuel, ...KNOWN_FUEL]);

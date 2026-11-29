@@ -1,31 +1,36 @@
-// Sales and use tax. Separates three questions the old site mixed up:
-//   1. What is the geographic rate at the ship-to ZIP? (estimate, from rate tables)
-//   2. Do we collect in that state? (Finance's registration list, central setting)
-//   3. What goes on the quote? (confirmed amount, exempt, not collected, or the
-//      standard tax wording while unresolved). Missing tax is never shown as $0.
-let RATES = null; // { asOf, source, states: {TX: {state, minCombined, maxCombined, common}}, zips: {"78701": {combined, state, county, city, special, region}} }
-export function loadTaxRates(data) { RATES = data; return RATES; }
-export function taxRatesInfo() { return RATES ? { asOf: RATES.asOf, source: RATES.source, zipCount: Object.keys(RATES.zips || {}).length, stateCount: Object.keys(RATES.states || {}).length } : null; }
+// Sales tax on a quote, from the rate the server found for the ship-to
+// address and the company tax setup in Settings. Three separate questions:
+//   1. What is the rate at the delivery address? (server/tax.js)
+//   2. Does Advanced Navigation Corp. collect in that state? (Settings > Sales tax)
+//   3. Is this customer exempt for this purchase? (asked once per customer)
+// A rate that could not be resolved below state level is never put on the
+// quote as an amount: the standard tax wording is used instead.
+import { stateName } from './model.js';
 
-export function lookupRate(zip, state) {
-  if (!RATES) return null;
-  const z = RATES.zips && RATES.zips[String(zip || '').slice(0, 5)];
-  if (z) return { kind: 'zip', ...z, source: RATES.zipSource || RATES.source, asOf: RATES.asOf };
-  const s = RATES.states && RATES.states[state];
-  if (s) return { kind: 'state', combined: s.common ?? s.state, state: s.state, min: s.minCombined, max: s.maxCombined, source: RATES.stateSource || RATES.source, asOf: RATES.asOf };
-  return null;
+export function collects(cfg, state) {
+  const t = (cfg && cfg.tax) || {};
+  if (t.collect === 'list') return (t.states || []).includes(state);
+  return true;
 }
+export function shippingTaxable(cfg, state) { return ((cfg && cfg.tax && cfg.tax.shippingTaxable) || []).includes(state); }
 
-/** Automatic tax status for a quote. Never overrides a confirmed amount or an exemption a person entered. */
-export function autoTax(q, settings) {
-  const t = q.tax || {};
-  if (t.status === 'confirmed' || t.status === 'exempt') return t;
-  const st = q.shipTo.state;
-  const reg = settings && settings.tax && settings.tax.registeredStates;
-  const rate = lookupRate(q.shipTo.zip, st);
-  const est = rate ? { rate: rate.combined, source: rate.kind === 'zip' ? `${rate.source}, ${rate.region || 'ZIP ' + q.shipTo.zip}, as of ${rate.asOf}` : `${rate.source} state rate for ${st} (local rates vary ${rate.min}% to ${rate.max}%), as of ${rate.asOf}` } : { rate: null, source: '' };
-  if (Array.isArray(reg) && st && !reg.includes(st)) {
-    return { status: 'not-collected', amount: '', note: `Advanced Navigation Corp. is not registered to collect sales tax in ${st} (Finance list)`, ...est, auto: true };
-  }
-  return { status: 'unresolved', amount: '', note: Array.isArray(reg) ? `Registered in ${st}: tax applies unless the customer is exempt` : 'Finance has not confirmed where we collect', ...est, auto: true };
+/** q._taxLookup = {key, result, error, pending}. Returns the q.tax object. */
+export function deriveTax(q, cfg) {
+  const m = q.taxManual;
+  if (m && m.on && m.amount !== '' && m.amount !== null && m.amount !== undefined) return { status: 'confirmed', amount: m.amount, source: m.source || 'entered by hand' };
+  if (q.taxExempt === 'yes') return { status: 'exempt', note: q.taxExemptNote || 'exemption certificate' };
+  const st = q.shipTo && q.shipTo.state;
+  if (!st) return { status: 'unresolved', note: 'no ship-to state yet' };
+  if (!collects(cfg, st)) return { status: 'not-collected', note: `Advanced Navigation Corp. does not collect sales tax in ${stateName(st)} (company tax setup)` };
+  const lk = q._taxLookup || {};
+  if (lk.pending) return { status: 'unresolved', note: 'looking up the rate', pending: true };
+  const r = lk.result;
+  if (!r) return { status: 'unresolved', note: lk.error || 'the rate has not been looked up yet' };
+  if (!r.ok) return { status: 'unresolved', note: r.error || 'the rate lookup failed' };
+  if (r.precision === 'state') return { status: 'unresolved', rate: r.rate, note: `only the ${stateName(st)} state rate is known; local rates could not be looked up` };
+  return {
+    status: 'calculated', rate: r.rate, jurisdiction: r.jurisdiction, source: r.source, precision: r.precision, checked: r.checked,
+    parts: r.parts || [], floridaSurtax: r.floridaSurtax || 0, noTax: !!r.noTax,
+    dutiesTaxable: !(cfg && cfg.tax && cfg.tax.dutiesTaxable === false), shippingTaxable: shippingTaxable(cfg, st),
+  };
 }

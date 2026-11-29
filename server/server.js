@@ -17,7 +17,7 @@ import { taxRate } from './tax.js';
 import { freightQuote } from './freight.js';
 import { loadConfig, saveSection, backend } from './config-store.js';
 
-const SECTIONS = new Set(['owners', 'company', 'tax', 'shipping', 'packaging', 'rates', 'customers']);
+const SECTIONS = new Set(['owners', 'company', 'tax', 'shipping', 'packaging', 'rates', 'customers', 'catalog']);
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
 const readJson = async (req, limit = 2e6) => JSON.parse((await body(req, limit)).toString('utf8') || '{}');
 
@@ -75,10 +75,11 @@ const server = http.createServer(async (req, res) => {
     const cm = /^\/api\/config\/([a-z]+)$/.exec(url.pathname);
     if (cm && req.method === 'PUT') {
       if (!SECTIONS.has(cm[1])) return json(res, 404, { ok: false, error: 'Unknown settings section' });
-      const isCustomers = cm[1] === 'customers'; // salespeople save customer details as they quote
+      const isCustomers = cm[1] === 'customers' || cm[1] === 'catalog'; // salespeople save customer details as they quote
       if (ADMIN_PASSWORD && !isCustomers && req.headers['x-admin-password'] !== ADMIN_PASSWORD) return json(res, 403, { ok: false, error: 'The admin password is needed to change settings.' });
-      const { value, by } = await readJson(req);
-      const data = await saveSection(cm[1], value, String(by || '').slice(0, 80) || 'someone');
+      const { value, merge, by } = await readJson(req);
+      // merge: add or update keys without replacing the section, so two people saving customers at once do not overwrite each other.
+      const data = await saveSection(cm[1], merge ? (cur) => ({ ...(cur || {}), ...merge }) : value, String(by || '').slice(0, 80) || 'someone');
       return json(res, 200, { ok: true, backend: backend(), data });
     }
     if (url.pathname === '/api/pdf' && req.method === 'POST') {

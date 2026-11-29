@@ -94,8 +94,14 @@ export function evaluate(q) {
 
 // Stable fingerprint of everything that changes the quote content.
 // Approvals carry the hash they were given against, so any later edit voids them.
+const HASH_SKIP = new Set(['approvals', 'id', 'createdAt', 'notes', 'updatedAt', 'step', 'issuedAt', 'submittedHash', 'importNotes', 'filing', 'taxExemptAsked', 'visited']);
 export function contentHash(q) {
-  const { approvals, id, createdAt, notes, ...rest } = q;
+  // Only what changes the quote's content counts: bookkeeping (save time, the
+  // step the user is on, lookups in progress, filing answers) never voids an approval.
+  const rest = {};
+  for (const [k, v] of Object.entries(q)) if (!k.startsWith('_') && !HASH_SKIP.has(k)) rest[k] = v;
+  // When the rate was looked up is not content; the rate itself is.
+  if (rest.tax && typeof rest.tax === 'object') { const { checked, pending, ...t } = rest.tax; rest.tax = t; }
   const s = JSON.stringify(rest, Object.keys(flatten(rest)).sort());
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }

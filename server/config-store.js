@@ -48,7 +48,8 @@ export async function loadConfig(force = false) {
 export function saveSection(name, value, who = 'someone') {
   const job = saving.then(async () => {
     await loadConfig(true);
-    const data = { ...state.data, [name]: value, _updated: { ...(state.data._updated || {}), [name]: { at: new Date().toISOString(), by: who } } };
+    const next = typeof value === 'function' ? value(state.data[name]) : value;
+    const data = { ...state.data, [name]: next, _updated: { ...(state.data._updated || {}), [name]: { at: new Date().toISOString(), by: who } } };
     if (gh()) {
       const r = await ghRequest('PUT', { message: `Settings: update ${name}`, content: Buffer.from(JSON.stringify(data, null, 2) + '\n').toString('base64'), branch: gh().branch, ...(state.sha ? { sha: state.sha } : {}) });
       if (!r.ok) throw new Error(`Could not save to GitHub (${r.status} ${r.body?.message || ''})`);

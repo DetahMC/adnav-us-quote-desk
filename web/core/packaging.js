@@ -1,19 +1,31 @@
 // Boxes, dimensions and weights for an order, from the shipping packaging guide.
 // Items of the same packaging group are packed together, as the guide's
 // quantity tables assume.
-let PK = null;
-export function loadPackaging(data) { PK = { ...data, partGroups: data.partGroups.map(([re, g]) => [new RegExp(re), g]) }; return PK; }
+// Parts the guide does not cover are assigned once in Settings > Shipping
+// (overrides: {PART: groupKey | 'box:<Box name>' (one box per unit) | 'none'}).
+let PK = null; let OVR = {};
+export function loadPackaging(data, overrides) {
+  PK = { ...data, partGroups: data.partGroups.map(([re, g]) => [new RegExp(re), g]), noShip: (data.noShip || []).map((re) => new RegExp(re)) };
+  if (overrides) OVR = overrides;
+  return PK;
+}
+export function setPackagingOverrides(o) { OVR = o || {}; }
+export function packagingInfo() { return PK ? { boxes: PK.boxes, groups: PK.groups, source: PK.source } : null; }
 
 export function groupFor(part) {
   const p = String(part || '').toUpperCase();
+  if (OVR[p]) return OVR[p];
+  if (PK.noShip.some((re) => re.test(p))) return 'none';
   for (const [re, g] of PK.partGroups) if (re.test(p)) return g;
   return null;
 }
 
 function boxesFor(groupKey, n) {
-  const g = PK.groups[groupKey];
   const out = {};
   const add = (box, k = 1) => { out[box] = (out[box] || 0) + k; };
+  if (groupKey.startsWith('box:')) { if (PK.boxes[groupKey.slice(4)]) add(groupKey.slice(4), n); return out; }
+  const g = PK.groups[groupKey];
+  if (!g) return out;
   if (g.perUnit) for (const [b, k] of Object.entries(g.perUnit)) add(b, k * n);
   else if (g.rule) {
     const q = Math.floor(n / g.rule.per), r = n % g.rule.per;
@@ -40,6 +52,7 @@ export function packOrder(lines) {
     if (!qty) continue;
     const g = groupFor(l.part);
     if (!g) { unknown.push(l.part); continue; }
+    if (g === 'none') continue;
     byGroup[g] = (byGroup[g] || 0) + qty;
   }
   const totals = {};
