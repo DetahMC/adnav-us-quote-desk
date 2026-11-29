@@ -441,9 +441,9 @@ function field(path, label, opts = {}) {
 }
 const stateOpts = [['', 'Choose a state'], ...Object.entries(US_STATES).map(([k, v]) => [k, v])];
 function yesNo(key, on, question, help, inner) {
-  const answered = on || (Q.answered || {})[key];
-  return `<div class="q ${on ? 'open' : ''}"><div class="q-row"><div class="q-text"><b>${question}</b>${help ? `<span>${help}</span>` : ''}</div>
-    <div class="seg" role="group" aria-label="${esc(question)}"><button class="${answered && !on ? 'on' : ''}" data-action="yn" data-k="${key}" data-v="no" aria-pressed="${answered && !on}">No</button><button class="${on ? 'on' : ''}" data-action="yn" data-k="${key}" data-v="yes" aria-pressed="${!!on}">Yes</button></div></div>
+  const fromEmail = on && (Q.fromEmailAnswers || []).includes(key) ? ' <span class="pill info">From their email</span>' : '';
+  return `<div class="q ${on ? 'open' : ''}"><div class="q-row"><div class="q-text"><b>${question}${fromEmail}</b>${help ? `<span>${help}</span>` : ''}</div>
+    <div class="seg" role="group" aria-label="${esc(question)}"><button class="${!on ? 'on' : ''}" data-action="yn" data-k="${key}" data-v="no" aria-pressed="${!on}">No</button><button class="${on ? 'on' : ''}" data-action="yn" data-k="${key}" data-v="yes" aria-pressed="${on}">Yes</button></div></div>
     ${on && inner ? `<div class="q-more grid">${inner}</div>` : ''}</div>`;
 }
 const card = (title, body, opts = {}) => `<section class="card ${opts.cls || ''}" ${opts.id ? `id="${opts.id}"` : ''}><div class="card-hd"><h2>${title}</h2>${opts.aside ? `<span class="grow"></span>${opts.aside}` : ''}</div>${opts.lead ? `<p class="lead">${opts.lead}</p>` : ''}<div class="card-bd">${body}</div></section>`;
@@ -623,6 +623,7 @@ function taxHtml(ev) {
   const r = (Q._taxLookup || {}).result;
   const exemptQ = `<div class="q-row plain"><div class="q-text"><b>Is ${esc(Q.customer || 'the customer')} exempt from sales tax on this order?</b><span>For example a resale certificate or a government exemption. The answer is remembered for this customer.</span></div>
     <div class="seg"><button class="${Q.taxExempt !== 'yes' ? 'on' : ''}" data-action="exempt" data-v="no">No</button><button class="${Q.taxExempt === 'yes' ? 'on' : ''}" data-action="exempt" data-v="yes">Yes</button></div></div>
+    ${Q.taxExemptHint && Q.taxExempt !== 'yes' ? note('info', 'Their email mentions a tax exemption. If they have a certificate, answer Yes; if not, leave No.') : ''}
     ${Q.taxExempt === 'yes' ? `<div class="grid">${field('taxExemptNote', 'Which certificate?', { cls: 'c12', ph: 'For example: Mississippi resale certificate on file, or "certificate to follow"' })}</div>` : ''}`;
   let body = '';
   if (Q.taxManual && Q.taxManual.on) {
@@ -652,18 +653,20 @@ function taxHtml(ev) {
 function stepQuestions(ev) {
   const docs = Object.entries(FILES).filter(([k]) => k.startsWith('doc:'));
   return `
-  ${card('A few questions', `
+  ${card('Their paperwork', `
     ${yesNo('customerTerms', Q.terms === 'customer', 'Did the customer send their own terms and conditions?', 'In the request, an attachment or a link.', field('customerTermsDoc', 'Name, revision and date of their terms', { cls: 'c12', need: true, ph: 'For example: Leidos Terms LGL-50 Rev F, 1 June 2026' }) + `<div class="c12">${note('info', 'Leah Hess and Alli Martin check them before the quote goes out; the review email asks for it. Add their exceptions here when they reply.')}</div>` + exceptionsEditor())}
     ${Q.terms !== 'customer' ? yesNo('agreedTerms', Q.terms === 'agreed', 'Do we already have signed or agreed terms with this customer?', 'A master agreement, or terms Leah has confirmed.', field('agreedTerms', 'Name and revision of the agreed terms', { cls: 'c8', need: true }) + field('agreedTermsDate', 'Agreed on', { cls: 'c4', type: 'date' })) : ''}
     ${yesNo('flowdownsOn', !!Q.flowdownsOn, 'Does the request include prime contract flowdowns?', 'FAR or DFARS clauses passed down from their government contract.', field('flowdowns', 'What the quote should say about them', { cls: 'c12', area: true, ph: 'For example: Flowdowns FAR 52.204-21 and DFARS 252.204-7012 noted; no exceptions.' }))}
     ${yesNo('dutyFree', !!Q.dutyFree, 'Does their purchase order flow down DFARS 252.225-7013 duty-free entry?', 'Removes the duties line. BD Operations confirms it in the review.')}
+    ${yesNo('acceptanceBlock', !!Q.acceptanceBlock, "Do they want a signed acceptance?", 'Adds a block for the customer to sign. We never add our own signature block.')}
+  `, { lead: (Q.fromEmailAnswers || []).length ? 'Answers marked "From their email" were set by reading it. Everything else is No unless you change it.' : 'Everything is No unless you change it. Most quotes need no changes here.' })}
+  ${card('Pricing and scope', `
     ${yesNo('earlierPrice', !!Q.earlierPrice, 'Did we quote these items to this customer before, at a different price?', '', field('earlierPriceDate', 'Date of that earlier quote', { cls: 'c4', type: 'date', need: true }) + `<div class="c8 small muted end">${ev.calc.earlierPriceAgeDays !== null ? `It is ${ev.calc.earlierPriceAgeDays} days old. ` + (ev.calc.earlierPriceAgeDays <= 31 && Q.earlierPriceDate >= '2026-10-01' ? 'It can be honored once: enter it as a special price on the product line.' : 'Too old to honor without approval; the review email asks for it.') : ''}</div>`)}
     ${yesNo('feeOn', !!Q.feeOn, 'Did Carlos or Ted set a fee for this quote?', 'Built into the unit prices. Never shown as its own line.', field('feeDefault', 'Fee on every line (%)', { cls: 'c4', type: 'number', step: '0.1', need: true }) + field('feeSetBy', 'Set by', { cls: 'c4', need: true, options: [['', 'Choose'], ...FEE_SETTERS.map((a) => [a, a])] }))}
     ${yesNo('prototype', !!Q.prototype, 'Does it include prototype or development units?', 'Adds the prototype terms and makes it a full bid.', field('prototypeProduct', 'Which product is the prototype?', { cls: 'c8', need: true, ph: 'For example: Chimera Air Release 2' }))}
     ${yesNo('budgetary', !!Q.budgetary, 'Should the quote also show budgetary prices for planning?', 'Shown as "for planning only, not an offer".', field('budgetaryText', 'Quantities and prices for planning', { cls: 'c12', area: true, need: true, ph: 'For example: 50 units in 2027: $X per unit' }))}
     ${yesNo('nonCatalog', !!Q.nonCatalog, 'Is any of it non-routine?', 'Development work, services, a data deliverable, a new certification, a formal RFP, a white paper or a multi-year agreement.', field('nonCatalogReason', 'What makes it non-routine?', { cls: 'c12', need: true }))}
-    ${yesNo('acceptanceBlock', !!Q.acceptanceBlock, "Do the customer's documents ask for a signature or acceptance block?", 'Adds a block for the customer to sign. We never add our own signature block.')}
-  `, { lead: 'Most quotes are "No" to everything. Each answer changes the wording of the quote for you.' })}
+  `, { lead: 'Each Yes changes the quote wording or the approvals for you.' })}
   ${card('Documents from the customer', `${docs.length ? `<ul class="files">${docs.map(([k, f]) => `<li>${ICON.file}<span class="grow">${esc(f.name)}</span><button class="btn link danger" data-action="del-doc" data-k="${esc(k)}">Remove</button></li>`).join('')}</ul>` : '<p class="small muted">None added yet. Add the RFQ, drawings, their terms or their emails. They are filed in folder 03 and attached to the review email.</p>'}
     <label class="btn">${ICON.plus} Add documents<input type="file" multiple hidden data-action="add-docs"></label>`)}`;
 }
@@ -754,7 +757,7 @@ function stepSend(ev) {
   ${card('2. Keep a copy in SharePoint', `<p>Folder <b>07 Gate 4 Record and Submission</b> keeps exactly what went out: the PDF, the bank letter, the email and the Gate 4 record with the approvals filled in.</p>
     <button class="btn" data-action="dl" data-what="folder07">${ICON.download} Download the 07 files (.zip)</button> <span class="small muted">Then save the sent email from Outlook in 07 as well.</span>`)}
   ${card('3. Finish up', `<ul class="todo">
-    ${diffs.length ? `<li><span class="dot warn"></span><span class="grow">Correct Salesforce ${esc(Q.sfQuote)}: ${diffs.map((l) => `${esc(l.part)} to ${money(l.unit)} (it has ${money(l.sfUnit)})`).join('; ')}.</span></li>` : '<li><span class="dot ok"></span><span class="grow">Salesforce prices already match the quote.</span></li>'}
+    ${!Q.sfQuote ? `<li><span class="dot warn"></span><span class="grow">Create the Salesforce quote for ${esc(Q.customer || 'this customer')} with these prices, then type its number on the Customer step so the files match it.<br><button class="btn small" data-action="copy-sf">${ICON.file} Copy the lines for Salesforce</button></span></li>` : diffs.length ? `<li><span class="dot warn"></span><span class="grow">Correct Salesforce ${esc(Q.sfQuote)}: ${diffs.map((l) => `${esc(l.part)} to ${money(l.unit)} (it has ${money(l.sfUnit)})`).join('; ')}.</span></li>` : '<li><span class="dot ok"></span><span class="grow">Salesforce prices already match the quote.</span></li>'}
     ${Q.tax.status === 'exempt' ? `<li><span class="dot warn"></span><span class="grow">Make sure the exemption certificate is in ${esc(Q.customerFolder || Q.customer)}'s SharePoint folder.</span></li>` : ''}
     </ul>
     <label class="check"><input type="checkbox" data-action="issued" ${Q.issuedAt ? 'checked' : ''}> I sent the quote to the customer${Q.issuedAt ? ` on ${esc(longDate(Q.issuedAt.slice(0, 10)))}` : ''}</label>`)}`;
@@ -923,6 +926,14 @@ async function onClick(e) {
   if (!Q) return;
   switch (a) {
     case 'yn': return answerYesNo(b.dataset.k, b.dataset.v === 'yes');
+    case 'copy-sf': {
+      const ev = evaluate(Q);
+      const rows = [['Product code', 'Quantity', 'Sales price (USD)'], ...ev.calc.lines.filter((l) => l.part).map((l) => [l.part, l.qty, l.unit === null ? '' : l.unit.toFixed(2)])];
+      if (ev.calc.shippingQuoted) rows.push(['Shipping', 1, Number(ev.calc.shippingQuoted).toFixed(2)]);
+      const txt = rows.map((r) => r.join('\t')).join('\n');
+      try { await navigator.clipboard.writeText(txt); toast('Copied. Paste into Salesforce or a spreadsheet.'); } catch { download(new TextEncoder().encode(txt), `${quoteRef(Q)} lines for Salesforce.txt`, 'text/plain'); }
+      break;
+    }
     case 'add-line': Q.lines.push({ part: '', desc: '', qty: 1, specialPrice: '', approver: '', fee: '', accessory: null }); save(); rerenderStep(); document.getElementById(`lp${Q.lines.length - 1}`)?.focus(); break;
     case 'del-line': Q.lines.splice(Number(b.dataset.i), 1); autoNames(); save(); rerenderStep(); autoLookups(300); break;
     case 'show-exc': Q.lines[Number(b.dataset.i)].showExc = true; rerenderStep(); break;

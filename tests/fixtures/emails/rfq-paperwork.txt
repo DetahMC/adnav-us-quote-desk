@@ -1,0 +1,26 @@
+From: Lee Park <lee.park@orbitaltest.example>
+Sent: Friday, November 27, 2026 3:12 PM
+To: sales@adnav.us
+Subject: RFQ 7781-B Certus and cables
+
+Hello,
+
+Please quote the following, delivered to our Tucson site:
+
+5 x CERTUS-MINI-A
+5 x GC-POE-CABLE-20M
+
+Ship to:
+Orbital Test Co
+255 W Alameda St
+Tucson, AZ 85701
+
+The PO will flow down DFARS 252.225-7013, DFARS 252.204-7012 and FAR 52.204-21.
+Our attached terms and conditions apply. Please sign and return the quote with your offer.
+We need pricing by December 9.
+
+Thanks,
+Lee Park
+Senior Buyer, Orbital Test Co
+(520) 555-0188
+lee.park@orbitaltest.example

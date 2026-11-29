@@ -56,6 +56,27 @@ export function priceEntry(part) {
   if (!PRICE_INDEX || !part) return null;
   return PRICE_INDEX.get(String(part).trim().toUpperCase()) || null;
 }
+// A plain product name from the part number, for quotes that did not come from
+// Salesforce (which supplies its own descriptions). Names only, never specifications:
+// variant codes (MX5, X20P, BLK...) are kept as written. Unknown parts give ''.
+const FAMILIES = [['CERTUS-MINI', 'Certus Mini'], ['CERTUS-EVO', 'Certus Evo'], ['CERTUS', 'Certus'], ['BOREAS', 'Boreas'], ['MOTUS2', 'Motus'], ['MOTUS', 'Motus'], ['GC2', 'GNSS Compass'], ['HYDRUS', 'Hydrus'], ['SUBSONUS', 'Subsonus'], ['CHIMERA', 'Chimera'], ['ADU2', 'Air Data Unit']];
+const SUFFIX = { EK: 'evaluation kit' }; // the price list files every -EK part under "Evaluation kits"
+const ACRONYMS = new Set(['OEM', 'POE', 'BLK', 'SER', 'NLM', 'RUG', 'TAG', 'DK', 'IK', 'PCK', 'HD']);
+const word = (t) => (/^[A-Z]{4,}$/.test(t) && !ACRONYMS.has(t) ? t[0] + t.slice(1).toLowerCase() : t);
+const SERVICES = { 'SUPPORT-ONSITE': 'On-site support', 'SUPPORT-OFFSITE': 'Off-site support', 'SUPPORT-TRAVEL': 'Support travel', 'REPAIR-LABOUR': 'Repair labour', 'CERT-OF-ORIGIN': 'Certificate of origin' };
+export function productName(part) {
+  const p = String(part || '').trim().toUpperCase();
+  if (!p || !PRICE_INDEX || !PRICE_INDEX.has(p)) return '';
+  if (SERVICES[p]) return SERVICES[p];
+  const w = /^WARRANTY-(\d)YR-(.+)$/.exec(p);
+  if (w) { const fam = FAMILIES.find(([k]) => w[2].startsWith(k)); return `${w[1]}-year warranty, ${fam ? fam[1] + w[2].slice(fam[0].length).replace(/\b([A-Z])-([A-Z])\b/g, '$1/$2').replace(/^-/, ' ').replace(/(\D)-|-(\D)/g, '$1 $2').replace(/^ */, ' ').trimEnd() : w[2]}`.replace(/ ,/, ','); }
+  const fam = FAMILIES.find(([k]) => p === k || p.startsWith(k + '-'));
+  if (!fam) return '';
+  const rest = p.slice(fam[0].length).split('-').filter(Boolean);
+  const extras = []; const codes = [];
+  for (const t of rest) { if (t in SUFFIX) { if (SUFFIX[t]) extras.push(SUFFIX[t]); } else codes.push(t); }
+  return [[fam[1], ...codes.map(word)].join(' '), ...extras].join(', ');
+}
 export function allParts() { return PRICE_INDEX ? [...PRICE_INDEX.values()] : []; }
 
 // Policy 2: accessories, cables, antennas and warranties never get the volume
@@ -129,7 +150,7 @@ export function calculate(q) {
     else if (vol !== null) check = 'OK: volume price applied (100+ units)';
     else check = 'OK';
     return {
-      index: i, part, desc: l.desc || '', qty, accessory, entry, start, vol, special,
+      index: i, part, desc: l.desc || productName(part), qty, accessory, entry, start, vol, special,
       approver: l.approver || '', feePct, lineFeeSet: lineFee !== null, unit, ext, check,
       ok: check.startsWith('OK'), family: warrantyFamily(part), sfUnit: num(l.sfUnit), sfDisc: num(l.sfDisc),
     };

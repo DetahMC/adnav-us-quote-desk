@@ -65,3 +65,54 @@ test('quote from an email with no Salesforce number builds a complete package', 
   const z = await JSZip.loadAsync(out.zipBytes);
   assert.ok(Object.keys(z.files).some((k) => /03 [^/]*\//.test(k)), 'request folder present');
 });
+
+test('contract paperwork in the email answers the questions for the salesperson', () => {
+  const raw = `From: Lee Park <lee.park@example.com>
+Subject: RFQ 7781-B
+
+Please quote 5 x CERTUS-MINI-A, delivered to:
+Orbital Test Co
+55 Rocket Way
+Tucson, AZ 85701
+
+The PO will flow down DFARS 252.225-7013, DFARS 252.204-7012 and FAR 52.204-21.
+Our attached terms and conditions apply. Please sign and return the quote. We are tax exempt.
+
+Lee Park
+Buyer, Orbital Test Co`;
+  const r = parseRequestEmail(raw, parts, { today });
+  const q = fromEmail(r.fields, {});
+  assert.equal(q.flowdownsOn, true);
+  assert.match(q.flowdowns, /DFARS 252\.225-7013, DFARS 252\.204-7012, FAR 52\.204-21/);
+  assert.equal(q.dutyFree, true);
+  assert.equal(q.terms, 'customer');
+  assert.equal(q.acceptanceBlock, true);
+  assert.equal(q.taxExemptHint, true);
+  assert.deepEqual(q.fromEmailAnswers.sort(), ['acceptanceBlock', 'customerTerms', 'dutyFree', 'flowdownsOn']);
+});
+
+test('a plain request answers nothing by itself', () => {
+  const q = fromEmail(parseRequestEmail(plain, parts, { today }).fields, {});
+  assert.equal(!!q.flowdownsOn, false); assert.equal(q.terms, 'standard'); assert.equal(!!q.acceptanceBlock, false); assert.equal(!!q.dutyFree, false);
+});
+
+test('phone comes from the signature, never a DFARS clause number', () => {
+  const r = parseRequestEmail(read('tests/fixtures/emails/rfq-paperwork.txt').toString(), parts, { today });
+  assert.equal(r.fields.contact.phone, '(520) 555-0188');
+  assert.equal(r.fields.customerRef, '7781-B');
+  assert.equal(r.fields.responseDue, '2026-12-09');
+});
+
+test('duty-free quote from an email: no reference to a duties line anywhere, readable descriptions', async () => {
+  const q = fromEmail(parseRequestEmail(read('tests/fixtures/emails/rfq-paperwork.txt').toString(), parts, { today }).fields, {});
+  q.quoteDate = '2026-11-29'; q.customerTermsDoc = 'Orbital Test Co Terms OT-100 Rev C';
+  q.accountManager = { name: 'Test Person', title: 'Account Manager', email: 'test@example.com', phone: '256-555-0100' };
+  q.shipping = { status: 'confirmed', amount: 24.82, source: 'test' };
+  const out = await buildPackage(q, env);
+  assert.deepEqual(out.leftovers, []);
+  assert.doesNotMatch(out.quoteText, /charged on the Duties and Tariffs line/);
+  assert.match(out.quoteText, /Under the duty-free entry noted in Section 1, they are not charged/);
+  assert.match(out.quoteText, /Certus Mini A/);
+  assert.match(out.quoteText, /\(520\) 555-0188/);
+  assert.match(out.quoteText, /Accepted for and on behalf of Orbital Test Co/);
+});

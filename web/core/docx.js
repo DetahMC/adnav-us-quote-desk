@@ -259,6 +259,9 @@ export function fillTemplate(doc, header, q, ev) {
   const taxP = findPara(blocks, /^Sales and use tax: prices exclude/);
   if (q.dutyFree) {
     remove(dutyP);
+    // Section 3 must not point at a Duties and Tariffs line that duty-free entry removed.
+    const impP = findPara(blocks, /^Import\. Advanced Navigation Corp\. is the importer of record/);
+    if (impP) replaceInRuns(impP, 'These are charged on the Duties and Tariffs line of this quotation.', `Under the duty-free entry noted in Section 1, they are not charged on this quotation; if duty-free entry does not apply, they are added at ${rate} of the equipment subtotal.`);
     if (dfP) {
       const rs = runs(dfP);
       setText(rs[0], `Duty-free entry under DFARS 252.225-7013: duties and tariffs are not charged on this quotation because ${cust}'s prime contract with the United States Government includes DFARS 252.225-7013 (Duty-Free Entry), flowed down into the purchase order issued to Advanced Navigation Corp. The clause must be incorporated into our purchase order, and the required duty-free entry certificates and customs documentation must be used at import. If it is not, duties and tariffs of ${rate} of the equipment subtotal will be added.`);

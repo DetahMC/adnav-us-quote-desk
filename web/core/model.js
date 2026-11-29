@@ -106,6 +106,13 @@ export function fromEmail(f, settings = {}) {
   q.dpas = f.dpas || '';
   if (f.deliveryTerm) q.deliveryTerm = f.deliveryTerm;
   if (f.budgetary) q.budgetary = true;
+  if (f.flowdowns) { q.flowdownsOn = true; q.flowdowns = f.flowdowns; }
+  if (f.dutyFree) q.dutyFree = true;
+  if (f.customerTerms) q.terms = 'customer';
+  if (f.acceptanceBlock) q.acceptanceBlock = true;
+  if (f.taxExemptHint) q.taxExemptHint = true;
+  // Which answers came from the email, so the Questions step can say so.
+  q.fromEmailAnswers = ['flowdownsOn', 'dutyFree', 'customerTerms', 'acceptanceBlock', 'budgetary'].filter((k) => ({ flowdownsOn: f.flowdowns, dutyFree: f.dutyFree, customerTerms: f.customerTerms, acceptanceBlock: f.acceptanceBlock, budgetary: f.budgetary })[k]);
   q.lines = [
     ...(f.lines || []).map((l) => ({ part: l.part, desc: '', qty: l.qty, specialPrice: '', approver: '', fee: '', accessory: null })),
     // Parts the customer named that are not on the price list come in flagged, so nobody misses them.

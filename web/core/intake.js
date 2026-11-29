@@ -144,7 +144,15 @@ export function parseRequestEmail(raw, parts, { today } = {}) {
     const comp = after.slice(1, 6).find((x) => /\b(inc|corp|corporation|llc|ltd|company|co\.|technologies|systems|labs?|laboratory|university|group|aerospace|defense|industries)\b/i.test(x) && !/@/.test(x));
     if (comp) f.customer = comp.replace(/\s*[|].*$/, '').trim();
   }
-  const phone = /(?:\+?1[\s.-]?)?\(?\b(\d{3})\)?[\s.-]?(\d{3})[\s.-](\d{4})\b(?:\s*(?:x|ext\.?)\s*(\d+))?/.exec(main);
+  // Phone: the last one in the email (the signature), never a FAR/DFARS clause or a part number.
+  const phones = [...main.matchAll(/(?:\+?1[\s.-]?)?\(?\b(\d{3})\)?[\s.-]?(\d{3})[\s.-](\d{4})\b(?:\s*(?:x|ext\.?)\s*(\d+))?/g)].filter((m) => {
+    const before = main.slice(Math.max(0, m.index - 12), m.index);
+    if (/\b(FAR|DFARS|DFAR|clause|CFR)\s*$/i.test(before)) return false;
+    if (/^\d{3}\.\d{3}-\d{4}$/.test(m[0].trim())) return false; // 252.225-7013 is a clause, not a phone
+    if (/[A-Z0-9]-$/i.test(before)) return false; // part of a part number
+    return true;
+  });
+  const phone = phones.find((m) => /\b(?:tel|phone|ph|mobile|cell|direct|office|[tmcod])\s*[:.]?\s*$/i.test(main.slice(Math.max(0, m.index - 10), m.index))) || phones[phones.length - 1];
   if (phone) f.contact.phone = `(${phone[1]}) ${phone[2]}-${phone[3]}${phone[4] ? ' x' + phone[4] : ''}`;
   if (!f.customer && f.contact.email && !FREE_MAIL.test(f.contact.email)) {
     const dom = f.contact.email.split('@')[1].split('.').slice(-2)[0];
@@ -202,6 +210,14 @@ export function parseRequestEmail(raw, parts, { today } = {}) {
   else if (/\b(FCA|FOB (?:origin|shipping point|huntsville)|our (?:fedex|ups) account|our carrier|collect)\b/i.test(main)) f.deliveryTerm = 'FCA';
   if (/\b(tax[- ]exempt|resale certificate|exemption certificate)\b/i.test(main)) f.taxExemptHint = true;
   if (/\bbudgetary\b/i.test(main)) f.budgetary = true;
+  // Contract paperwork named in the email, so the Questions step is answered for the salesperson.
+  const clauses = [...new Set([...main.matchAll(/\b(52\.\d{3}-\d{1,4}|252\.\d{3}-\d{4})\b/g)].map((m) => m[1]))];
+  if (clauses.length) {
+    f.flowdowns = `Flowdowns noted: ${clauses.map((c) => (c.startsWith('252.') ? 'DFARS ' : 'FAR ') + c).join(', ')}.`;
+    if (clauses.includes('252.225-7013')) f.dutyFree = true;
+  } else if (/\b(flow[- ]?downs?|FAR clauses?|DFARS clauses?)\b/i.test(main)) f.flowdowns = 'Flowdowns named in the request; see the email in folder 03.';
+  if (/\b(?:our|attached|enclosed|the attached)\s+(?:standard\s+|purchase order\s+|PO\s+)?(?:terms(?:\s+and|\s*&)\s+conditions|T\s*&\s*Cs?|T's\s*&\s*C's)\b/i.test(main)) f.customerTerms = true;
+  if (/\b(sign(?:ed)?\s+and\s+return|countersign|acceptance\s+block|signature\s+block|sign\s+the\s+attached)\b/i.test(main)) f.acceptanceBlock = true;
   const dpas = /\bDPAS\b[^\n]{0,20}?\b(DO|DX)[- ]?([A-Z]\d{1,2})\b/i.exec(main); if (dpas) f.dpas = `${dpas[1].toUpperCase()}-${dpas[2].toUpperCase()}`;
 
   const company = f.customer || (f.shipTo && f.shipTo.company) || f.customerGuess || '';
@@ -211,6 +227,12 @@ export function parseRequestEmail(raw, parts, { today } = {}) {
   for (const l of f.lines) found.push(['Item', `${l.qty} × ${l.part}${l.qtyFound ? '' : ' (quantity not stated, set to 1)'}`]);
   if (f.customerRef) found.push(['Their reference', f.customerRef]);
   if (f.responseDue) found.push(['Answer needed by', f.responseDue]);
+  if (f.flowdowns) found.push(['Contract clauses', f.flowdowns + (f.dutyFree ? ' Includes duty-free entry (DFARS 252.225-7013).' : '')]);
+  if (f.customerTerms) found.push(['Their terms', 'They refer to their own terms and conditions. Leah and Alli check them in the review.']);
+  if (f.acceptanceBlock) found.push(['Signature', 'They want a signed acceptance, so the quote gets an acceptance block.']);
+  if (f.taxExemptHint) found.push(['Sales tax', 'They mention a tax exemption. Ask for the certificate.']);
+  if (f.budgetary) found.push(['Budgetary', 'They asked for budgetary pricing.']);
+  if (f.dpas) found.push(['DPAS rating', f.dpas]);
   if (f.deliveryTerm) found.push(['Delivery', f.deliveryTerm === 'DAP' ? 'Delivered to their site (DAP)' : 'They collect (FCA)']);
   const missing = [];
   if (!company) missing.push('the customer name');
