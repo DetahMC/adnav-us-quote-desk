@@ -46,7 +46,7 @@ docker run -p 8080:8080 --env-file .env us-quote-desk
 
 ## FedEx account rates
 
-The company's FedEx production keys and account number are built in (`server/data/fedex-credentials.json`), so every quote gets the company's account rate from the FedEx Rate API for its actual boxes. This repository is public, so anyone can read those keys; they allow rate lookups only. To change them, edit that file or set `FEDEX_CLIENT_ID`, `FEDEX_CLIENT_SECRET` and `FEDEX_ACCOUNT_NUMBER` on the host (those win). Settings > Shipping and packing > **Test the FedEx connection** confirms it is live. If FedEx is unreachable, the quote falls back to FedEx's 2026 published list rates and says so.
+The company's FedEx production keys and account number are built in (`server/data/fedex-credentials.json`), so every quote gets the company's account rate from the FedEx Rate API for its actual boxes. This repository is public, so anyone can read those keys. Keep the FedEx Developer Portal project limited to the Rate API so they cannot be used for anything else. To change them, edit that file or set `FEDEX_CLIENT_ID`, `FEDEX_CLIENT_SECRET` and `FEDEX_ACCOUNT_NUMBER` on the host (those win). Settings > Shipping and packing > **Test the FedEx connection** confirms it is live. If FedEx is unreachable, the quote falls back to FedEx's 2026 published list rates and says so.
 
 The server calls the Rate API only. It never creates shipments or labels.
 
