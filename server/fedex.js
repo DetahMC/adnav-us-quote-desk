@@ -55,7 +55,7 @@ export async function fedexRates(input) {
     const list = det.find((x) => x.rateType === 'LIST');
     const sd = acct.shipmentRateDetail || {};
     return {
-      service: d.serviceType, serviceName: d.serviceName || d.serviceType,
+      service: d.serviceType, serviceName: String(d.serviceName || d.serviceType).replace(/[®™]/g, ''),
       amount: Number(acct.totalNetCharge ?? acct.totalNetFedExCharge ?? 0), listAmount: list ? Number(list.totalNetCharge) : null,
       base: Number(acct.totalBaseCharge ?? 0), surcharges: (sd.surCharges || []).map((x) => ({ label: x.description || x.type, amount: Number(x.amount) || 0 })),
       zone: sd.rateZone, billableLb: sd.totalBillingWeight?.value,
