@@ -1,16 +1,24 @@
 // FedEx Rate API (REST, OAuth client credentials). Rates only: nothing here
-// creates shipments or labels. Configure on the host with:
+// creates shipments or labels. The company's production keys and account are
+// built in (server/data/fedex-credentials.json). Host settings override them:
 //   FEDEX_CLIENT_ID, FEDEX_CLIENT_SECRET   keys from a FedEx Developer Portal project
 //   FEDEX_ACCOUNT_NUMBER                   the company's 9-digit FedEx account
 //   FEDEX_ENV=sandbox                      only for FedEx test keys (sample prices)
 // With production keys linked to the company account, the rates returned are the
 // account's rates for the actual boxes: a carrier quote, not an estimate.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 const SANDBOX_TEST_ACCOUNT = '510087020'; // FedEx's public test account for sandbox keys
+// Built-in company credentials (server/data/fedex-credentials.json); host environment variables win.
+const BUILT_IN = (() => { try { return JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'data/fedex-credentials.json'), 'utf8')); } catch { return {}; } })();
+const ID = () => process.env.FEDEX_CLIENT_ID || (process.env.FEDEX_ENV === 'sandbox' ? '' : BUILT_IN.clientId) || '';
+const SECRET = () => process.env.FEDEX_CLIENT_SECRET || (process.env.FEDEX_ENV === 'sandbox' ? '' : BUILT_IN.clientSecret) || '';
 
 export const fedexEnv = () => (process.env.FEDEX_ENV === 'sandbox' ? 'sandbox' : 'production');
 const BASE = () => (fedexEnv() === 'sandbox' ? 'https://apis-sandbox.fedex.com' : 'https://apis.fedex.com');
-const hasKeys = () => !!(process.env.FEDEX_CLIENT_ID && process.env.FEDEX_CLIENT_SECRET);
-const account = () => process.env.FEDEX_ACCOUNT_NUMBER || (fedexEnv() === 'sandbox' ? SANDBOX_TEST_ACCOUNT : '');
+const hasKeys = () => !!(ID() && SECRET());
+const account = () => process.env.FEDEX_ACCOUNT_NUMBER || (fedexEnv() === 'sandbox' ? SANDBOX_TEST_ACCOUNT : BUILT_IN.accountNumber || '');
 /** True when quotes can use real account rates: production keys plus the account number. */
 export const fedexConfigured = () => hasKeys() && !!account();
 export const fedexLive = () => fedexConfigured() && fedexEnv() === 'production';
@@ -18,7 +26,7 @@ export const fedexLive = () => fedexConfigured() && fedexEnv() === 'production';
 let token = null; let tokenExp = 0; let tokenEnv = '';
 async function getToken() {
   if (token && tokenEnv === fedexEnv() && Date.now() < tokenExp - 60000) return token;
-  const r = await fetch(`${BASE()}/oauth/token`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'client_credentials', client_id: process.env.FEDEX_CLIENT_ID, client_secret: process.env.FEDEX_CLIENT_SECRET }) });
+  const r = await fetch(`${BASE()}/oauth/token`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'client_credentials', client_id: ID(), client_secret: SECRET() }) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) { const e = new Error((j.errors || []).map((x) => x.message).join('; ') || `HTTP ${r.status}`); e.code = (j.errors || [])[0]?.code; throw e; }
   token = j.access_token; tokenExp = Date.now() + (j.expires_in || 3600) * 1000; tokenEnv = fedexEnv();
@@ -38,6 +46,8 @@ export async function fedexRates(input) {
   if (input.declaredValue > 0) { const each = Math.ceil(input.declaredValue / packages.length); packages.forEach((p) => { p.declaredValue = { amount: each, currency: 'USD' }; }); }
   const req = {
     accountNumber: { value: account() },
+    // Transit days come back with the rates in production (the sandbox refused this field).
+    ...(fedexEnv() === 'production' ? { rateRequestControlParameters: { returnTransitTimes: true } } : {}),
     requestedShipment: {
       shipper: { address: { postalCode: process.env.FEDEX_ORIGIN_ZIP || '35824', stateOrProvinceCode: 'AL', countryCode: 'US' } },
       recipient: { address: { postalCode: input.zip, stateOrProvinceCode: input.state, city: input.city, countryCode: 'US', residential: !!input.residential } },
@@ -59,10 +69,21 @@ export async function fedexRates(input) {
       amount: Number(acct.totalNetCharge ?? acct.totalNetFedExCharge ?? 0), listAmount: list ? Number(list.totalNetCharge) : null,
       base: Number(acct.totalBaseCharge ?? 0), surcharges: (sd.surCharges || []).map((x) => ({ label: x.description || x.type, amount: Number(x.amount) || 0 })),
       zone: sd.rateZone, billableLb: sd.totalBillingWeight?.value,
-      transit: d.commit?.dateDetail?.dayFormat || d.operationalDetail?.transitTime || '',
+      transit: transitText(d),
     };
   }).filter((x) => x.amount > 0).sort((a, b) => a.amount - b.amount);
   return { ok: rates.length > 0, rates, packages: packages.length, error: rates.length ? undefined : 'FedEx returned no rates' };
+}
+
+const DAYS = { ONE_DAY: 1, TWO_DAYS: 2, THREE_DAYS: 3, FOUR_DAYS: 4, FIVE_DAYS: 5, SIX_DAYS: 6, SEVEN_DAYS: 7 };
+function transitText(d) {
+  const t = d.operationalDetail?.transitTime || d.commit?.transitDays?.description || '';
+  const n = DAYS[t] || DAYS[d.commit?.transitDays?.minimumTransitTime];
+  if (n) return `${n} business day${n > 1 ? 's' : ''}`;
+  const when = d.commit?.dateDetail?.dayFormat || d.operationalDetail?.deliveryDate;
+  if (!when) return '';
+  const dt = new Date(String(when).slice(0, 10) + 'T12:00:00Z');
+  return isNaN(dt) ? '' : 'delivered by ' + dt.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
 }
 
 /** Settings > Shipping "Test the FedEx connection": sign in and rate one Medium box to Long Beach, CA. */

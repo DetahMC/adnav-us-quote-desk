@@ -28,11 +28,7 @@ npm start            # http://localhost:8080
 ### Host it on Render (free)
 
 1. Open **[Deploy to Render](https://render.com/deploy?repo=https://github.com/DetahMC/adnav-us-quote-desk)**, sign in with GitHub and give Render access to this repository. (Or: Render dashboard > **New > Blueprint** > this repository.) Render reads `render.yaml`.
-2. Fill in:
-   - `SITE_PASSWORD`: the team password for the whole site (required on a public host: the site contains the price list and the bank letter). The browser asks for any user name plus this password.
-   - `ADMIN_PASSWORD` (optional): a second password needed to change Settings.
-   - `GITHUB_TOKEN` (recommended): a fine-grained GitHub token with **Contents: read and write** on this repository only. Settings are then saved as small commits to `config/shared-settings.json`, so they survive restarts. Render ignores that folder, so a save does not redeploy the site. Without the token, settings live on the host's disk, which the free plan wipes on every restart; Settings > Backup then lets you download and restore them.
-   - FedEx keys: leave empty to use the published list rates.
+2. Nothing to fill in. FedEx account rates and nationwide sales tax are built in. Optional extras (all can stay unset): `GITHUB_TOKEN` (a fine-grained token with **Contents: read and write** on this repository, so shared settings survive restarts of the free plan; without it, Settings > Backup covers that), `SITE_PASSWORD` (a team password on the whole site) and `ADMIN_PASSWORD` (a password for Settings).
 3. Click **Apply**. The first build takes about 5 minutes. The site is then at `https://us-quote-desk.onrender.com` (or similar).
 
 **Updates are automatic:** every change pushed to `main` on GitHub rebuilds and replaces the live site within about 5 minutes, with nothing to click. Settings shows the site version (the commit) that is running.
@@ -50,33 +46,9 @@ docker run -p 8080:8080 --env-file .env us-quote-desk
 
 ## FedEx account rates
 
-Without keys the app quotes FedEx published list rates (2026 rate tables in `server/data/fedex-data.json`; the weekly fuel surcharge is read from fedex.com, and admins can add weeks in Settings). To quote the company's account rates instead:
-
-1. In the FedEx Developer Portal, create a project with the **Rate API** and link the company FedEx account.
-2. On the project's **Production key** tab, pick the company account (the Rate API needs no FedEx certification). Test (sandbox) keys only return FedEx sample prices, so the app ignores them for quotes.
-3. Set `FEDEX_CLIENT_ID`, `FEDEX_CLIENT_SECRET` and `FEDEX_ACCOUNT_NUMBER` on the host (Render > the service > Environment), and remove `FEDEX_ENV`. Locally, use a `.env` file (never committed).
-4. Settings > Shipping and packing > **Test the FedEx connection** says whether the keys are test keys, refused, missing the account number, or live.
+The company's FedEx production keys and account number are built in (`server/data/fedex-credentials.json`), so every quote gets the company's account rate from the FedEx Rate API for its actual boxes. **Keep this repository private.** To replace the keys, edit that file, or set `FEDEX_CLIENT_ID`, `FEDEX_CLIENT_SECRET` and `FEDEX_ACCOUNT_NUMBER` on the host (they win over the file). Settings > Shipping and packing > **Test the FedEx connection** confirms it is live. If FedEx is unreachable, the quote falls back to FedEx's 2026 published list rates and says so.
 
 The server calls the Rate API only. It never creates shipments or labels.
-
-## Settings
-
-Admins change these in the app (**Settings** in the top bar), and every user sees the change:
-
-| Tab | What it holds |
-| --- | --- |
-| Account owners | Name, title, email, phone; default owner; deactivate people who leave |
-| Sales tax | Every state or only registered states; whether duties are taxable; states where shipping is taxed |
-| Shipping and packing | Fuel surcharge weeks; how parts outside the packaging guide ship |
-| Company and rates | Second contact, SAM.gov UEI, cost of money, duty and Section 301 rates |
-| Backup | Download and restore settings; download and restore this browser's quotes |
-
-`web/data/settings.json` holds the starting values. Data files:
-
-- `web/data/pricelist.json`: FY2027 September price list
-- `web/data/packaging.json`: shipping guide boxes and weights
-- `web/data/leadtimes.json`: Salesforce Item Lead Time report
-- `server/data/sst-data.json`: Streamlined Sales Tax rate tables; `server/data/fedex-data.json`: FedEx zones and list rates
 
 ## Tests
 

@@ -62,9 +62,12 @@ function authorized(req) {
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   if (url.pathname === '/healthz') { res.writeHead(200); return res.end('ok'); }
+  // Internal tool: keep it out of search engines.
+  res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+  if (url.pathname === '/robots.txt') { res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end('User-agent: *\nDisallow: /\n'); }
   if (!authorized(req)) { res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="US Quote Desk", charset="UTF-8"', 'Content-Type': 'text/plain' }); return res.end('Sign in with the team password.'); }
   try {
-    if (url.pathname === '/api/health') return json(res, 200, { ok: true, pdf: !!SOFFICE, fedex: fedexLive(), fedexMode: fedexLive() ? 'production' : process.env.FEDEX_CLIENT_ID ? 'not-live' : 'none', tax: true, freight: true, settings: backend(), adminPassword: !!ADMIN_PASSWORD, version: (process.env.RENDER_GIT_COMMIT || process.env.SOURCE_VERSION || '').slice(0, 7) });
+    if (url.pathname === '/api/health') return json(res, 200, { ok: true, pdf: !!SOFFICE, fedex: fedexLive(), fedexMode: fedexLive() ? 'production' : fedexConfigured() ? 'not-live' : 'none', tax: true, freight: true, settings: backend(), adminPassword: !!ADMIN_PASSWORD, version: (process.env.RENDER_GIT_COMMIT || process.env.SOURCE_VERSION || '').slice(0, 7) });
     if (url.pathname === '/api/tax' && req.method === 'POST') {
       const a = await readJson(req, 1e4);
       // Only the delivery address is used; nothing else from the quote is sent anywhere.

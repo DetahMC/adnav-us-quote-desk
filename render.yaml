@@ -1,4 +1,6 @@
-# One-click setup on Render (render.com): New > Blueprint > pick this repo.
+# One-click setup on Render (render.com): open
+#   https://render.com/deploy?repo=https://github.com/DetahMC/adnav-us-quote-desk
+# sign in with GitHub, and press Apply. Nothing to fill in: FedEx and tax are built in.
 services:
   - type: web
     name: us-quote-desk
@@ -11,19 +13,9 @@ services:
       ignoredPaths:
         - config/**          # shared settings saved by the site; no redeploy needed
     envVars:
-      - key: SITE_PASSWORD
-        sync: false   # team password for the site; Render asks for it during setup
-      - key: ADMIN_PASSWORD
-        sync: false   # optional: a second password needed to change Settings
-      - key: GITHUB_TOKEN
-        sync: false   # fine-grained token with Contents read/write on this repo, so settings survive restarts
       - key: GITHUB_REPO
         value: DetahMC/adnav-us-quote-desk
-      - key: FEDEX_CLIENT_ID
-        sync: false
-      - key: FEDEX_CLIENT_SECRET
-        sync: false
-      - key: FEDEX_ACCOUNT_NUMBER
-        sync: false
-      - key: OPENTAXRATE_KEY
-        sync: false   # optional: raises the street-level tax lookup limit
+      # Optional, all can stay unset:
+      #   GITHUB_TOKEN    keeps shared settings (owners, saved customers) across restarts of the free plan
+      #   SITE_PASSWORD   puts a team password on the whole site
+      #   ADMIN_PASSWORD  a second password for Settings
