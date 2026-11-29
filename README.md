@@ -19,7 +19,18 @@ npm start            # http://localhost:8080
 
 `web/` is a static site, so you can also host it anywhere (SharePoint, S3, Netlify, IIS). Without the server, PDF falls back to the browser's print-to-PDF, and the salesperson enters the freight figure instead of using the FedEx button.
 
-### Docker (recommended: includes LibreOffice for PDF)
+### Host it on Render (free)
+
+1. Sign in at [render.com](https://render.com) with GitHub and give Render access to this repository.
+2. Click **New > Blueprint** and pick this repository. Render reads `render.yaml`.
+3. Enter a `SITE_PASSWORD` (the team password). Fill in the FedEx keys, or leave them empty.
+4. Click **Apply**. The first build takes about 5 minutes. The site is then at `https://us-quote-desk.onrender.com` (or similar).
+
+The free plan sleeps after 15 minutes without visitors, and the first visit after that takes about a minute. PDF conversion takes about 12 seconds on the free plan. Every push to `main` redeploys.
+
+Always set `SITE_PASSWORD` on a public host: the site contains the price list and the bank letter. The browser asks for any user name plus that password.
+
+### Docker (includes LibreOffice for PDF)
 
 ```bash
 docker build -t us-quote-desk .

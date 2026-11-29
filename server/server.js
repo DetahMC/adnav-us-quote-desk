@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
+import crypto from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { fedexRates, fedexConfigured } from './fedex.js';
@@ -38,8 +39,23 @@ function toPdf(docx) {
   return job;
 }
 
+// Optional team password (set SITE_PASSWORD on the host). The site holds the
+// price list and the bank letter, so a public deployment should always set it.
+// The browser asks once for a user name (anything) and the password.
+const PASSWORD = process.env.SITE_PASSWORD || '';
+function authorized(req) {
+  if (!PASSWORD) return true;
+  const m = /^Basic (.+)$/.exec(req.headers.authorization || '');
+  if (!m) return false;
+  const pass = Buffer.from(m[1], 'base64').toString('utf8').split(':').slice(1).join(':');
+  const a = Buffer.from(pass); const b = Buffer.from(PASSWORD);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
+  if (url.pathname === '/healthz') { res.writeHead(200); return res.end('ok'); }
+  if (!authorized(req)) { res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="US Quote Desk", charset="UTF-8"', 'Content-Type': 'text/plain' }); return res.end('Sign in with the team password.'); }
   try {
     if (url.pathname === '/api/health') return json(res, 200, { ok: true, pdf: !!SOFFICE, fedex: fedexConfigured() });
     if (url.pathname === '/api/pdf' && req.method === 'POST') {
@@ -68,4 +84,4 @@ const server = http.createServer(async (req, res) => {
 });
 function json(res, code, obj) { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(obj)); }
 
-server.listen(PORT, () => console.log(`US Quote Desk on http://localhost:${PORT}  (PDF: ${SOFFICE ? 'on' : 'off'}, FedEx: ${fedexConfigured() ? 'on' : 'off'})`));
+server.listen(PORT, () => console.log(`US Quote Desk on http://localhost:${PORT}  (password: ${PASSWORD ? 'on' : 'OFF'}, PDF: ${SOFFICE ? 'on' : 'off'}, FedEx: ${fedexConfigured() ? 'on' : 'off'})`));
