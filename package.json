@@ -7,7 +7,9 @@
   "scripts": {
     "start": "node --env-file-if-exists=.env server/server.js",
     "test": "node --test tests/*.test.mjs",
-    "vendor": "node tools/vendor.js"
+    "vendor": "node tools/vendor.js",
+    "backtest": "sh tests/verify/run.sh",
+    "e2e": "node tests/e2e/browser.cjs"
   },
   "engines": {
     "node": ">=22.9"

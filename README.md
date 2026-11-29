@@ -48,12 +48,12 @@ docker run -p 8080:8080 --env-file .env us-quote-desk
 
 `GET /api/health` reports which server features are on.
 
-## FedEx account rates (optional)
+## FedEx account rates
 
 Without keys the app quotes FedEx published list rates (2026 rate tables in `server/data/fedex-data.json`; the weekly fuel surcharge is read from fedex.com, and admins can add weeks in Settings). To quote the company's account rates instead:
 
 1. In the FedEx Developer Portal, create a project with the **Rate API** and link the company FedEx account.
-2. Request production keys. Test (sandbox) keys only return FedEx sample prices, so the app ignores them for quotes.
+2. On the project's **Production key** tab, pick the company account (the Rate API needs no FedEx certification). Test (sandbox) keys only return FedEx sample prices, so the app ignores them for quotes.
 3. Set `FEDEX_CLIENT_ID`, `FEDEX_CLIENT_SECRET` and `FEDEX_ACCOUNT_NUMBER` on the host (Render > the service > Environment), and remove `FEDEX_ENV`. Locally, use a `.env` file (never committed).
 4. Settings > Shipping and packing > **Test the FedEx connection** says whether the keys are test keys, refused, missing the account number, or live.
 
@@ -81,9 +81,9 @@ Admins change these in the app (**Settings** in the top bar), and every user see
 ## Tests
 
 ```bash
-npm test                                          # quote engine, Word/Excel/ZIP/email output, lead times
-node tests/e2e/browser.cjs http://localhost:8080/ out/e2e   # all seven steps in Chromium with the real Q-030347 PDF
-python3 tests/verify/compare.py                   # cross-check against LibreOffice recalculation (see make-workbooks.mjs)
+npm test                                   # quote engine, Word/Excel/ZIP/email output, packing, lead times
+npm run backtest                           # every price-list part x 5 scenarios, recalculated by the real Excel calculator (LibreOffice); must say 0 mismatches
+npm run e2e -- http://localhost:8080/ out/e2e   # all seven steps in Chromium with the real Q-030347 PDF; must end with ERRORS []
 ```
 
 ## Where the rules live

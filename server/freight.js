@@ -137,9 +137,7 @@ export async function freightQuote(input) {
 
   const service = (express) => {
     const table = DATA[express ? 'express' : 'ground'];
-    const listBase = usd(pk.reduce((s, p) => s + p.count * table[p.billableLb - 1][zone - 2] / 100, 0));
-    const disc = Math.min(0.9, Math.max(0, Number(input.discount?.[express ? 'express' : 'ground']) || 0));
-    const base = usd(listBase * (1 - disc));
+    const base = usd(pk.reduce((s, p) => s + p.count * table[p.billableLb - 1][zone - 2] / 100, 0));
     const sur = [];
     const add = (label, amount) => { if (amount) sur.push({ label, amount: usd(amount) }); };
     if (residential) add('Residential delivery', cartons * RESIDENTIAL[express ? 'express' : 'ground']);
@@ -150,11 +148,9 @@ export async function freightQuote(input) {
     if (declared) add(`Declared value (${'$' + Number(input.declaredValue).toLocaleString('en-US')})`, declared);
     const amount = usd(base + sur.reduce((s, x) => s + x.amount, 0));
     const id = express ? 'FEDEX_2_DAY' : residential ? 'GROUND_HOME_DELIVERY' : 'FEDEX_GROUND';
-    return { id, name: express ? 'FedEx 2Day' : residential ? 'FedEx Home Delivery' : 'FedEx Ground', amount, base, surcharges: sur, listBase, discount: disc, transit: express ? '2 business days' : `about ${GROUND_DAYS[zone]} business day${GROUND_DAYS[zone] > 1 ? 's' : ''} (zone ${zone})` };
+    return { id, name: express ? 'FedEx 2Day' : residential ? 'FedEx Home Delivery' : 'FedEx Ground', amount, base, surcharges: sur, transit: express ? '2 business days' : `about ${GROUND_DAYS[zone]} business day${GROUND_DAYS[zone] > 1 ? 's' : ''} (zone ${zone})` };
   };
   const services = [service(false), service(true)];
-  const dg = Number(input.discount?.ground) || 0; const de = Number(input.discount?.express) || 0;
-  if (dg || de) notes.push(`Company FedEx discount applied to the transportation charge: Ground ${(dg * 100).toFixed(1)}%, Express ${(de * 100).toFixed(1)}% (Settings > Shipping).`);
   notes.push(`Published FedEx list rate for ${cartons} box${cartons === 1 ? '' : 'es'} from Huntsville (35824) to ${zip}, zone ${zone}, ship date ${day}. The company's FedEx account rate may be lower.`);
-  return { ok: true, mode: 'list', label: dg || de ? 'FedEx list rate less the company discount' : 'FedEx published list rate', services, recommended: services[0].id, zone, packages: pk, cartons, notes, missing: [], fuelWeek: fuel.slice(0, 2), sources: SOURCES, rateFile: { effective: DATA.effective, through: DATA.through } };
+  return { ok: true, mode: 'list', label: 'FedEx published list rate', services, recommended: services[0].id, zone, packages: pk, cartons, notes, missing: [], fuelWeek: fuel.slice(0, 2), sources: SOURCES, rateFile: { effective: DATA.effective, through: DATA.through } };
 }
