@@ -18,6 +18,7 @@ import { fileURLToPath } from 'node:url';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const SST = JSON.parse(fs.readFileSync(path.join(DIR, 'data/sst-data.json'), 'utf8'));
+const NY718 = JSON.parse(fs.readFileSync(path.join(DIR, 'data/ny-pub718.json'), 'utf8'));
 
 const CHECKED = '2026-11-29';
 // Statewide general rates (state portion), as published by each state revenue department.
@@ -44,6 +45,8 @@ const SRC = {
   PA: 'Pennsylvania Department of Revenue local sales tax (Allegheny 1%, Philadelphia 2%)',
   FL: 'Florida DOR DR-15DSS discretionary surtax table, 2026',
   NYC: 'NYC Department of Finance: New York City 8.875%',
+  MS: 'Mississippi DOR: 7% state rate; Jackson adds its 1% special infrastructure tax',
+  NY: `New York Publication 718 rate table, effective ${NY718.effective}`,
 };
 
 const r6 = (n) => Math.round(n * 1e6) / 1e6;
@@ -67,6 +70,32 @@ export function cleanAddress(a) {
   // lines, building names and suite lines are left out of lookups.
   const line1 = street.find((s) => /^\d+[A-Za-z]?\s/.test(s)) || street[street.length - 1] || '';
   return { line1, city: String(a.city || '').trim(), state: String(a.state || '').trim().toUpperCase(), zip: String(a.zip || '').trim() };
+}
+
+// How the state treats a separately stated FedEx delivery charge on taxable goods.
+function deliveryRule(b) {
+  const d = b?.taxability?.['delivery.taxable_goods.carrier'];
+  if (!d || !d.treatment) return null;
+  const rule = d.taxes?.[0]?.rule || {};
+  let treatment = d.treatment;
+  if (treatment === 'conditional') {
+    // We ship by common carrier (FedEx), state the charge separately and bill FedEx's actual charge.
+    const c = (rule.conditions || []).find((x) => /common carrier|contract carrier|separately stated/i.test(x.when || ''));
+    treatment = c ? c.treatment : 'conditional';
+  }
+  return { taxable: treatment === 'taxable' ? true : treatment === 'exempt' ? false : null, treatment, summary: rule.summary || '', citation: rule.citations?.[0]?.title || '' };
+}
+
+// New York outside NYC: county rate, or the city's own rate where Publication 718 lists one.
+function newYork(geo) {
+  const county = (geo.county || '').replace(/ County$/i, '').toUpperCase();
+  const city = (geo.place || '').replace(/ city$/i, '').toUpperCase();
+  const c = NY718.cities[city] && city ? { ...NY718.cities[city], name: titleCase(city) + ' (city)' } : NY718.counties[county] ? { ...NY718.counties[county], name: geo.county } : null;
+  if (!c) return null;
+  const mctd = c.mctd ? 0.00375 : 0;
+  const parts = [{ kind: 'state', name: 'New York', rate: 0.04 }, { kind: NY718.cities[city] ? 'city' : 'county', name: c.name, rate: r6(c.rate - 0.04 - mctd) }];
+  if (mctd) parts.push({ kind: 'district', name: 'Metropolitan Commuter Transportation District', rate: mctd });
+  return { rate: c.rate, precision: 'address', jurisdiction: `${c.name}, New York`, parts, source: SRC.NY };
 }
 
 async function census(addr) {
@@ -117,7 +146,7 @@ function openTaxRate(addr) {
   return job;
 }
 async function openTaxRateNow(addr) {
-  const qs = new URLSearchParams({ street: addr.line1, city: addr.city, state: addr.state, zip: addr.zip.slice(0, 5) });
+  const qs = new URLSearchParams({ street: addr.line1, city: addr.city, state: addr.state, zip: addr.zip.slice(0, 5), code: 'goods.general,delivery.taxable_goods.carrier' });
   let waited = 0;
   for (let attempt = 0; attempt < 4; attempt++) {
     if (Date.now() < otrPausedUntil) {
@@ -138,7 +167,7 @@ async function openTaxRateNow(addr) {
     if (!r.ok || !b || typeof b.rate !== 'number') return null;
     // zip_area with settled jurisdictions means every part of the ZIP has the same rate.
     const precise = ['street', 'zip4', 'map', 'authority', 'statewide'].includes(b.match) || (b.match === 'zip_area' && b.jurisdictions === 'settled');
-    return { rate: b.rate, parts: (b.parts || []).map((p) => ({ kind: p.kind, name: p.name, rate: p.rate })), jurisdiction: [...new Set((b.parts || []).filter((p) => p.kind !== 'state').map((p) => titleCase(p.name)))].join(', ') || stateName(addr.state), precision: precise && b.jurisdictions !== 'ambiguous' ? 'address' : 'zip', source: SRC.otr, alternatives: (b.alternatives || []).map((a) => a.rate) };
+    return { rate: b.rate, parts: (b.parts || []).map((p) => ({ kind: p.kind, name: p.name, rate: p.rate })), jurisdiction: [...new Set((b.parts || []).filter((p) => p.kind !== 'state').map((p) => titleCase(p.name)))].join(', ') || stateName(addr.state), precision: precise && b.jurisdictions !== 'ambiguous' ? 'address' : 'zip', source: SRC.otr, alternatives: (b.alternatives || []).map((a) => a.rate), shipping: deliveryRule(b) };
   }
   return { busy: true, retryAfter: Math.max(5, Math.ceil((otrPausedUntil - Date.now()) / 1000)) };
 }
@@ -218,6 +247,16 @@ async function resolve(addr, date) {
     if (sst && Math.abs(sst.rate - otr.rate) > 0.0001) notes.push(`The state's ZIP table gives ${(sst.rate * 100).toFixed(3)}% for this ZIP. The street-level rate (${(otr.rate * 100).toFixed(3)}%) is used because ZIP codes can cross city and district lines.`);
     if (otr.alternatives?.length) notes.push('The address sits near a tax boundary. Other possible rates: ' + otr.alternatives.map((x) => (x * 100).toFixed(3) + '%').join(', ') + '.');
     return done(otr);
+  }
+  if (addr.state === 'NY' && geo?.found && !(otr && !otr.busy)) {
+    const ny = newYork(geo);
+    if (ny) { tried.push(SRC.NY); return done({ ...ny, ...retry, notes: notes.concat('The street-level service could not place this address, so the rate is from New York\'s official county and city table for the county and city the Census Bureau placed it in.') }); }
+  }
+  // Mississippi has no general local sales tax except Jackson's 1% (MS DOR local tax listing).
+  if (addr.state === 'MS' && geo?.found && !(otr && !otr.busy)) {
+    const jackson = /^Jackson city$/i.test(geo.place || '');
+    tried.push(SRC.MS);
+    return done({ ...retry, rate: jackson ? 0.08 : 0.07, precision: 'address', jurisdiction: jackson ? 'Jackson (city), Mississippi' : `${geo.county || 'Mississippi'}, Mississippi`, parts: [{ kind: 'state', name: 'Mississippi', rate: 0.07 }, ...(jackson ? [{ kind: 'city', name: 'Jackson special infrastructure tax', rate: 0.01 }] : [])], source: SRC.MS, notes: notes.concat('The street-level service could not place this address. Mississippi has one state rate; the only general local sales tax is the City of Jackson\'s 1%, applied when the Census Bureau places the address inside Jackson city limits.') });
   }
   if (sst) return done({ ...sst, ...retry, notes: notes.concat(otr?.busy ? 'Until then the rate is from the state\'s official ZIP code table.' : 'This rate is from the state\'s official ZIP code table. A street-level check was not available, so confirm it if the customer questions it.') });
   if (otr && !otr.busy) return done({ ...otr, precision: 'zip' });

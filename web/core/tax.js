@@ -17,11 +17,15 @@ export function shippingTaxable(cfg, state) { return ((cfg && cfg.tax && cfg.tax
 /** q._taxLookup = {key, result, error, pending}. Returns the q.tax object. */
 export function deriveTax(q, cfg) {
   const m = q.taxManual;
-  if (m && m.on && m.amount !== '' && m.amount !== null && m.amount !== undefined) return { status: 'confirmed', amount: m.amount, source: m.source || 'entered by hand' };
+  const has = (v) => v !== '' && v !== null && v !== undefined;
+  if (m && m.on && has(m.amount)) return { status: 'confirmed', amount: m.amount, source: m.source || 'entered by hand' };
   if (q.taxExempt === 'yes') return { status: 'exempt', note: q.taxExemptNote || 'exemption certificate' };
   const st = q.shipTo && q.shipTo.state;
   if (!st) return { status: 'unresolved', note: 'no ship-to state yet' };
   if (!collects(cfg, st)) return { status: 'not-collected', note: `Advanced Navigation Corp. does not collect sales tax in ${stateName(st)} (company tax setup)` };
+  const dutiesTaxable = !(cfg && cfg.tax && cfg.tax.dutiesTaxable === false);
+  // A combined rate typed in by the salesperson (from the state's own lookup) is used like a looked-up rate.
+  if (m && m.on && has(m.rate) && Number(m.rate) >= 0 && Number(m.rate) < 20) return { status: 'calculated', rate: Number(m.rate) / 100, jurisdiction: m.source ? '' : stateName(st), source: `rate entered by hand${m.source ? ': ' + m.source : ''}`, precision: 'address', manual: true, parts: [], dutiesTaxable, shippingTaxable: shippingTaxable(cfg, st) };
   const lk = q._taxLookup || {};
   if (lk.pending && !lk.result) return { status: 'unresolved', note: 'looking up the rate', pending: true };
   const r = lk.result;
@@ -32,6 +36,9 @@ export function deriveTax(q, cfg) {
   return {
     status: 'calculated', rate: r.rate, jurisdiction: r.jurisdiction, source: r.source, precision: r.precision, checked: r.checked,
     parts: r.parts || [], floridaSurtax: r.floridaSurtax || 0, noTax: !!r.noTax,
-    dutiesTaxable: !(cfg && cfg.tax && cfg.tax.dutiesTaxable === false), shippingTaxable: shippingTaxable(cfg, st),
+    dutiesTaxable,
+    // The state's rule for a separately stated carrier charge, from the address lookup when it gives one.
+    shippingTaxable: typeof r.shipping?.taxable === 'boolean' ? r.shipping.taxable : shippingTaxable(cfg, st),
+    shippingRule: typeof r.shipping?.taxable === 'boolean' ? [r.shipping.summary, r.shipping.citation].filter(Boolean).join(' ') : '',
   };
 }

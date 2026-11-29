@@ -158,10 +158,9 @@ export function calculate(q) {
   const comRate = num(rates.costOfMoneyRate);
   const costOfMoney = days > 45 ? round2((subtotal + duties + tax + shippingQuoted) * (comRate || 0) * (days - 30) / 365) : 0; // K42
   const total = round2(subtotal + duties + tax + shippingQuoted + costOfMoney); // K43
-  // K44: without the duties line. Where duties are taxed, the tax on them goes too.
-  const taxDutyFree = t.status === 'calculated' && typeof t.rate === 'number' && t.dutiesTaxable !== false ? round2(tax - duties * t.rate) : tax;
-  const comDutyFree = days > 45 ? round2((subtotal + taxDutyFree + shippingQuoted) * (comRate || 0) * (days - 30) / 365) : 0;
-  const totalDutyFree = round2(subtotal + taxDutyFree + shippingQuoted + comDutyFree); // K44
+  // K44, exactly as the calculator: the total without the duties line. When duty-free
+  // entry applies, duties are already 0 and this equals the total.
+  const totalDutyFree = round2(subtotal + tax + shippingQuoted + costOfMoney); // K44
 
   const anyFee = (defaultFee || 0) > 0 || lines.some((l) => l.lineFeeSet && l.feePct > 0);
   const volumeApplied = lines.some((l) => l.vol !== null && l.special === null);

@@ -261,7 +261,7 @@ function taxKeyOf() { const a = Q.shipTo; return JSON.stringify([(a.street || []
 function packagesNow() { const ev = evaluate(Q); return { ev, pack: packOrder(ev.calc.lines.filter((l) => l.entry)) }; }
 function freightKeyOf() {
   const { ev, pack } = packagesNow();
-  return JSON.stringify([Q.deliveryTerm, Q.shipTo.zip, Q.shipTo.state, Q.residential === 'yes', pack.boxes.map((b) => b.box + b.count), pack.unknown, Q.deliveryTerm === 'DAP' ? ev.calc.subtotal : 0, Q.quoteDate]);
+  return JSON.stringify([Q.deliveryTerm, Q.shipTo.zip, Q.shipTo.state, Q.residential === 'yes', pack.boxes.map((b) => b.box + b.count), pack.unknown, Q.deliveryTerm === 'DAP' ? ev.calc.subtotal : 0, Q.quoteDate, CFG.shipping.discount || null]);
 }
 let lookupTimer = null;
 function autoLookups(delay = 0) {
@@ -293,7 +293,7 @@ async function runFreight(force) {
   if (!force && fl.key === key && (fl.result || fl.pending)) return;
   const qid = Q.id;
   Q._freight = { key, pending: true }; refresh();
-  const body = { zip: Q.shipTo.zip, state: Q.shipTo.state, city: Q.shipTo.city, residential: Q.residential === 'yes', shipDate: Q.quoteDate, declaredValue: Q.deliveryTerm === 'DAP' ? ev.calc.subtotal : 0, fuel: CFG.shipping.fuel || [], packages: pack.boxes.map((b) => ({ name: b.box, count: b.count, dimsCm: b.dimsCm, weightKg: b.weight })) };
+  const body = { zip: Q.shipTo.zip, state: Q.shipTo.state, city: Q.shipTo.city, residential: Q.residential === 'yes', shipDate: Q.quoteDate, declaredValue: Q.deliveryTerm === 'DAP' ? ev.calc.subtotal : 0, fuel: CFG.shipping.fuel || [], discount: CFG.shipping.discount || null, packages: pack.boxes.map((b) => ({ name: b.box, count: b.count, dimsCm: b.dimsCm, weightKg: b.weight })) };
   try {
     const r = await fetch('api/freight', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then((x) => x.json());
     if (!Q || Q.id !== qid || freightKeyOf() !== key) return;
@@ -538,7 +538,7 @@ function stepDelivery(ev) {
       ship = `<div class="services">${r.services.map((s) => `<label class="service ${sh.service === s.id ? 'on' : ''}"><input type="radio" name="svc" data-action="svc" value="${esc(s.id)}" ${sh.service === s.id ? 'checked' : ''}><span class="grow"><b>${esc(s.name)}</b>${s.id === r.recommended ? ' <span class="pill ok">Recommended</span>' : ''}<small>${esc(s.transit)}</small></span><b class="amt">${money(s.amount)}</b></label>`).join('')}</div>
         <details class="breakdown"><summary>How this was worked out</summary><ul>${(r.packages || []).map((p) => `<li>${p.count} × ${esc(boxName(p.name))}, ${p.inches.join(' × ')} in, ${p.actualLb} lb actual, ${p.dimLb} lb dimensional: billed at ${p.billableLb} lb each</li>`).join('')}
           <li>${esc(sh.detail || '')}</li>${(r.notes || []).map((n) => `<li>${esc(n)}</li>`).join('')}${r.mode === 'list' && r.rateFile ? `<li>FedEx standard list rates ${esc(longDate(r.rateFile.effective))} to ${esc(longDate(r.rateFile.through))}; fuel surcharge for the week of ${esc(longDate((r.fuelWeek || [])[0] || ''))}.</li>` : ''}</ul></details>
-        <p class="small muted">${r.mode === 'list' ? 'FedEx published list rate: what FedEx charges without an account discount. Once the company FedEx account is connected, quotes use the account rate.' : 'FedEx account rate for these boxes.'}</p>`;
+        <p class="small muted">${r.mode === 'list' ? (/discount/.test(r.label || '') ? 'FedEx list rate less the company discount from Settings. Once' : 'FedEx published list rate: what FedEx charges without an account discount. Once') + ' the company FedEx account is connected, quotes use the account rate.' : 'FedEx account rate for these boxes.'}</p>`;
     } else ship = note('warn', r && r.oversize ? `This order needs a quote from FedEx: ${esc(sh.missing)}.` : `Shipping could not be worked out: ${esc(sh.missing || 'unknown reason')}.`) + (fl.error || (r && !r.ok && !r.oversize) ? '<button class="btn" data-action="freight-retry">Try again</button> ' : '');
     ship += ' <button class="btn link" data-action="ship-manual">Use a different figure</button>';
   }
@@ -564,7 +564,12 @@ function taxHtml(ev) {
     <div class="seg"><button class="${Q.taxExempt !== 'yes' ? 'on' : ''}" data-action="exempt" data-v="no">No</button><button class="${Q.taxExempt === 'yes' ? 'on' : ''}" data-action="exempt" data-v="yes">Yes</button></div></div>
     ${Q.taxExempt === 'yes' ? `<div class="grid">${field('taxExemptNote', 'Which certificate?', { cls: 'c12', ph: 'For example: Mississippi resale certificate on file, or "certificate to follow"' })}</div>` : ''}`;
   let body = '';
-  if (Q.taxManual && Q.taxManual.on) body = `<div class="grid">${field('taxManual.amount', 'Sales tax amount (USD)', { cls: 'c4', type: 'number', step: '0.01', need: true })}${field('taxManual.source', 'Where it came from', { cls: 'c8', ph: 'For example: Finance, 1 December 2026' })}</div><button class="btn link" data-action="tax-auto">Use the automatic rate instead</button>`;
+  if (Q.taxManual && Q.taxManual.on) {
+    body = `<p class="small muted">Enter either the combined rate for the delivery address (the desk works out the amount) or a tax amount you were given. The state tax department's website has a rate lookup by address.</p>
+      <div class="grid">${field('taxManual.rate', 'Combined rate (%)', { cls: 'c3', type: 'number', step: '0.001', ph: 'e.g. 8.25' })}${field('taxManual.amount', 'or tax amount (USD)', { cls: 'c3', type: 'number', step: '0.01' })}${field('taxManual.source', 'Where it came from', { cls: 'c6', ph: 'For example: state tax department lookup, 1 December 2026' })}</div>`;
+    if (t.status === 'calculated') body += `<p class="small" style="margin:10px 0 4px">Tax on the quote: <b>${money(c.tax)}</b> (${pctTxt(t.rate)} on ${money(c.taxBase)}).</p>`;
+    body += '<button class="btn link" data-action="tax-auto">Use the automatic rate instead</button>';
+  }
   else if (t.status === 'exempt') body = note('ok', `No sales tax on this quote. Keep the exemption certificate in ${esc(Q.customerFolder || Q.customer)}'s SharePoint folder; the filing steps remind you.`);
   else if (t.status === 'not-collected') body = note('ok', `No sales tax line: ${esc(t.note)}. The quote keeps the standard sentence that tax is added at invoice where it applies. <a href="#/settings/tax">Company tax setup</a>`);
   else if (t.pending) body = `<div class="loading-line"><span class="spinner sm"></span> Looking up the rate for ${esc(Q.shipTo.city || 'the address')}…</div>`;
@@ -572,13 +577,13 @@ function taxHtml(ev) {
     body = `<div class="tax-result"><div class="tax-rate"><span class="big">${pctTxt(t.rate)}</span><span class="muted">${esc(t.jurisdiction || stateName(st))}</span></div>
       <div class="tax-amt"><span class="small muted">Tax on the quote</span><b>${money(c.tax)}</b><span class="small muted">on ${money(c.taxBase)}: equipment${t.dutiesTaxable ? ', duties' : ''}${t.shippingTaxable ? ', shipping' : ''}</span></div></div>
       ${t.parts && t.parts.length > 1 ? `<div class="parts">${t.parts.map((p) => `<span>${esc(p.name)} <b>${pctTxt(p.rate)}</b></span>`).join('')}</div>` : ''}
-      <p class="small muted">Source: ${esc(t.source)}${t.noTax ? '' : t.precision === 'zip' ? ' (rate for the ZIP code)' : ' (rate for the street address)'}, checked ${esc(longDate(t.checked))}.${t.noTax ? '' : ` Shipping is ${t.shippingTaxable ? '' : 'not '}taxed in ${esc(stateName(st))} under the company tax setup.`}</p>`;
+      <p class="small muted">Source: ${esc(t.source)}${t.noTax ? '' : t.precision === 'zip' ? ' (rate for the ZIP code)' : ' (rate for the street address)'}, checked ${esc(longDate(t.checked))}.${t.noTax ? '' : ` Shipping is ${t.shippingTaxable ? '' : 'not '}taxed in ${esc(stateName(st))}${t.shippingRule ? `: ${esc(t.shippingRule)}` : ' under the company tax setup'}.`}</p>`;
     if (r && r.notes && r.notes.length) body += r.notes.filter((n) => !/Census Bureau lists ZIP/.test(n)).map((n) => note(/busy|could not/i.test(n) ? 'warn' : 'info', esc(n))).join('');
   } else {
     body = note('warn', `Sales tax could not be worked out: ${esc(t.note || 'unknown reason')}. The quote will say that tax is added at invoice where it applies, with no amount.`);
     if (SERVER.ok && st && Q.shipTo.zip) body += '<button class="btn" data-action="tax-retry">Check again</button> ';
   }
-  if (!(Q.taxManual && Q.taxManual.on) && t.status !== 'exempt') body += ' <button class="btn link" data-action="tax-manual">Enter the tax amount yourself</button>';
+  if (!(Q.taxManual && Q.taxManual.on) && t.status !== 'exempt') body += ' <button class="btn link" data-action="tax-manual">Enter the rate or amount yourself</button>';
   return exemptQ + `<div class="tax-body">${body}</div>`;
 }
 
@@ -818,6 +823,7 @@ function onChange(e) {
     if (/^lines\.\d+\.desc$/.test(path)) learnDescriptions(Q);
     if (/^(customer|contact\.|shipTo\.|billTo\.)/.test(path)) rememberCustomer();
     if (/^(shipTo\.|lines\.)/.test(path)) autoLookups(0);
+    if (path === 'taxManual.rate') { save(); return rerenderStep(); }
     if (STEP === 'delivery') refresh();
     return;
   }
@@ -866,7 +872,7 @@ async function onClick(e) {
     case 'ship-manual': Q.shippingManual = { on: true, amount: '', source: '' }; save(); rerenderStep(); document.getElementById('f_shippingManual_amount')?.focus(); break;
     case 'ship-auto': Q.shippingManual = null; save(); rerenderStep(); autoLookups(0); break;
     case 'freight-retry': runFreight(true); break;
-    case 'tax-manual': Q.taxManual = { on: true, amount: '', source: '' }; save(); rerenderStep(); document.getElementById('f_taxManual_amount')?.focus(); break;
+    case 'tax-manual': Q.taxManual = { on: true, rate: '', amount: '', source: '' }; save(); rerenderStep(); document.getElementById('f_taxManual_rate')?.focus(); break;
     case 'tax-auto': Q.taxManual = null; save(); rerenderStep(); autoLookups(0); break;
     case 'tax-retry': runTax(true); break;
     case 'exempt': Q.taxExempt = b.dataset.v; save(); rememberCustomer(); rerenderStep(); break;
@@ -1021,7 +1027,7 @@ function setTax() {
     <div class="grid"><div class="f c6"><label for="tax-by">Confirmed by</label><input id="tax-by" value="${esc(t.confirmedBy || '')}" placeholder="Name in Finance"></div><div class="f c6"><label for="tax-on">Confirmed on</label><input id="tax-on" type="date" value="${esc(t.confirmedOn || '')}"></div></div>
     ${!t.confirmedBy ? note('warn', 'Finance has not confirmed this setup yet. Quotes still work; this is a reminder.') : ''}
     <div class="row-btns"><span class="grow"></span><button class="btn primary" data-action="set-tax-save">Save sales tax setup</button></div>`)
-    + card('How the rate is found', `<ol class="steps"><li>States with no sales tax (Delaware, Montana, New Hampshire, Oregon), and states with one rate everywhere, are answered directly.</li><li>California and Washington: the state's own address lookup.</li><li>Every street address is checked with the US Census Bureau, which also catches a wrong ZIP code and gives the county (used for Pennsylvania, Florida and New York City).</li><li>Other states: OpenTaxRate, a free street-level service. Only the street, city, state and ZIP are sent, never the customer or prices.</li><li>If that is busy: the official Streamlined Sales Tax ZIP tables (24 states).</li><li>If none of these gives the local rate, the quote shows no amount and says tax is added at invoice.</li></ol>`);
+    + card('How the rate is found', `<ol class="steps"><li>States with no sales tax (Delaware, Montana, New Hampshire, Oregon), and states with one rate everywhere, are answered directly.</li><li>California and Washington: the state's own address lookup.</li><li>Every street address is checked with the US Census Bureau, which also catches a wrong ZIP code and gives the county (used for Pennsylvania, Florida and New York City).</li><li>Other states: OpenTaxRate, a free street-level service. Only the street, city, state and ZIP are sent, never the customer or prices.</li><li>If that is busy or cannot place the address: the official Streamlined Sales Tax ZIP tables (24 states), New York's Publication 718 county and city table, and Mississippi's state rate plus Jackson's 1%.</li><li>Shipping: the state's rule for a separately stated FedEx charge comes with the address lookup, with its legal citation. Where it does not, the ticked states above are used.</li><li>If none of these gives the local rate, the salesperson can type the combined rate from the state's own lookup; otherwise the quote shows no amount and says tax is added at invoice.</li></ol>`);
 }
 function setShipping() {
   const fuel = CFG.shipping.fuel || [];
@@ -1029,7 +1035,17 @@ function setShipping() {
   const unmapped = allParts().map((p) => p.part).filter((p) => !ov[p.toUpperCase()] && packOrder([{ part: p, qty: 1 }]).unknown.length);
   return card('FedEx', `<p class="lead">${SERVER.fedex ? 'The company FedEx account is connected: every quote asks FedEx for the account rate for its boxes.' : 'Every quote is priced from its boxes with the FedEx 2026 published list rates (zones from Huntsville, dimensional weight, residential, delivery-area, demand, fuel and declared-value charges). Once the company FedEx account is connected, quotes ask FedEx directly for the account rate instead.'}</p>
       <div class="row-btns"><button class="btn" data-action="set-fedex-check">Test the FedEx connection</button></div><div id="fedex-status"></div>
-      ${SERVER.fedex ? '' : `<details class="breakdown"><summary>How to connect the company FedEx account (about 10 minutes)</summary><ol class="small"><li>Sign in at developer.fedex.com with the FedEx login that manages the company shipping account.</li><li>Open the project that has the Rate API (the one the current test keys came from) and choose <b>Production key</b>. FedEx asks for the company's 9-digit FedEx account number and links it.</li><li>On Render, open the site's <b>Environment</b> page and set FEDEX_CLIENT_ID, FEDEX_CLIENT_SECRET and FEDEX_ACCOUNT_NUMBER to the production values, and delete FEDEX_ENV. Save; the site restarts by itself.</li><li>Come back here and press <b>Test the FedEx connection</b>.</li></ol></details>`}
+      ${SERVER.fedex ? '' : `<details class="breakdown"><summary>How to get the production FedEx keys (free, about 15 minutes)</summary><p class="small">The Rate API needs no FedEx certification. The only thing FedEx checks is that the account number and its billing address match the FedEx account.</p><ol class="small">
+        <li>Have ready: the company's 9-digit FedEx account number and the exact billing address on that account (it is on any FedEx invoice). Whoever manages the company FedEx account can give both.</li>
+        <li>Sign in at <a href="https://developer.fedex.com/api/en-us/get-started/shipper.html" target="_blank" rel="noopener">developer.fedex.com</a>. Use the organization the test keys came from (whoever created it is its administrator; only an administrator can add the account).</li>
+        <li>On the <b>Add accounts</b> tile choose <b>Add shipping accounts</b>, then <b>+ Add Account</b>. Enter the account number, a nickname and the billing address, and accept the license agreement (or forward it to someone who can sign for the company).</li>
+        <li>Go to <b>My Projects</b>, open the project with the Rates and Transit Times API, and open the <b>Production key</b> tab. Pick the account you just added. That moves the project to production.</li>
+        <li>Copy the production API key and secret key straight away: FedEx shows the secret only once (it can be made again later).</li>
+        <li>On Render, open the site's <b>Environment</b> page and set FEDEX_CLIENT_ID (API key), FEDEX_CLIENT_SECRET (secret key) and FEDEX_ACCOUNT_NUMBER. Delete FEDEX_ENV if it is there. Save; the site restarts by itself.</li>
+        <li>Come back here and press <b>Test the FedEx connection</b>.</li></ol>
+        <p class="small muted">Stuck? Until then, quotes use the published list rates, and the account discount below brings them close to what the company really pays.</p></details>`}
+      <div class="sub-head">Company FedEx discount</div><p class="small muted">${SERVER.fedex ? 'Not used while the account is connected: FedEx returns the account rate itself.' : 'Until the account is connected, enter the discount the company gets off FedEx list rates, from the FedEx agreement or the "discount" column of a recent FedEx invoice. It comes off the transportation charge before fuel, as FedEx does. Leave it at 0 to quote full list rates (the safe choice).'}</p>
+      <div class="grid"><div class="f c3"><label for="fx-dg">Ground discount (%)</label><input id="fx-dg" inputmode="decimal" value="${esc(+(((CFG.shipping.discount || {}).ground || 0) * 100).toFixed(2))}"></div><div class="f c3"><label for="fx-de">Express discount (%)</label><input id="fx-de" inputmode="decimal" value="${esc(+(((CFG.shipping.discount || {}).express || 0) * 100).toFixed(2))}"></div><div class="c6 end"><button class="btn" data-action="set-fx-discount">Save discount</button></div></div>
       <div class="sub-head">Fuel surcharge</div><p class="small muted">FedEx changes it every week (<a href="https://www.fedex.com/en-us/shipping/fuel-surcharge.html" target="_blank" rel="noopener">FedEx fuel surcharge page</a>). The site tries to read it automatically and has the weeks up to 6 December 2026 built in. Add newer weeks here if a quote says the fuel surcharge is missing.</p>
       <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Week starting</th><th>Week ending</th><th>Ground %</th><th>Express %</th><th></th></tr></thead><tbody>
       ${fuel.map((r, i) => `<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td>${(r[2] * 100).toFixed(2)}</td><td>${(r[3] * 100).toFixed(2)}</td><td><button class="btn link small danger" data-action="set-fuel-del" data-i="${i}">Remove</button></td></tr>`).join('')}
@@ -1095,6 +1111,13 @@ async function settingsAction(a, b) {
       const r = [$('#fu-a').value, $('#fu-b').value, pctIn('fu-g'), pctIn('fu-e')];
       if (!r[0] || !r[1] || !(r[2] > 0) || !(r[3] > 0)) return toast('Enter both dates and both percentages.');
       if (await saveShared('shipping', { value: { ...CFG.shipping, fuel: [...(CFG.shipping.fuel || []), r].sort((x, y) => x[0].localeCompare(y[0])) } })) renderSettings('shipping');
+      break;
+    }
+    case 'set-fx-discount': {
+      const pctIn = (id) => { const v = Number(String($(id).value).replace('%', '').trim() || 0); return Number.isFinite(v) && v >= 0 && v < 90 ? v / 100 : null; };
+      const g = pctIn('#fx-dg'); const x = pctIn('#fx-de');
+      if (g === null || x === null) { toast('Enter a discount between 0 and 90 percent.'); break; }
+      if (await saveShared('shipping', { value: { ...CFG.shipping, discount: { ground: g, express: x } } })) { toast('FedEx discount saved.'); renderSettings('shipping'); }
       break;
     }
     case 'set-fuel-del': { const f = [...(CFG.shipping.fuel || [])]; f.splice(Number(b.dataset.i), 1); if (await saveShared('shipping', { value: { ...CFG.shipping, fuel: f } })) renderSettings('shipping'); break; }

@@ -1,0 +1,308 @@
+{
+ "source": "New York State Publication 718, Sales and Use Tax Rates by Jurisdiction, effective March 1, 2025 (tax.ny.gov). Rates include the 3/8% MCTD tax where it applies.",
+ "effective": "2025-03-01",
+ "counties": {
+  "ALBANY": {
+   "rate": 0.08,
+   "mctd": false
+  },
+  "ALLEGANY": {
+   "rate": 0.085,
+   "mctd": false
+  },
+  "BROOME": {
+   "rate": 0.08,
+   "mctd": false
+  },
+  "CATTARAUGUS": {
+   "rate": 0.08,
+   "mctd": false
+  },
+  "CAYUGA": {
+   "rate": 0.08,
+   "mctd": false
+  },
+  "CHAUTAUQUA": {
+   "rate": 0.08,
+   "mctd": false
+  },
+  "CHEMUNG": {
+   "rate": 0.08,
+   "mctd": false
+  },
+  "CHENANGO": {
+   "rate": 0.08,
+   "mctd": false
+  },
+  "CLINTON": {
+   "rate": 0.08,
+   "mctd": false
+  },
+  "COLUMBIA": {
+   "rate": 0.08,
+   "mctd": false
+  },
+  "CORTLAND": {
+   "rate": 0.08,
+   "mctd": false
+  },
+  "DELAWARE": {
+   "rate": 0.08,
+   "mctd": false
+  },
+  "DUTCHESS": {
+   "rate": 0.08125,
+   "mctd": true
+  },
+  "ERIE": {
+   "rate": 0.0875,
+   "mctd": false
+  },
+  "ESSEX": {
+   "rate": 0.08,
+   "mctd": false
+  },
+  "FRANKLIN": {
+   "rate": 0.08,
+   "mctd": false
+  },
+  "FULTON": {
+   "rate": 0.08,
+   "mctd": false
+  },
+  "GENESEE": {
+   "rate": 0.08,
+   "mctd": false
+  },
+  "GREENE": {
+   "rate": 0.08,
+   "mctd": false
+  },
+  "HAMILTON": {
+   "rate": 0.08,
+   "mctd": false
+  },
+  "HERKIMER": {
+   "rate": 0.0825,
+   "mctd": false
+  },
+  "JEFFERSON": {
+   "rate": 0.08,
+   "mctd": false
+  },
+  "LEWIS": {
+   "rate": 0.08,
+   "mctd": false
+  },
+  "LIVINGSTON": {
+   "rate": 0.08,
+   "mctd": false
+  },
+  "MADISON": {
+   "rate": 0.08,
+   "mctd": false
+  },
+  "MONROE": {
+   "rate": 0.08,
+   "mctd": false
+  },
+  "MONTGOMERY": {
+   "rate": 0.08,
+   "mctd": false
+  },
+  "NASSAU": {
+   "rate": 0.08625,
+   "mctd": true
+  },
+  "NIAGARA": {
+   "rate": 0.08,
+   "mctd": false
+  },
+  "ONEIDA": {
+   "rate": 0.0875,
+   "mctd": false
+  },
+  "ONONDAGA": {
+   "rate": 0.08,
+   "mctd": false
+  },
+  "ONTARIO": {
+   "rate": 0.075,
+   "mctd": false
+  },
+  "ORANGE": {
+   "rate": 0.08125,
+   "mctd": true
+  },
+  "ORLEANS": {
+   "rate": 0.08,
+   "mctd": false
+  },
+  "OSWEGO": {
+   "rate": 0.08,
+   "mctd": false
+  },
+  "OTSEGO": {
+   "rate": 0.08,
+   "mctd": false
+  },
+  "PUTNAM": {
+   "rate": 0.08375,
+   "mctd": true
+  },
+  "RENSSELAER": {
+   "rate": 0.08,
+   "mctd": false
+  },
+  "ROCKLAND": {
+   "rate": 0.08375,
+   "mctd": true
+  },
+  "ST. LAWRENCE": {
+   "rate": 0.08,
+   "mctd": false
+  },
+  "SARATOGA": {
+   "rate": 0.07,
+   "mctd": false
+  },
+  "SCHENECTADY": {
+   "rate": 0.08,
+   "mctd": false
+  },
+  "SCHOHARIE": {
+   "rate": 0.08,
+   "mctd": false
+  },
+  "SCHUYLER": {
+   "rate": 0.08,
+   "mctd": false
+  },
+  "SENECA": {
+   "rate": 0.08,
+   "mctd": false
+  },
+  "STEUBEN": {
+   "rate": 0.08,
+   "mctd": false
+  },
+  "SUFFOLK": {
+   "rate": 0.0875,
+   "mctd": true
+  },
+  "SULLIVAN": {
+   "rate": 0.08,
+   "mctd": false
+  },
+  "TIOGA": {
+   "rate": 0.08,
+   "mctd": false
+  },
+  "TOMPKINS": {
+   "rate": 0.08,
+   "mctd": false
+  },
+  "ULSTER": {
+   "rate": 0.08,
+   "mctd": false
+  },
+  "WARREN": {
+   "rate": 0.07,
+   "mctd": false
+  },
+  "WASHINGTON": {
+   "rate": 0.07,
+   "mctd": false
+  },
+  "WAYNE": {
+   "rate": 0.08,
+   "mctd": false
+  },
+  "WESTCHESTER": {
+   "rate": 0.08375,
+   "mctd": true
+  },
+  "WYOMING": {
+   "rate": 0.08,
+   "mctd": false
+  },
+  "YATES": {
+   "rate": 0.08,
+   "mctd": false
+  }
+ },
+ "cities": {
+  "OLEAN": {
+   "rate": 0.08,
+   "mctd": false
+  },
+  "SALAMANCA": {
+   "rate": 0.08,
+   "mctd": false
+  },
+  "AUBURN": {
+   "rate": 0.08,
+   "mctd": false
+  },
+  "NORWICH": {
+   "rate": 0.08,
+   "mctd": false
+  },
+  "GLOVERSVILLE": {
+   "rate": 0.08,
+   "mctd": false
+  },
+  "JOHNSTOWN": {
+   "rate": 0.08,
+   "mctd": false
+  },
+  "ONEIDA": {
+   "rate": 0.08,
+   "mctd": false
+  },
+  "ROME": {
+   "rate": 0.0875,
+   "mctd": false
+  },
+  "UTICA": {
+   "rate": 0.0875,
+   "mctd": false
+  },
+  "OSWEGO": {
+   "rate": 0.08,
+   "mctd": false
+  },
+  "OGDENSBURG": {
+   "rate": 0.08,
+   "mctd": false
+  },
+  "SARATOGA SPRINGS": {
+   "rate": 0.07,
+   "mctd": false
+  },
+  "ITHACA": {
+   "rate": 0.08,
+   "mctd": false
+  },
+  "GLENS FALLS": {
+   "rate": 0.07,
+   "mctd": false
+  },
+  "MOUNT VERNON": {
+   "rate": 0.08375,
+   "mctd": true
+  },
+  "NEW ROCHELLE": {
+   "rate": 0.08375,
+   "mctd": true
+  },
+  "WHITE PLAINS": {
+   "rate": 0.08375,
+   "mctd": true
+  },
+  "YONKERS": {
+   "rate": 0.08875,
+   "mctd": true
+  }
+ }
+}
