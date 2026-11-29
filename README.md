@@ -4,7 +4,7 @@ Internal web app for Advanced Navigation Corp. A salesperson drops in a Salesfor
 
 - the customer quotation on the US Bid Template (Word, plus PDF when the server has LibreOffice), with every red instruction resolved
 - the filled US Quote Price Calculator (Excel). It recalculates on open and its figures match the app.
-- email drafts (.eml, attachments included): review request to sales@adnav.us, freight request to Beth, tax check to Troy, and the customer email to send after approval
+- email drafts (.eml, attachments included): the review request to sales@adnav.us and the customer email to send after approval
 - the Gate 4 record, terms notes and the nine numbered SharePoint folders, all in one ZIP, with step-by-step filing instructions (`START HERE.html`)
 
 Quotes save automatically in the browser (quotes in localStorage, uploaded files in IndexedDB). Nothing is sent to Salesforce, SharePoint or Outlook. The app only produces files.
@@ -17,7 +17,7 @@ Node 22.9 or later.
 npm start            # http://localhost:8080
 ```
 
-`web/` is a static site, so you can also host it anywhere (SharePoint, S3, Netlify, IIS). Without the server, PDF falls back to the browser's print-to-PDF and freight falls back to the email to Beth.
+`web/` is a static site, so you can also host it anywhere (SharePoint, S3, Netlify, IIS). Without the server, PDF falls back to the browser's print-to-PDF, and the salesperson enters the freight figure instead of using the FedEx button.
 
 ### Docker (recommended: includes LibreOffice for PDF)
 
@@ -44,10 +44,9 @@ Edit `web/data/settings.json` (one copy for every salesperson):
 
 | Setting | What it is |
 | --- | --- |
-| `directory.beth`, `directory.troy` | Email addresses for the freight and tax requests |
 | `rates.dutyRegular`, `rates.duty301` | Duty (1.8%) and Section 301 (12.5%) rates |
 | `rates.costOfMoneyRate` | Annual rate for terms over Net 45. Leave `null` until Finance sets it; the quote then flags it. |
-| `tax.registeredStates` | States where we collect sales tax, from Finance. Leave `null` until confirmed. |
+| `tax.registeredStates` | States where we collect sales tax. Leave `null` until known. |
 | `shipping.originZip` | Ship-from ZIP |
 
 Data files:

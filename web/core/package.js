@@ -4,7 +4,7 @@
 import { evaluate, contentHash } from './rules.js';
 import { fillTemplate, documentText } from './docx.js';
 import { buildCalculatorXlsx } from './xlsx.js';
-import { buildEml, reviewEmail, freightEmail, taxEmail, customerEmail } from './emails.js';
+import { buildEml, reviewEmail, customerEmail } from './emails.js';
 import { packOrder } from './packaging.js';
 import { money, longDate } from './pricing.js';
 
@@ -119,7 +119,7 @@ ${emails.slice(1).filter((e) => !/customer/i.test(e)).map((e) => `<p>Also send <
 
 /**
  * env: { JSZip, DOMParser, XMLSerializer, bidTemplate: Uint8Array, calcTemplate: Uint8Array,
- *        toPdf?: async (docxBytes) => Uint8Array, directory: {beth, troy} }
+ *        toPdf?: async (docxBytes) => Uint8Array }
  * attachments: { salesforcePdf?: {name, bytes}, customerDocs?: [{name, bytes}] }
  */
 export async function buildPackage(q, env, attachments = {}) {
@@ -154,9 +154,7 @@ export async function buildPackage(q, env, attachments = {}) {
   if (quotePdf) reviewAtt.push(att(names.quotePdf, quotePdf, MIME.pdf));
   for (const d of attachments.customerDocs || []) reviewAtt.push(att(d.name, d.bytes, d.mime || 'application/octet-stream'));
   emails.push({ file: `1 Review request to sales@adnav.us - ${sfShort}.eml`, ...rv, attachments: reviewAtt });
-  if (q.deliveryTerm !== 'FCA' && q.shipping.status !== 'confirmed') emails.push({ file: `2 Freight request to Beth Barrett - ${sfShort}.eml`, ...freightEmail(q, ev, pack, ctx), attachments: [] });
-  if (q.tax.status === 'unresolved') emails.push({ file: `3 Tax check to Troy Spier - ${sfShort}.eml`, ...taxEmail(q, ev, ctx), attachments: [] });
-  emails.push({ file: `4 Quote to customer - send after approval - ${sfShort}.eml`, ...customerEmail(q, ev, ctx), attachments: quotePdf ? [att(names.quotePdf, quotePdf, MIME.pdf)] : [] });
+  emails.push({ file: `2 Quote to customer - send after approval - ${sfShort}.eml`, ...customerEmail(q, ev, ctx), attachments: quotePdf ? [att(names.quotePdf, quotePdf, MIME.pdf)] : [] });
   const emlFiles = emails.map((e) => ({ name: e.file, bytes: buildEml(e) }));
 
   const gate4 = gate4Record(q, ev, version, names);

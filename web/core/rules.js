@@ -14,7 +14,7 @@ export const CONFLICTS = [
   { id: 'earlier-price', topic: 'Earlier prices', rule: 'The workbook honors an earlier price quoted within 31 days of the quote date. Policy section 7 says October 2026 or later. The site honors it only when both are true. Otherwise it treats the earlier price as needing approval from Mike Cohen, Dominic Day, Troy Spier and Chuck Matheny.' },
   { id: 'accessory-volume', topic: 'Accessories with a volume price', rule: 'The price list has a lower volume price for BOR-VIB-PLATE-1 and SUBSEA-ANT-2, but policy says accessories and antennas are never discounted. The site always quotes these at full price.' },
   { id: 'approvers', topic: 'Special price approvers', rule: 'The calculator names Troy Spier, Mike Cohen, Ted Evans or Carlos. Policy section 11 also lists Chuck Matheny. The site accepts any of the five.' },
-  { id: 'chimera-air', topic: 'Chimera Air tariff code', rule: 'The tariff code for Chimera Air is still open (9014.80.40.00 or 9014.20). Quotes with Chimera parts ask Beth Barrett to confirm the code.' },
+  { id: 'chimera-air', topic: 'Chimera Air tariff code', rule: 'The tariff code for Chimera Air is still open (9014.80.40.00 or 9014.20). Quotes with Chimera Air parts flag the code for the review.' },
 ];
 
 export function isFullPath(q, calc) {
@@ -63,7 +63,7 @@ export function evaluate(q) {
   if (feeSet && !q.feeSetBy) blockers.push({ field: 'feeSetBy', text: 'Who set the fee (Carlos or Ted)?' });
   for (const l of calc.lines) if (l.special !== null) approvals.push({ who: l.approver || 'Troy Spier, Mike Cohen, Ted Evans, Carlos Aguirre or Chuck Matheny', what: `Special price ${money(l.special)} for ${l.part} (list ${money(l.start)})`, have: l.approver });
   if (feeSet && (calc.volumeApplied || calc.specialApplied)) info.push('This quote has a fee and a volume or special price. The fee was applied to the selected price, as the calculator does. BD Operations confirms in the review.');
-  if (q.tax.status === 'unresolved') info.push('Sales tax is not confirmed, so the quote uses the standard tax wording ("Prices exclude any applicable state or local sales or use tax..."). Troy Spier approves that wording in the review.');
+  if (q.tax.status === 'unresolved') info.push('Sales tax is not confirmed, so the quote uses the standard tax wording ("Prices exclude any applicable state or local sales or use tax..."). Enter the amount when you have it.');
   if (q.terms === 'agreed' && !q.agreedTerms) blockers.push({ field: 'agreedTerms', text: 'Name, revision and date of the agreed terms (Leah Hess confirms)' });
   if (q.terms === 'customer') {
     if (!q.customerTermsDoc) blockers.push({ field: 'customerTermsDoc', text: "Customer's terms: document name, revision and date" });
@@ -73,10 +73,9 @@ export function evaluate(q) {
   if (q.prototype && !q.prototypeProduct) blockers.push({ field: 'prototypeProduct', text: 'Which product is the prototype?' });
   if (q.prototype) approvals.push({ who: 'Australia (run price) and Carlos or Ted (any fee)', what: 'Prototype unit price' });
   if (!q.leadTime) questions.push({ field: 'leadTime', text: 'Lead time (Chuck Matheny or Elizabeth Gomez). The quote says "To be confirmed" until it is entered.' });
-  if (calc.lines.some((l) => /^CHIMERA-AIR/.test(l.part))) approvals.push({ who: 'Beth Barrett', what: 'Confirm the tariff code for Chimera Air (9014.80.40.00 or 9014.20)' });
-  if (!q.rates.rateConfirmedOn || q.rates.rateConfirmedOn !== q.quoteDate) questions.push({ field: 'rateConfirmedOn', text: `Duties and tariffs rate (${(calc.dutyRate * 100).toFixed(1)}%) confirmed by Beth Barrett for the quote date`, soft: true });
-  if (days > 45 && !calc.costOfMoneyRateSet) info.push('The cost of money rate is not set yet (Troy Spier or Mike Cohen), so no charge is added.');
-  if (q.dutyFree) info.push('Duty-free entry under DFARS 252.225-7013 is applied. Beth Barrett and BD Operations confirm eligibility.');
+  if (calc.lines.some((l) => /^CHIMERA-AIR/.test(l.part))) info.push('Chimera Air tariff code is still open (9014.80.40.00 or 9014.20). The quote uses 9014.80.40.00; check it before sending.');
+  if (days > 45 && !calc.costOfMoneyRateSet) info.push('The cost of money rate is not set yet (Finance), so no charge is added.');
+  if (q.dutyFree) info.push('Duty-free entry under DFARS 252.225-7013 is applied. BD Operations confirms eligibility.');
 
   const fullReasons = isFullPath(q, calc);
   const path = fullReasons.length ? 'full' : 'quick';

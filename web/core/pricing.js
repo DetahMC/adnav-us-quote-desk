@@ -11,8 +11,7 @@ export const DEFAULT_RATES = {
   dutyRegular: 0.018,     // Rates!B4  HTS 9014.80.40.00
   duty301: 0.125,         // Rates!B5  Section 301, from 24 July 2026
   validityDays: 30,       // Rates!B8
-  costOfMoneyRate: null,  // Rates!B9  not set yet (Troy Spier or Mike Cohen)
-  rateConfirmedOn: '',    // Rates!B7
+  costOfMoneyRate: null,  // Rates!B9  not set yet (Finance)
 };
 
 export const PAYMENT_TERMS = [

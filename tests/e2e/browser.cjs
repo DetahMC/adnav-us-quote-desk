@@ -21,7 +21,7 @@ const path = require('path'); const fs = require('fs');
   const fields = {}; for (const p of ['customer', 'sfQuote', 'contact.name', 'billTo.company', 'shipTo.city', 'shipTo.state', 'shipTo.zip', 'paymentTerms', 'lines.0.part', 'lines.0.qty']) fields[p] = await val(p);
   console.log('FIELDS', JSON.stringify(fields));
   await page.fill('[data-path="shipping.amount"]', '125');
-  await page.selectOption('[data-path="shipping.source"]', "Beth Barrett's figure");
+  await page.selectOption('[data-path="shipping.source"]', "Our own figure");
   await page.fill('[data-path="leadTime"]', '4 to 6 weeks after receipt of order');
   await page.waitForTimeout(300);
   console.log('TOTAL', await page.$eval('.total .amt', (e) => e.textContent));

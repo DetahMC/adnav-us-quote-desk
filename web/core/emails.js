@@ -69,7 +69,7 @@ export function taxStatusText(q, calc) {
     case 'not-collected': return `Not collected: ${q.tax.note || 'Advanced Navigation Corp. is not registered to collect in the ship-to state'}. The quote uses the standard tax wording.`;
     default: {
       const est = q.tax.rate ? ` Estimated rate for ZIP ${q.shipTo.zip}: ${pct(q.tax.rate, 2)} (${q.tax.source || 'rate table'}), which is about ${money(calc.subtotal * q.tax.rate)} on the equipment. This is an estimate only and is not on the quote.` : '';
-      return `Not confirmed. The quote uses the standard tax wording ("Prices exclude any applicable state or local sales or use tax...") and has no tax line. Troy, please approve that wording or give the amount.${est}`;
+      return `Not confirmed. The quote uses the standard tax wording ("Prices exclude any applicable state or local sales or use tax...") and has no tax line.${est}`;
     }
   }
 }
@@ -119,7 +119,7 @@ export function reviewEmail(q, ev, ctx) {
     '',
     'Pricing',
     `  Equipment subtotal: ${money(c.subtotal)}`,
-    q.dutyFree ? '  Duties and tariffs: not charged (DFARS 252.225-7013)' : `  Duties and tariffs (${pct(c.dutyRate)}): ${money(c.duties)}${q.rates.rateConfirmedOn ? ' (rate confirmed ' + longDate(q.rates.rateConfirmedOn) + ')' : ' (rate not yet confirmed by Beth Barrett for this date)'}`,
+    q.dutyFree ? '  Duties and tariffs: not charged (DFARS 252.225-7013)' : `  Duties and tariffs (${pct(c.dutyRate)}): ${money(c.duties)}`,
     `  Sales or use tax: ${taxStatusText(q, c)}`,
     `  Shipping: ${shippingStatusText(q, c)}`,
     c.costOfMoney > 0 ? `  Cost of money: ${money(c.costOfMoney)}` : null,
@@ -142,47 +142,6 @@ export function reviewEmail(q, ev, ctx) {
 function textToHtml(text, calc) {
   const parts = text.split('\n').map((l) => esc(l)).join('<br>');
   return `<div style="font-family:Calibri,Arial,sans-serif;font-size:11pt">${parts}<br><br>${linesTable(calc)}</div>`;
-}
-
-export function freightEmail(q, ev, pack, ctx) {
-  const c = ev.calc;
-  const subject = `Freight figure needed: ${q.customer}, ${q.sfQuote || q.request}, ${q.deliveryTerm} to ${destination(q)} ${q.shipTo.zip}`;
-  const boxes = pack.boxes.map((b) => `  ${b.count} x ${b.box} (${b.dims} cm, ${b.weight} kg each)`).join('\n') || '  Not known for these items; please size them.';
-  const text = [
-    'Hi Beth,',
-    '',
-    `Please send the freight figure from Huntsville for this quote${q.deliveryTerm === 'DAP' ? ', including transit insurance (DAP, we carry the risk to delivery)' : ' (CPT)'}, and confirm the duties and tariffs rate${c.lines.some((l) => /^CHIMERA-AIR/.test(l.part)) ? ' and the tariff code for Chimera Air' : ''} for ${longDate(q.quoteDate)}.`,
-    '',
-    `Ship to: ${addressLines(q.shipTo).join(', ')}`,
-    `Items:\n${c.lines.map((l) => `  ${l.part} x ${l.qty}`).join('\n')}`,
-    `Packaging from the shipping guide:\n${boxes}`,
-    `Total estimated weight: ${pack.totalWeight} kg in ${pack.totalBoxes} box${pack.totalBoxes === 1 ? '' : 'es'}.`,
-    pack.unknown.length ? `No packaging data for: ${pack.unknown.join(', ')}.` : null,
-    `Declared value (equipment subtotal): ${money(c.subtotal)}.`,
-    q.shipVia ? `Customer preference from Salesforce: ${q.shipVia}.` : null,
-    '',
-    'Thank you.',
-  ].filter((x) => x !== null).join('\n');
-  return { to: ctx.directory.beth || '', subject, text };
-}
-
-export function taxEmail(q, ev, ctx) {
-  const c = ev.calc;
-  const subject = `Sales tax check: ${q.customer}, ship to ${destination(q)} ${q.shipTo.zip}, ${q.sfQuote || q.request}`;
-  const text = [
-    'Hi Troy,',
-    '',
-    'Please confirm the sales or use tax for this quote, or approve the standard tax wording.',
-    '',
-    `Customer: ${q.customer}`,
-    `Ship to: ${addressLines(q.shipTo).join(', ')}`,
-    `Equipment subtotal: ${money(c.subtotal)}`,
-    `Shipping: ${q.deliveryTerm === 'FCA' ? 'none (FCA Huntsville)' : (q.shipping.status === 'confirmed' ? money(c.shippingQuoted) : 'to come from Beth')}. Is shipping taxable in ${destination(q).split(', ').pop()}?`,
-    q.tax.rate ? `Rate lookup for ZIP ${q.shipTo.zip}: ${pct(q.tax.rate, 2)} (${q.tax.source}); estimate ${money(c.subtotal * q.tax.rate)} on the equipment.` : null,
-    '',
-    'Thank you.',
-  ].filter((x) => x !== null).join('\n');
-  return { to: ctx.directory.troy || '', subject, text };
 }
 
 export function customerEmail(q, ev, ctx) {

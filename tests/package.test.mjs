@@ -14,7 +14,7 @@ const parsed = parseSalesforceItems(await pdfItems(new URL('./fixtures/Q-030347.
 const base = () => {
   const q = fromSalesforce(parsed.fields, 'Q-030347.pdf', { accountManager: { name: 'Max Van Lancker', title: 'Account Manager', email: 'max.vanlancker@adnav.us' } });
   q.quoteDate = '2026-11-25';
-  q.shipping = { status: 'confirmed', amount: 125, source: "Beth Barrett's figure" };
+  q.shipping = { status: 'confirmed', amount: 125, source: "Our own figure" };
   return q;
 };
 
@@ -58,6 +58,8 @@ test('Leidos package: totals match the output example, everything consistent', a
   const docxInZip = await z.file(root + '06 Proposal or Quote/' + out.names.quoteDocx).async('uint8array');
   assert.deepEqual(Buffer.from(docxInZip), Buffer.from(out.quoteDocx));
   // Review email carries the same files as the ZIP
+  assert.deepEqual(out.emails.map((e) => e.file.split(' - ')[0]), ['1 Review request to sales@adnav.us', '2 Quote to customer']);
+  assert.ok(!out.emails.some((e) => /Beth|Troy/.test(e.text)), 'no Beth or Troy steps for freight, duties or tax');
   const rev = emlAttachments(out.emlFiles[0].bytes);
   assert.match(rev.text, /^To: sales@adnav\.us/m);
   assert.match(rev.text, /X-Unsent: 1/);
@@ -77,12 +79,12 @@ test('FCA removes the shipping line and the shipping sentence', async () => {
   assert.doesNotMatch(out.quoteText, /Shipping, /);
   assert.doesNotMatch(out.quoteText, /Shipping from our Huntsville facility/);
   assert.match(out.quoteText, /FCA \(Free Carrier, Incoterms 2020\)/);
-  assert.ok(!out.emails.some((e) => /Freight request/.test(e.file)), 'no freight request under FCA');
+  assert.equal(out.emails.length, 2, 'review and customer emails only');
 });
 
 test('DAP, confirmed tax, Net 60 with cost of money, fee, volume price, duty-free', async () => {
   const q = base();
-  q.deliveryTerm = 'DAP'; q.tax = { status: 'confirmed', amount: '50.00', source: 'Troy Spier' };
+  q.deliveryTerm = 'DAP'; q.tax = { status: 'confirmed', amount: '50.00', source: 'State tax lookup' };
   q.paymentTerms = 'Net 60'; q.paymentApprover = 'Troy Spier'; q.rates.costOfMoneyRate = 0.08;
   q.lines = [{ part: 'BOREAS-D90-MX5-BLK-EK', qty: 100, desc: 'Boreas D90 kit' }, { part: 'SUBSEA-ANT-2', qty: 150, desc: 'Antenna' }];
   q.feeDefault = 5; q.feeSetBy = 'Carlos Aguirre';

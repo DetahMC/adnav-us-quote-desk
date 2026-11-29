@@ -75,7 +75,7 @@ export function calculatorInputs(q, ev) {
   }
   const r = calc.rates; // quote rates merged over the defaults
   const rates = {
-    B4: r.dutyRegular, B5: r.duty301, B7: excelSerial(r.rateConfirmedOn),
+    B4: r.dutyRegular, B5: r.duty301, B7: excelSerial(q.quoteDate),
     B8: r.validityDays, B9: num(r.costOfMoneyRate),
   };
   return { qc, rates, truncated: calc.lines.length > MAX_LINES };

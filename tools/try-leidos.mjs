@@ -8,7 +8,7 @@ const pdf = new URL('../tests/fixtures/Q-030347.pdf', import.meta.url).pathname;
 const parsed = parseSalesforceItems(await pdfItems(pdf));
 const q = fromSalesforce(parsed.fields, 'Q-030347 (Leidos Long Beach).pdf', { accountManager: { name: 'Max Van Lancker', title: 'Account Manager', email: 'max.vanlancker@adnav.us' } });
 q.quoteDate = '2026-11-25';
-q.shipping = { status: 'confirmed', amount: 125, source: "Beth Barrett's figure" };
+q.shipping = { status: 'confirmed', amount: 125, source: "Our own figure" };
 const out = await buildPackage(q, env, { salesforcePdf: { name: 'Q-030347.pdf', bytes: read('tests/fixtures/Q-030347.pdf') } });
 fs.mkdirSync('out', { recursive: true });
 fs.writeFileSync('out/' + out.names.quoteDocx, out.quoteDocx);

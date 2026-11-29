@@ -256,9 +256,9 @@ function cardDelivery(ev) {
   const shipBlock = term === 'FCA' ? '<p class="small muted" style="margin:10px 0 0">No shipping line. The quote asks for the customer\'s carrier account number on the purchase order.</p>' : `
     <div class="grid" style="margin-top:12px">
       ${field('shipping.amount', term === 'DAP' ? 'Freight, Huntsville to customer, including transit insurance (USD)' : 'Freight, Huntsville to customer (USD)', { cls: 'c5', type: 'number', step: '0.01', need: true })}
-      ${field('shipping.source', 'Where the figure came from', { cls: 'c4', options: [['', 'Choose…'], ["Beth Barrett's figure", "Beth Barrett's figure"], ['FedEx account rate', 'FedEx account rate'], ['Other confirmed figure', 'Other confirmed figure']] })}
+      ${field('shipping.source', 'Where the figure came from', { cls: 'c4', options: [['', 'Choose…'], ['FedEx rate', 'FedEx rate'], ['Other carrier quote', 'Other carrier quote'], ['Our own figure', 'Our own figure']] })}
       <div class="c3" style="align-self:end">${SERVER.fedex ? '<button class="btn" data-action="fedex">Get FedEx rate</button>' : ''}</div>
-      <div class="c12 small muted">Packaging from the shipping guide: ${pack.boxes.length ? pack.boxes.map((b) => `${b.count} × ${esc(b.box)} (${b.dims} cm)`).join(', ') + `, about ${pack.totalWeight} kg` : 'none known'}${pack.unknown.length ? `. No packaging data for ${esc(pack.unknown.join(', '))}` : ''}. ${Q.shipping.status !== 'confirmed' ? 'The package includes a ready-to-send freight request to Beth with these details.' : ''}</div>
+      <div class="c12 small muted">Packaging from the shipping guide: ${pack.boxes.length ? pack.boxes.map((b) => `${b.count} × ${esc(b.box)} (${b.dims} cm)`).join(', ') + `, about ${pack.totalWeight} kg` : 'none known'}${pack.unknown.length ? `. No packaging data for ${esc(pack.unknown.join(', '))}` : ''}. ${Q.shipping.status !== 'confirmed' ? 'Enter the freight figure for these boxes' + (SERVER.fedex ? ', or click Get FedEx rate.' : '.') : ''}</div>
     </div>`;
   const payOpts = PAYMENT_TERMS.map((p) => [p.value, p.label]);
   return `<section class="card" id="sec-delivery"><div class="hd"><span class="num ${term === 'FCA' || Q.shipping.status === 'confirmed' ? 'done' : ''}">3</span><h2>Delivery and payment</h2></div><div class="bd">
@@ -276,7 +276,6 @@ function cardDelivery(ev) {
     </div>
     ${leadHint()}
     ${Q.sfPaymentRaw ? `<p class="small muted" style="margin:6px 0 0">Salesforce said: ${esc(Q.sfPaymentRaw)}.</p>` : ''}
-    ${Q.dutyFree ? '' : `<div class="tog" style="margin:10px -10px 0"><label><input type="checkbox" data-action="rate-confirm" ${Q.rates.rateConfirmedOn && Q.rates.rateConfirmedOn === Q.quoteDate ? 'checked' : ''}> Beth Barrett confirmed the ${pct(c.dutyRate)} duties and tariffs rate for ${esc(longDate(Q.quoteDate))}</label><div class="hint" style="margin-left:28px">Policy: confirm on every quote date. If it is not ticked, the review email says the rate is unconfirmed and the freight email asks Beth.</div></div>`}
   </div></section>`;
 }
 
@@ -296,14 +295,14 @@ function cardTax(ev) {
     confirmed: ['ok', `Confirmed tax of ${money(c.taxConfirmed)} shows as its own line on the quote.`],
     exempt: ['ok', 'Customer is exempt. The quote uses the standard tax wording; keep the exemption certificate on file before shipment.'],
     'not-collected': ['ok', `${t.note}. The quote uses the standard tax wording.`],
-    unresolved: ['warn', `Not confirmed yet. The quote uses the standard tax wording ("Prices exclude any applicable state or local sales or use tax…") instead of a tax line, and Troy approves it in the review. Nothing is treated as $0.`],
+    unresolved: ['warn', `Not confirmed yet. The quote uses the standard tax wording ("Prices exclude any applicable state or local sales or use tax…") instead of a tax line. Enter the amount once you have it. Nothing is treated as $0.`],
   }[t.status] || ['warn', ''];
   const est = t.rate ? `<div class="small" style="margin-top:6px">Rate at the ship-to address: <b>${pct(t.rate, 2)}</b> <span class="muted">(${esc(t.source)})</span> · about ${money(c.subtotal * t.rate)} on the equipment. <span class="muted">Estimate only.</span></div>` : (st ? `<div class="small muted" style="margin-top:6px">${info && info.stateCount ? 'No rate on file for this ZIP.' : 'Tax rate tables have not been loaded yet (see the README).'}</div>` : '');
   return `<section class="card" id="sec-tax"><div class="hd"><span class="num ${status[0] === 'ok' ? 'done' : ''}">4</span><h2>Sales tax</h2></div><div class="bd">
     <div class="banner ${status[0] === 'ok' ? 'ok' : 'warn'}" style="margin:0">${esc(status[1])}${est}</div>
     <div class="grid" style="margin-top:12px">
-      ${field('tax.status', 'Tax on this quote', { cls: 'c6', options: [['unresolved', 'Not confirmed: use the standard wording'], ['confirmed', 'Finance confirmed an amount'], ['exempt', 'Customer is exempt (certificate)'], ['not-collected', 'We do not collect in this state']] })}
-      ${t.status === 'confirmed' ? field('tax.amount', 'Confirmed tax amount (USD)', { cls: 'c3', type: 'number', step: '0.01', need: true }) + field('tax.source', 'Confirmed by', { cls: 'c3', ph: 'Troy Spier' }) : ''}
+      ${field('tax.status', 'Tax on this quote', { cls: 'c6', options: [['unresolved', 'Not confirmed: use the standard wording'], ['confirmed', 'We have the tax amount'], ['exempt', 'Customer is exempt (certificate)'], ['not-collected', 'We do not collect in this state']] })}
+      ${t.status === 'confirmed' ? field('tax.amount', 'Tax amount (USD)', { cls: 'c3', type: 'number', step: '0.01', need: true }) + field('tax.source', 'Source', { cls: 'c3', ph: 'For example: state tax lookup' }) : ''}
       ${t.status === 'exempt' ? field('tax.note', 'Exemption (certificate, reason)', { cls: 'c6', ph: 'Resale certificate on file' }) : ''}
     </div></div></section>`;
 }
@@ -320,7 +319,7 @@ function cardUnusual(ev) {
         ${Q.terms === 'agreed' ? field('agreedTerms', 'Agreed terms: name, revision and date', { cls: 'c8', need: true }) + field('agreedTermsDate', 'Agreed on', { cls: 'c4', type: 'date' }) : ''}
         ${Q.terms === 'customer' ? field('customerTermsDoc', 'Their terms: document name, revision and date', { cls: 'c12', need: true }) + exceptionsEditor() : ''}</div>` : ''}</div>
     ${tog('flowdownsOn', 'The request includes prime contract flowdowns', '', field('flowdowns', 'Clarifications to state in the quote', { cls: 'c12', area: true, ph: 'For example: Flowdowns FAR 52.204-21 and DFARS 252.204-7012 noted; no exceptions.' }))}
-    ${tog('dutyFree', 'DFARS 252.225-7013 duty-free entry is flowed down in their purchase order', 'Removes the duties line. Beth and BD Operations confirm eligibility.')}
+    ${tog('dutyFree', 'DFARS 252.225-7013 duty-free entry is flowed down in their purchase order', 'Removes the duties line. BD Operations confirms eligibility in the review.')}
     ${tog('earlierPrice', 'The customer holds an earlier price from us for these items', '', field('earlierPriceDate', 'Date of that earlier price', { cls: 'c4', type: 'date', need: true }) + `<p class="c8 small muted" style="margin:0;align-self:end">${ev.calc.earlierPriceAgeDays !== null ? `It is ${ev.calc.earlierPriceAgeDays} days old. ` + (ev.calc.earlierPriceAgeDays <= 31 && Q.earlierPriceDate >= '2026-10-01' ? 'It can be honored once: enter it as a special price on the line.' : 'Too old to honor without approval from Mike Cohen, Dominic Day, Troy Spier and Chuck Matheny; quote current pricing unless they approve.') : ''}</p>`)}
     ${tog('feeOn', 'Carlos or Ted set a fee for this quote', 'Added into the unit prices before duties. Never shown as its own line.', field('feeDefault', 'Fee for every line (%)', { cls: 'c4', type: 'number', step: '0.1' }) + field('feeSetBy', 'Set by', { cls: 'c4', need: true, options: [['', 'Choose…'], ...FEE_SETTERS.map((a) => [a, a])] }))}
     ${tog('prototype', 'Includes prototype or development units', 'Adds the prototype terms and routes the quote as a full bid.', field('prototypeProduct', 'Prototype product', { cls: 'c6', need: true, ph: 'Chimera Air Release 2' }))}
@@ -426,7 +425,6 @@ function onChange(e) {
   if (el.dataset.action === 'add-docs') return addDocs(el.files);
   if (el.dataset.action === 'terms-toggle') { Q.terms = el.checked ? 'customer' : 'standard'; afterChange(); return renderKeep(); }
   if (el.dataset.action === 'approve') return approve(el.dataset.key, el.checked);
-  if (el.dataset.action === 'rate-confirm') { Q.rates.rateConfirmedOn = el.checked ? Q.quoteDate : ''; save(); return renderKeep(); }
   if (el.dataset.action === 'issued') { Q.issuedAt = el.checked ? new Date().toISOString() : ''; save(); return renderKeep(); }
   const path = el.dataset.path; if (!path || !Q) return;
   // Text fields were already applied on "input"; re-applying on blur would
@@ -503,7 +501,7 @@ async function onClick(e) {
 }
 function confirmDelete() { return window.confirm('Delete this quote from this computer? Downloaded files are not affected.'); }
 function gotoField(f) {
-  const map = { lines: 'sec-items', shipTo: 'sec-customer', shipping: 'sec-delivery', paymentApprover: 'sec-delivery', leadTime: 'sec-delivery', rateConfirmedOn: 'sec-delivery', feeSetBy: 'sec-unusual', earlierPriceDate: 'sec-unusual', agreedTerms: 'sec-unusual', customerTermsDoc: 'sec-unusual', prototypeProduct: 'sec-unusual' };
+  const map = { lines: 'sec-items', shipTo: 'sec-customer', shipping: 'sec-delivery', paymentApprover: 'sec-delivery', leadTime: 'sec-delivery', feeSetBy: 'sec-unusual', earlierPriceDate: 'sec-unusual', agreedTerms: 'sec-unusual', customerTermsDoc: 'sec-unusual', prototypeProduct: 'sec-unusual' };
   let el = app.querySelector(`[data-path="${CSS.escape(f || '')}"]`) || app.querySelector(`[data-path^="${CSS.escape(f || '')}."]`);
   if (!el && /^line-(\d+)$/.test(f || '')) el = app.querySelectorAll('tr[data-line]')[Number(f.split('-')[1])];
   if (!el) el = document.getElementById(map[f] || 'sec-customer');
@@ -569,15 +567,15 @@ async function showPreview(out) {
 
 async function fedexRate(btn) {
   const pack = packOrder(evaluate(Q).calc.lines);
-  if (!pack.boxes.length) return toast('No packaging data for these items, so FedEx cannot be asked. Use the freight request to Beth.');
+  if (!pack.boxes.length) return toast('No packaging data for these items, so FedEx cannot be asked. Enter the freight figure yourself.');
   btn.disabled = true;
   try {
     const r = await fetch('api/fedex/rate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ zip: Q.shipTo.zip, state: Q.shipTo.state, city: Q.shipTo.city, residential: false, boxes: pack.boxes, declaredValue: evaluate(Q).calc.subtotal }) }).then((x) => x.json());
     if (!r.ok) throw new Error(r.error || 'no rates');
     const best = r.rates.find((x) => /GROUND/.test(x.service)) || r.rates[0];
-    Q.shipping = { status: 'confirmed', amount: best.amount, source: `FedEx account rate, ${best.serviceName}, ${todayISO()}`, note: r.rates.map((x) => `${x.serviceName}: ${money(x.amount)}`).join('; ') };
+    Q.shipping = { status: 'confirmed', amount: best.amount, source: `FedEx rate, ${best.serviceName}, ${todayISO()}`, note: r.rates.map((x) => `${x.serviceName}: ${money(x.amount)}`).join('; ') };
     save(); renderKeep(); toast(`FedEx ${best.serviceName}: ${money(best.amount)}`);
-  } catch (e) { toast(`FedEx did not return a rate (${e.message}). Use the freight request to Beth.`, 6000); }
+  } catch (e) { toast(`FedEx did not return a rate (${e.message}). Enter the freight figure yourself.`, 6000); }
   finally { btn.disabled = false; }
 }
 
