@@ -301,6 +301,12 @@ async function runFreight(force) {
   } catch { if (Q && Q.id === qid) Q._freight = { key, error: 'the freight calculator could not be reached' }; }
   refresh(true);
 }
+/** FedEx charge plus the company handling fee from Settings > Shipping (flat per shipment and/or a percentage). */
+function handlingOn(amount) {
+  const h = (CFG.shipping && CFG.shipping.handling) || {};
+  const fee = Math.round(((Number(amount) || 0) * (Number(h.pct) || 0) + (Number(h.flat) || 0)) * 100) / 100;
+  return { fee, total: Math.round(((Number(amount) || 0) + fee) * 100) / 100 };
+}
 function deriveShipping() {
   if (Q.deliveryTerm === 'FCA') return { status: 'confirmed', amount: '', source: 'FCA: customer collects' };
   const m = Q.shippingManual;
@@ -318,8 +324,9 @@ function deriveShipping() {
   const r = fl.result;
   if (!r.ok) return { status: 'unresolved', amount: '', missing: (r.missing || []).join('; ') || 'FedEx could not rate this shipment' };
   const svc = r.services.find((s) => s.id === Q.shipService) || r.services.find((s) => s.id === r.recommended) || r.services[0];
-  const detail = `${r.cartons} box${r.cartons === 1 ? '' : 'es'}: ${money(svc.base ?? svc.amount)} base${svc.surcharges.map((x) => ` + ${x.label} ${money(x.amount)}`).join('')}.`;
-  return { status: 'confirmed', amount: svc.amount, source: `${r.label}, ${svc.name}`, service: svc.id, mode: r.mode, detail, declaredValue: Q.deliveryTerm === 'DAP' };
+  const h = handlingOn(svc.amount);
+  const detail = `${r.cartons} box${r.cartons === 1 ? '' : 'es'}: ${money(svc.base ?? svc.amount)} base${svc.surcharges.map((x) => ` + ${x.label} ${money(x.amount)}`).join('')}${h.fee ? ` = FedEx ${money(svc.amount)}, plus handling ${money(h.fee)}` : ''}.`;
+  return { status: 'confirmed', amount: h.total, fedexAmount: svc.amount, handling: h.fee, source: `${r.label}, ${svc.name}`, service: svc.id, mode: r.mode, detail, declaredValue: Q.deliveryTerm === 'DAP' };
 }
 
 // ------------------------------------------------------------------ rendering
@@ -535,7 +542,7 @@ function stepDelivery(ev) {
     const sh = Q.shipping;
     if (sh.pending) ship = '<div class="loading-line"><span class="spinner sm"></span> Working out FedEx shipping…</div>';
     else if (r && r.ok && sh.status === 'confirmed') {
-      ship = `<div class="services">${r.services.map((s) => `<label class="service ${sh.service === s.id ? 'on' : ''}"><input type="radio" name="svc" data-action="svc" value="${esc(s.id)}" ${sh.service === s.id ? 'checked' : ''}><span class="grow"><b>${esc(s.name)}</b>${s.id === r.recommended ? ' <span class="pill ok">Recommended</span>' : ''}<small>${esc(s.transit)}</small></span><b class="amt">${money(s.amount)}</b></label>`).join('')}</div>
+      ship = `<div class="services">${r.services.map((s) => `<label class="service ${sh.service === s.id ? 'on' : ''}"><input type="radio" name="svc" data-action="svc" value="${esc(s.id)}" ${sh.service === s.id ? 'checked' : ''}><span class="grow"><b>${esc(s.name)}</b>${s.id === r.recommended ? ' <span class="pill ok">Recommended</span>' : ''}<small>${esc(s.transit)}</small></span><b class="amt">${money(handlingOn(s.amount).total)}</b></label>`).join('')}</div>
         <details class="breakdown"><summary>How this was worked out</summary><ul>${(r.packages || []).map((p) => `<li>${p.count} × ${esc(boxName(p.name))}, ${p.inches.join(' × ')} in, ${p.actualLb} lb actual, ${p.dimLb} lb dimensional: billed at ${p.billableLb} lb each</li>`).join('')}
           <li>${esc(sh.detail || '')}</li>${(r.notes || []).map((n) => `<li>${esc(n)}</li>`).join('')}${r.mode === 'list' && r.rateFile ? `<li>FedEx standard list rates ${esc(longDate(r.rateFile.effective))} to ${esc(longDate(r.rateFile.through))}; fuel surcharge for the week of ${esc(longDate((r.fuelWeek || [])[0] || ''))}.</li>` : ''}</ul></details>
         <p class="small muted">${r.mode === 'list' ? (/discount/.test(r.label || '') ? 'FedEx list rate less the company discount from Settings. Once' : 'FedEx published list rate: what FedEx charges without an account discount. Once') + ' the company FedEx account is connected, quotes use the account rate.' : 'FedEx account rate for these boxes.'}</p>`;
@@ -1044,6 +1051,8 @@ function setShipping() {
         <li>On Render, open the site's <b>Environment</b> page and set FEDEX_CLIENT_ID (API key), FEDEX_CLIENT_SECRET (secret key) and FEDEX_ACCOUNT_NUMBER. Delete FEDEX_ENV if it is there. Save; the site restarts by itself.</li>
         <li>Come back here and press <b>Test the FedEx connection</b>.</li></ol>
         <p class="small muted">Stuck? Until then, quotes use the published list rates, and the account discount below brings them close to what the company really pays.</p></details>`}
+      <div class="sub-head">Handling fee</div><p class="small muted">Added on top of the FedEx charge on every quote that ships (CPT and DAP), to cover packing, paperwork and the trip to FedEx. Use a flat amount per shipment, a percentage of the FedEx charge, or both. The quote shows one shipping figure; the review email shows the FedEx charge and the handling separately.</p>
+      <div class="grid"><div class="f c3"><label for="hf-flat">Per shipment (USD)</label><input id="hf-flat" inputmode="decimal" value="${esc(+(((CFG.shipping.handling || {}).flat) || 0).toFixed(2))}"></div><div class="f c3"><label for="hf-pct">Percentage of FedEx charge (%)</label><input id="hf-pct" inputmode="decimal" value="${esc(+((((CFG.shipping.handling || {}).pct) || 0) * 100).toFixed(2))}"></div><div class="c6 end"><button class="btn" data-action="set-handling">Save handling fee</button></div></div>
       <div class="sub-head">Company FedEx discount</div><p class="small muted">${SERVER.fedex ? 'Not used while the account is connected: FedEx returns the account rate itself.' : 'Until the account is connected, enter the discount the company gets off FedEx list rates, from the FedEx agreement or the "discount" column of a recent FedEx invoice. It comes off the transportation charge before fuel, as FedEx does. Leave it at 0 to quote full list rates (the safe choice).'}</p>
       <div class="grid"><div class="f c3"><label for="fx-dg">Ground discount (%)</label><input id="fx-dg" inputmode="decimal" value="${esc(+(((CFG.shipping.discount || {}).ground || 0) * 100).toFixed(2))}"></div><div class="f c3"><label for="fx-de">Express discount (%)</label><input id="fx-de" inputmode="decimal" value="${esc(+(((CFG.shipping.discount || {}).express || 0) * 100).toFixed(2))}"></div><div class="c6 end"><button class="btn" data-action="set-fx-discount">Save discount</button></div></div>
       <div class="sub-head">Fuel surcharge</div><p class="small muted">FedEx changes it every week (<a href="https://www.fedex.com/en-us/shipping/fuel-surcharge.html" target="_blank" rel="noopener">FedEx fuel surcharge page</a>). The site tries to read it automatically and has the weeks up to 6 December 2026 built in. Add newer weeks here if a quote says the fuel surcharge is missing.</p>
@@ -1111,6 +1120,12 @@ async function settingsAction(a, b) {
       const r = [$('#fu-a').value, $('#fu-b').value, pctIn('fu-g'), pctIn('fu-e')];
       if (!r[0] || !r[1] || !(r[2] > 0) || !(r[3] > 0)) return toast('Enter both dates and both percentages.');
       if (await saveShared('shipping', { value: { ...CFG.shipping, fuel: [...(CFG.shipping.fuel || []), r].sort((x, y) => x[0].localeCompare(y[0])) } })) renderSettings('shipping');
+      break;
+    }
+    case 'set-handling': {
+      const flat = Number(String($('#hf-flat').value).replace(/[$,]/g, '').trim() || 0); const pct = Number(String($('#hf-pct').value).replace('%', '').trim() || 0);
+      if (!(flat >= 0 && flat < 10000 && pct >= 0 && pct < 500)) { toast('Enter a fee of 0 or more.'); break; }
+      if (await saveShared('shipping', { value: { ...CFG.shipping, handling: { flat, pct: pct / 100 } } })) { toast('Handling fee saved.'); renderSettings('shipping'); }
       break;
     }
     case 'set-fx-discount': {
