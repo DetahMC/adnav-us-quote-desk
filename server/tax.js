@@ -206,6 +206,11 @@ async function resolve(addr, date) {
 
   let otr = null;
   try { otr = await openTaxRate(addr); tried.push(SRC.otr); } catch { otr = null; }
+  // The street as the Census Bureau spells it places more addresses on the map.
+  if (!otr && geo?.matched) {
+    const [street, city] = geo.matched.split(',').map((x) => x.trim());
+    if (street && city && (street.toUpperCase() !== addr.line1.toUpperCase() || city.toUpperCase() !== addr.city.toUpperCase())) { try { otr = await openTaxRate({ ...addr, line1: street, city }); } catch { otr = null; } }
+  }
   const retry = otr?.busy ? { retryAfter: otr.retryAfter || 60 } : {};
   if (otr?.busy) notes.push('The street-level tax service asked us to wait a moment. The desk checks again automatically.');
   const sst = sstZip(addr, date); if (sst) tried.push(SRC.sst);
