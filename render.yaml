@@ -1,6 +1,7 @@
 # One-click setup on Render (render.com): open
 #   https://render.com/deploy?repo=https://github.com/DetahMC/adnav-us-quote-desk
-# sign in with GitHub, and press Apply. Nothing to fill in: FedEx and tax are built in.
+# sign in with GitHub, paste the three FedEx values when Render asks, and press Apply.
+# The repository is public, so the FedEx keys live only in Render, never in the code.
 services:
   - type: web
     name: us-quote-desk
@@ -15,6 +16,12 @@ services:
     envVars:
       - key: GITHUB_REPO
         value: DetahMC/adnav-us-quote-desk
+      - key: FEDEX_CLIENT_ID
+        sync: false   # FedEx production API key (Render asks for it once)
+      - key: FEDEX_CLIENT_SECRET
+        sync: false   # FedEx production secret key
+      - key: FEDEX_ACCOUNT_NUMBER
+        sync: false   # company 9-digit FedEx account
       # Optional, all can stay unset:
       #   GITHUB_TOKEN    keeps shared settings (owners, saved customers) across restarts of the free plan
       #   SITE_PASSWORD   puts a team password on the whole site
