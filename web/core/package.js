@@ -2,6 +2,7 @@
 // Works in the browser and in Node: the caller passes JSZip, DOMParser,
 // XMLSerializer, the two template files and (optionally) a PDF converter.
 import { evaluate, contentHash } from './rules.js';
+import { quoteRef } from './model.js';
 import { fillTemplate, documentText } from './docx.js';
 import { buildCalculatorXlsx } from './xlsx.js';
 import { buildEml, reviewEmail, customerEmail } from './emails.js';
@@ -32,7 +33,7 @@ const tag = (s) => safe(s).replace(/[\s-]+/g, '');
 
 export function fileNames(q) {
   const cust = tag(q.customerFolder || q.customer) || 'Customer';
-  const ref = tag(q.customerRef || q.sfQuote) || 'Quote';
+  const ref = tag(q.customerRef || q.sfQuote || q.deskRef) || 'Quote';
   const base = `AdNav_${cust}_${ref}`;
   return {
     quoteDocx: `${base}_Quote.docx`,
@@ -40,7 +41,7 @@ export function fileNames(q) {
     calc: `BACKGROUND_${base}_PriceCalc.xlsx`,
     salesforce: `BACKGROUND_${base}_Salesforce_${tag(q.sfQuote) || 'quote'}.pdf`,
     gate4: `${base}_Gate4_Record.txt`,
-    bankLetter: `Attachment A - AdNav ${safe(q.customerFolder || q.customer) || 'Customer'} ${safe(q.customerRef || q.sfQuote) || 'Quote'} Bank Letter JPMorgan.pdf`,
+    bankLetter: `Attachment A - AdNav ${safe(q.customerFolder || q.customer) || 'Customer'} ${safe(quoteRef(q))} Bank Letter JPMorgan.pdf`,
     sentEmail: `${base}_Sent_to_customer.eml`,
     terms: `${base}_Terms_Check_Request.txt`,
   };
@@ -53,8 +54,8 @@ export function sharepointPath(q) {
 export function gate4Record(q, ev, version, names) {
   const c = ev.calc;
   const lines = [
-    `GATE 4 RECORD: ${q.customer}, ${q.request || q.sfQuote}`,
-    `Salesforce quote: ${q.sfQuote}    Quote date: ${longDate(q.quoteDate)}    Valid until: ${longDate(c.validUntil)}`,
+    `GATE 4 RECORD: ${q.customer}, ${q.request || quoteRef(q)}`,
+    `Quote number: ${quoteRef(q)}${q.sfQuote ? '' : ' (no Salesforce quote yet)'}    Quote date: ${longDate(q.quoteDate)}    Valid until: ${longDate(c.validUntil)}`,
     `Total: ${money(c.total)}    Package version: ${version}`,
     '',
   ];
@@ -127,10 +128,10 @@ export function filingInstructions(q, ev, names, version, extra) {
 const escH = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 export function startHereHtml(q, ev, filing, emails) {
   const c = ev.calc;
-  return `<!doctype html><html><head><meta charset="utf-8"><title>Start here: ${escH(q.customer)} ${escH(q.sfQuote)}</title>
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Start here: ${escH(q.customer)} ${escH(quoteRef(q))}</title>
 <style>body{font:15px/1.5 "Segoe UI",system-ui,sans-serif;color:#13202b;max-width:820px;margin:32px auto;padding:0 16px}h1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:28px 0 8px;border-top:1px solid #d6e0e6;padding-top:16px}.sub{color:#4b5b66}code{background:#eef3f6;padding:1px 5px;border-radius:4px}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #e3e9ed;padding:6px 8px;text-align:left;vertical-align:top}.warn{background:#fff6e0;border-left:4px solid #e0a100;padding:8px 12px}.ok{background:#e8f6ee;border-left:4px solid #2e8b57;padding:8px 12px}</style></head><body>
-<h1>${escH(q.customer)}: ${escH(q.request || q.sfQuote)}</h1>
-<div class="sub">Salesforce quote ${escH(q.sfQuote)} &middot; ${escH(longDate(q.quoteDate))} &middot; Total ${money(c.total)} &middot; Package ${escH(filing.version)}</div>
+<h1>${escH(q.customer)}: ${escH(q.request || quoteRef(q))}</h1>
+<div class="sub">${q.sfQuote ? 'Salesforce quote ' + escH(q.sfQuote) : 'Quote ' + escH(quoteRef(q))} &middot; ${escH(longDate(q.quoteDate))} &middot; Total ${money(c.total)} &middot; Package ${escH(filing.version)}</div>
 ${ev.ready ? '<p class="ok">All calculator checks pass. This package is ready for BD Operations review.</p>' : `<div class="warn"><b>Before the review goes out:</b><ul>${ev.blockers.map((b) => `<li>${escH(b.text)}</li>`).join('')}</ul></div>`}
 <h2>1. Send for approval</h2>
 <p>Open <code>Emails/${escH(emails[0])}</code>. It opens in Outlook as a new message to sales@adnav.us with the quote and calculator attached. Check it and press Send.</p>
@@ -173,7 +174,7 @@ export async function buildPackage(q, env, attachments = {}) {
   if (env.toPdf) { try { quotePdf = await env.toPdf(quoteDocx); } catch (e) { pdfError = String(e.message || e); } }
 
   const pack = packOrder(ev.calc.lines);
-  const sfShort = q.sfQuote || 'quote';
+  const sfShort = quoteRef(q);
   const ctx = { version, sharepointPath: sharepointPath(q), customerDocs: attachments.customerDocs || [], directory: env.directory || {} };
   const emails = [];
   const att = (name, bytes, mime) => ({ name, bytes, mime });
@@ -197,7 +198,7 @@ export async function buildPackage(q, env, attachments = {}) {
   const z = new JSZip();
   const custF = safe(q.customerFolder || q.customer) || 'Customer';
   const divF = safe(q.division || q.customer) || 'Division';
-  const reqF = safe(q.requestFolder) || safe(q.sfQuote) || 'Request';
+  const reqF = safe(q.requestFolder) || safe(quoteRef(q)) || 'Request';
   const root = z.folder('SharePoint').folder(custF).folder(divF).folder(reqF);
   const f = Object.fromEntries(NUMBERED_FOLDERS.map((n) => [n.slice(0, 2), root.folder(n)]));
   f['06'].file(names.quoteDocx, quoteDocx);
@@ -217,7 +218,7 @@ export async function buildPackage(q, env, attachments = {}) {
   for (const e of emlFiles) em.file(e.name, e.bytes);
   z.file('START HERE.html', startHereHtml(q, ev, filing, emlFiles.map((e) => e.name)));
   const zipBytes = await z.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
-  const zipName = `${safe(q.customer)} ${safe(q.sfQuote || q.request)} quote package.zip`;
+  const zipName = `${safe(q.customer)} ${safe(quoteRef(q))} quote package.zip`;
 
   return { ev, version, names, quoteDocx, quoteText, calcXlsx, quotePdf, pdfError, emails, emlFiles, gate4, filing, pack, zipBytes, zipName, leftovers, approved };
 }

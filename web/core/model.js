@@ -13,6 +13,7 @@ export function newQuote(settings = {}) {
     createdAt: new Date().toISOString(),
     source: 'manual',            // 'salesforce' | 'manual'
     sourceFileName: '',
+    deskRef: 'AN-' + todayISO().slice(2).replace(/-/g, '') + '-' + Math.random().toString(36).slice(2, 6).toUpperCase(), // our own quote number when there is no Salesforce quote
     sfQuote: '', sfIssued: '', sfPaymentRaw: '', sfShippingRaw: '', sfShipping: [], sfTax: null, sfSubtotal: null,
     customer: '',                // legal name on the quote ("Prepared For")
     customerFolder: '',          // SharePoint customer folder
@@ -89,6 +90,32 @@ export function fromSalesforce(fields, fileName, settings = {}) {
   return q;
 }
 
+/** A quote started from the customer's own email (see intake.js). */
+export function fromEmail(f, settings = {}) {
+  const q = newQuote(settings);
+  q.source = 'email';
+  q.sourceFileName = f.subject || 'Customer email';
+  q.customer = f.customer || '';
+  q.contact = { name: f.contact?.name || '', title: f.contact?.title || '', email: f.contact?.email || '', phone: f.contact?.phone || '' };
+  const addr = (a) => (a ? { company: a.company || q.customer, street: a.street || [], city: a.city || '', state: a.state || '', zip: a.zip || '', country: 'United States', phone: '' } : null);
+  q.shipTo = addr(f.shipTo) || { ...q.shipTo, company: q.customer };
+  q.billTo = addr(f.billTo) || { ...q.shipTo };
+  q.customerRef = f.customerRef || '';
+  q.requestDate = f.requestDate || '';
+  q.responseDue = f.responseDue || '';
+  q.dpas = f.dpas || '';
+  if (f.deliveryTerm) q.deliveryTerm = f.deliveryTerm;
+  if (f.budgetary) q.budgetary = true;
+  q.lines = [
+    ...(f.lines || []).map((l) => ({ part: l.part, desc: '', qty: l.qty, specialPrice: '', approver: '', fee: '', accessory: null })),
+    // Parts the customer named that are not on the price list come in flagged, so nobody misses them.
+    ...(f.unknownParts || []).filter((u) => u.qty).map((u) => ({ part: u.text, desc: '', qty: u.qty, specialPrice: '', approver: '', fee: '', accessory: null, suggest: u.near })),
+  ];
+  if (!q.lines.length) q.lines = [{ part: '', desc: '', qty: 1, specialPrice: '', approver: '', fee: '', accessory: null }];
+  deriveNames(q);
+  return q;
+}
+
 /** Fill folder names and request title from what we know, without overwriting edits. */
 export function deriveNames(q) {
   const city = q.shipTo.city || '';
@@ -102,6 +129,9 @@ export function deriveNames(q) {
   return q;
 }
 
+/** The number the quote goes by: Salesforce quote, else the customer's reference, else the desk's own. */
+export function quoteRef(q) { return q.sfQuote || q.customerRef || q.deskRef || 'Quote'; }
+
 export function mainLine(q) {
   const ls = (q.lines || []).filter((l) => l.part);
   return ls[0] || null;
@@ -114,7 +144,7 @@ export function defaultRequestTitle(q) {
 }
 export function defaultRequestFolder(q) {
   const m = mainLine(q);
-  const ref = q.customerRef || q.sfQuote || 'Quote';
+  const ref = q.customerRef || q.sfQuote || q.deskRef || 'Quote';
   if (!m) return ref;
   const total = (q.lines || []).filter((l) => l.part === m.part).reduce((s, l) => s + Number(l.qty || 0), 0);
   const more = (q.lines || []).filter((l) => l.part).length > 1 ? ' and more' : '';

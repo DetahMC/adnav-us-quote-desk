@@ -79,7 +79,7 @@ const server = http.createServer(async (req, res) => {
     // A salesperson fills in their own missing title, email or phone from the Customer step (no admin password).
     const om = /^\/api\/owner\/([A-Za-z0-9_-]+)\/contact$/.exec(url.pathname);
     if (om && req.method === 'PUT') {
-      const { title, email, phone, base } = await readJson(req, 1e5);
+      const { title, email, phone, role, base } = await readJson(req, 1e5);
       const clean = (v) => String(v || '').trim().slice(0, 120);
       let found = false;
       // Until an admin saves the owner list, it comes from the site's starting settings, which the browser sends as base.
@@ -87,10 +87,25 @@ const server = http.createServer(async (req, res) => {
         if (o.id !== om[1]) return o;
         found = true;
         const upd = { ...o };
-        for (const [k, v] of Object.entries({ title, email, phone })) if (clean(v) && !o[k]) upd[k] = clean(v); // fills blanks only; admins change existing details
+        for (const [k, v] of Object.entries({ title, email, phone, role })) if (clean(v) && !o[k]) upd[k] = clean(v); // fills blanks only; admins change existing details
         return upd;
       }), 'account owner');
       return json(res, found ? 200 : 404, found ? { ok: true, backend: backend(), data } : { ok: false, error: 'Unknown account owner' });
+    }
+    // A salesperson adds themselves (or a colleague) to the "Quote from" list from the Customer step.
+    if (url.pathname === '/api/owner' && req.method === 'POST') {
+      const { name, role, title, email, phone, base } = await readJson(req, 1e5);
+      const clean = (v) => String(v || '').trim().slice(0, 120);
+      if (!clean(name)) return json(res, 400, { ok: false, error: 'Enter the name' });
+      let id = '';
+      const data = await saveSection('owners', (cur) => {
+        const list = (cur && cur.length ? cur : Array.isArray(base) ? base.slice(0, 50) : []).slice(0, 200);
+        const same = list.find((o) => o.name.trim().toLowerCase() === clean(name).toLowerCase());
+        if (same) { id = same.id; return list.map((o) => (o === same ? { ...o, active: true, role: o.role || clean(role), title: o.title || clean(title), email: o.email || clean(email), phone: o.phone || clean(phone) } : o)); }
+        id = clean(name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '-' + crypto.randomBytes(2).toString('hex');
+        return [...list, { id, name: clean(name), role: clean(role), title: clean(title), email: clean(email), phone: clean(phone), active: true }];
+      }, 'account owner');
+      return json(res, 200, { ok: true, id, backend: backend(), data });
     }
     const cm = /^\/api\/config\/([a-z]+)$/.exec(url.pathname);
     if (cm && req.method === 'PUT') {

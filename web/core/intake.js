@@ -1,0 +1,222 @@
+// Reads a customer's request email (pasted text or a saved .eml file) and pulls
+// out what a quote needs: who is asking, where it ships, which price-list parts
+// and how many, their reference number and when they need an answer.
+// Everything found is shown to the salesperson to confirm; nothing is guessed
+// silently. Parts are only taken when they match the price list exactly.
+
+const US = {
+  AL: 'Alabama', AK: 'Alaska', AZ: 'Arizona', AR: 'Arkansas', CA: 'California', CO: 'Colorado', CT: 'Connecticut', DE: 'Delaware', DC: 'District of Columbia',
+  FL: 'Florida', GA: 'Georgia', HI: 'Hawaii', ID: 'Idaho', IL: 'Illinois', IN: 'Indiana', IA: 'Iowa', KS: 'Kansas', KY: 'Kentucky', LA: 'Louisiana', ME: 'Maine',
+  MD: 'Maryland', MA: 'Massachusetts', MI: 'Michigan', MN: 'Minnesota', MS: 'Mississippi', MO: 'Missouri', MT: 'Montana', NE: 'Nebraska', NV: 'Nevada',
+  NH: 'New Hampshire', NJ: 'New Jersey', NM: 'New Mexico', NY: 'New York', NC: 'North Carolina', ND: 'North Dakota', OH: 'Ohio', OK: 'Oklahoma', OR: 'Oregon',
+  PA: 'Pennsylvania', RI: 'Rhode Island', SC: 'South Carolina', SD: 'South Dakota', TN: 'Tennessee', TX: 'Texas', UT: 'Utah', VT: 'Vermont', VA: 'Virginia',
+  WA: 'Washington', WV: 'West Virginia', WI: 'Wisconsin', WY: 'Wyoming',
+};
+const NAME_TO_CODE = Object.fromEntries(Object.entries(US).map(([k, v]) => [v.toUpperCase(), k]));
+const OUR_DOMAINS = /@(adnav\.us|advancednavigation\.com(\.au)?|adnav\.com)$/i;
+const FREE_MAIL = /@(gmail|yahoo|hotmail|outlook|live|aol|icloud|me|proton(mail)?)\./i;
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const iso = (y, m, d) => `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+
+/** Minimal .eml reader: headers plus the text/plain body (or HTML stripped to text). */
+export function readEml(raw) {
+  const text = String(raw || '').replace(/\r\n/g, '\n');
+  const split = text.indexOf('\n\n');
+  if (split < 0 || !/^[A-Za-z-]+:/m.test(text.slice(0, split))) return { headers: {}, body: text };
+  const headers = parseHeaders(text.slice(0, split));
+  const body = mimeText(headers, text.slice(split + 2));
+  return { headers, body };
+}
+function parseHeaders(block) {
+  const out = {};
+  for (const line of block.replace(/\n[ \t]+/g, ' ').split('\n')) {
+    const m = /^([A-Za-z-]+):\s*(.*)$/.exec(line); if (m) out[m[1].toLowerCase()] = decodeWords(m[2]);
+  }
+  return out;
+}
+function decodeWords(s) {
+  return s.replace(/=\?([^?]+)\?([BQ])\?([^?]*)\?=/gi, (_, cs, enc, data) => {
+    try {
+      if (enc.toUpperCase() === 'B') return new TextDecoder(cs).decode(Uint8Array.from(atob(data), (c) => c.charCodeAt(0)));
+      return qp(data.replace(/_/g, ' '));
+    } catch { return data; }
+  });
+}
+function qp(s) { return s.replace(/=\n/g, '').replace(/=([0-9A-F]{2})/gi, (_, h) => String.fromCharCode(parseInt(h, 16))); }
+function mimeText(headers, body) {
+  const ct = headers['content-type'] || 'text/plain';
+  const b = /boundary="?([^";]+)"?/i.exec(ct);
+  if (/multipart\//i.test(ct) && b) {
+    const parts = body.split('--' + b[1]).slice(1, -1).map((p) => { const i = p.indexOf('\n\n'); const h = parseHeaders(p.slice(0, i).trim()); return { h, body: p.slice(i + 2) }; });
+    const plain = parts.find((p) => /text\/plain/i.test(p.h['content-type'] || '')) || parts.find((p) => /multipart\//i.test(p.h['content-type'] || ''));
+    const html = parts.find((p) => /text\/html/i.test(p.h['content-type'] || ''));
+    const pick = plain || html; if (!pick) return '';
+    return mimeText(pick.h, pick.body);
+  }
+  let out = body;
+  const te = (headers['content-transfer-encoding'] || '').toLowerCase();
+  if (te === 'base64') { try { out = new TextDecoder(/charset="?([^";]+)/i.exec(ct)?.[1] || 'utf-8').decode(Uint8Array.from(atob(out.replace(/\s+/g, '')), (c) => c.charCodeAt(0))); } catch { /* keep */ } }
+  else if (te === 'quoted-printable') out = qp(out);
+  if (/text\/html/i.test(ct)) out = htmlToText(out);
+  return out;
+}
+export function htmlToText(h) {
+  return String(h).replace(/<(script|style)[\s\S]*?<\/\1>/gi, '').replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|tr|li|h\d)>/gi, '\n').replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/[ \t]+/g, ' ').replace(/\n\s*\n\s*\n+/g, '\n\n');
+}
+
+function parseDate(s, ref) {
+  const now = ref ? new Date(ref + 'T12:00:00') : new Date();
+  let m = /\b(\d{4})-(\d{2})-(\d{2})\b/.exec(s); if (m) return iso(m[1], +m[2], +m[3]);
+  m = /\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/.exec(s);
+  if (m) { let y = m[3] ? +m[3] : now.getFullYear(); if (y < 100) y += 2000; if (+m[1] >= 1 && +m[1] <= 12 && +m[2] >= 1 && +m[2] <= 31) return iso(y, +m[1], +m[2]); }
+  m = new RegExp(`\\b(${MONTHS.join('|')})[a-z]*\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s+(\\d{4}))?`, 'i').exec(s);
+  if (m) { const mo = MONTHS.indexOf(m[1].slice(0, 3).toLowerCase()) + 1; let y = m[3] ? +m[3] : now.getFullYear(); if (!m[3] && iso(y, mo, +m[2]) < iso(now.getFullYear(), now.getMonth() + 1, now.getDate())) y += 1; return iso(y, mo, +m[2]); }
+  m = new RegExp(`\\b(\\d{1,2})\\s+(${MONTHS.join('|')})[a-z]*\\.?(?:\\s+(\\d{4}))?`, 'i').exec(s);
+  if (m) { const mo = MONTHS.indexOf(m[2].slice(0, 3).toLowerCase()) + 1; const y = m[3] ? +m[3] : now.getFullYear(); return iso(y, mo, +m[1]); }
+  return '';
+}
+
+/** Finds "street / City, ST 12345" blocks. Prefers one labelled ship-to or delivery. */
+function findAddresses(lines) {
+  const out = [];
+  const cityRe = /^(.*?[A-Za-z][A-Za-z .'-]*?),?\s+([A-Z]{2}|[A-Za-z ]{4,20}?)[,.]?\s+(\d{5})(?:-\d{4})?\b/;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trim().replace(/\s+/g, ' ');
+    let m = cityRe.exec(line);
+    // "123 Main St, Springfield, IL 62701" on one line
+    let street = [];
+    if (!m) continue;
+    let st = m[2].trim().toUpperCase();
+    if (!US[st]) st = NAME_TO_CODE[st] || '';
+    if (!st) continue;
+    let city = m[1].trim();
+    const parts = city.split(',').map((x) => x.trim()).filter(Boolean);
+    if (parts.length > 1) { city = parts.pop(); street = parts.filter((p) => /\d/.test(p) || /suite|ste|bldg|building|floor/i.test(p)); }
+    if (/^\d+\s/.test(city)) { const w = city.split(' '); city = w.pop(); street = [w.join(' ')]; }
+    // Lines above: street, then company.
+    let j = i - 1; const above = [];
+    while (j >= 0 && above.length < 3 && lines[j].trim() && !/:$/.test(lines[j].trim())) { above.unshift(lines[j].trim()); j--; }
+    if (!street.length) { const s = above.filter((x) => /^\d+[A-Za-z]?\s|suite|ste\.?\s|bldg|building|p\.?o\.? box/i.test(x)); street = s; }
+    const company = above.find((x) => !street.includes(x) && !/^\d/.test(x) && !/@|phone|tel|attn|attention/i.test(x)) || '';
+    const label = [lines[j] || '', ...above, line].join(' ');
+    out.push({ street, city, state: st, zip: m[3], company: company.replace(/^(ship|deliver)(\s*to)?\s*:\s*/i, ''), shipTo: /ship|deliver|destination/i.test(label), billTo: /bill|invoice|accounts payable/i.test(label) });
+  }
+  return out;
+}
+
+/**
+ * text: the email body (and headers when pasted whole).
+ * parts: list of price-list part numbers.
+ * Returns {fields, found: [what was found, for the confirm screen], missing: [...]}
+ */
+export function parseRequestEmail(raw, parts, { today } = {}) {
+  const eml = readEml(raw);
+  const headers = eml.headers;
+  let body = eml.body || '';
+  // A forwarded or pasted email often still carries From:/Subject: lines in the body.
+  const hdr = (k) => headers[k] || ((new RegExp(`^${k}:\\s*(.+)$`, 'im').exec(body) || [])[1] || '').trim();
+  // Stop at the quoted older thread so our own earlier replies are not read as the request.
+  const cut = body.search(/^(-{2,}\s*Original Message|On .{5,80} wrote:$|From: .*(adnav|advancednavigation))/im);
+  const main = cut > 40 ? body.slice(0, cut) : body;
+  const lines = main.split('\n');
+  const f = { contact: { name: '', title: '', email: '', phone: '' }, lines: [], shipTo: null, billTo: null };
+  const found = [];
+
+  // Contact: the sender, unless that is us (a forward), then the first outside address.
+  const from = hdr('from');
+  const emails = [...new Set((from + '\n' + main).match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g) || [])].filter((e) => !OUR_DOMAINS.test(e));
+  f.contact.email = emails[0] || '';
+  // In a forward, the customer's own From: line sits in the body.
+  const fromLines = [from, ...(main.match(/^From:\s*.+$/gim) || []).map((x) => x.replace(/^From:\s*/i, ''))];
+  const custFrom = fromLines.find((x) => { const e = (/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/.exec(x) || [])[0]; return e && !OUR_DOMAINS.test(e); }) || '';
+  const fromName = /^"?([^"<@]+?)"?\s*</.exec(custFrom);
+  if (fromName) f.contact.name = fromName[1].trim();
+  const custEmail = (/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/.exec(custFrom) || [])[0];
+  if (custEmail) f.contact.email = custEmail;
+  // Signature: the lines after a sign-off.
+  const sig = /^(thanks|thank you|regards|best regards|best|sincerely|cheers|respectfully|v\/r|very respectfully)[,!.]?\s*$/im.exec(main);
+  if (sig) {
+    const after = main.slice(sig.index + sig[0].length).split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 8);
+    if (!f.contact.name && after[0] && /^[A-Z][a-zA-Z.'-]+(\s+[A-Z][a-zA-Z.'-]+){1,3}$/.test(after[0])) f.contact.name = after[0];
+    const t = after.slice(1, 4).find((x) => /manager|buyer|engineer|director|specialist|purchas|procure|analyst|officer|lead|scientist|administrator|coordinator|president|owner|contracts|supply/i.test(x) && !/@|\d{3}/.test(x));
+    if (t) f.contact.title = t.replace(/\s*[|,].*$/, '');
+    const comp = after.slice(1, 6).find((x) => /\b(inc|corp|corporation|llc|ltd|company|co\.|technologies|systems|labs?|laboratory|university|group|aerospace|defense|industries)\b/i.test(x) && !/@/.test(x));
+    if (comp) f.customer = comp.replace(/\s*[|].*$/, '').trim();
+  }
+  const phone = /(?:\+?1[\s.-]?)?\(?\b(\d{3})\)?[\s.-]?(\d{3})[\s.-](\d{4})\b(?:\s*(?:x|ext\.?)\s*(\d+))?/.exec(main);
+  if (phone) f.contact.phone = `(${phone[1]}) ${phone[2]}-${phone[3]}${phone[4] ? ' x' + phone[4] : ''}`;
+  if (!f.customer && f.contact.email && !FREE_MAIL.test(f.contact.email)) {
+    const dom = f.contact.email.split('@')[1].split('.').slice(-2)[0];
+    f.customerGuess = dom.length <= 4 ? dom.toUpperCase() : dom[0].toUpperCase() + dom.slice(1);
+  }
+
+  // Addresses.
+  const addrs = findAddresses(lines);
+  f.shipTo = addrs.find((a) => a.shipTo) || addrs.find((a) => !a.billTo) || addrs[0] || null;
+  f.billTo = addrs.find((a) => a.billTo && a !== f.shipTo) || null;
+
+  // Parts: exact price-list part numbers, with the quantity written nearest to them.
+  const upper = main.toUpperCase();
+  const byLen = [...parts].sort((a, b) => b.length - a.length);
+  const qtyAt = (idx, len) => {
+    const lineStart = upper.lastIndexOf('\n', idx) + 1; const lineEnd = (upper.indexOf('\n', idx) + 1 || upper.length + 1) - 1;
+    const pre = upper.slice(lineStart, idx).replace(/^\s*(?:[-*•]|\d+[.)])\s+/, ''); const post = upper.slice(idx + len, lineEnd);
+    let m = /(?:QTY|QUANTITY)\s*[:=]?\s*\(?(\d{1,6})\)?/.exec(post) || /(?:QTY|QUANTITY)\s*[:=]?\s*\(?(\d{1,6})\)?\s*(?:X|OF|EA|PCS|UNITS?)?\s*$/.exec(pre);
+    if (!m) m = /(?:^|[\s(])(\d{1,6})\s*(?:X|EA\.?|EACH|PCS|PIECES|UNITS?\s+OF(?:\s+THE)?|UNITS?|OF)?\s*[-:)]?\s*$/.exec(pre);
+    if (!m) m = /^\s*(?:[,:-]|\bX\b)?\s*(?:QTY\s*)?\(?(\d{1,6})\)?\s*(?:EA|EACH|PCS|PIECES|UNITS?|X)\b/.exec(post) || /^\s*[-:,]?\s*\(?(?:QTY\s*)?(\d{1,6})\)?\s*$/.exec(post);
+    return m ? Number(m[1]) : null;
+  };
+  const taken = [];
+  for (const p of byLen) {
+    const P = p.toUpperCase(); let idx = -1; let from0 = 0;
+    while ((idx = upper.indexOf(P, from0)) >= 0) {
+      const before = upper[idx - 1] || ' '; const after = upper[idx + P.length] || ' ';
+      from0 = idx + P.length;
+      if (/[A-Z0-9-]/.test(before) || /[A-Z0-9]/.test(after) || (after === '-' && /[A-Z0-9]/.test(upper[idx + P.length + 1] || ''))) continue;
+      if (taken.some(([s, e]) => idx < e && idx + P.length > s)) continue;
+      taken.push([idx, idx + P.length]);
+      const qty = qtyAt(idx, P.length);
+      f.lines.push({ part: p, qty: qty || 1, qtyFound: !!qty, at: idx });
+    }
+  }
+  f.lines.sort((a, b) => a.at - b.at);
+  // The same part twice with a quantity is two lines only if quantities differ (a price break question); otherwise one.
+  const merged = [];
+  for (const l of f.lines) { const prev = merged.find((x) => x.part === l.part); if (prev && (!l.qtyFound || prev.qty === l.qty)) continue; merged.push(l); }
+  f.lines = merged.map(({ part, qty, qtyFound }) => ({ part, qty, qtyFound }));
+  // Things that look like part numbers but are not on the price list.
+  const unknown = [...new Set((main.match(/\b[A-Z][A-Z0-9]{2,}(?:-[A-Z0-9]{1,}){1,5}\b/g) || []))].filter((t) => !parts.some((p) => p.toUpperCase() === t) && !taken.some(([s, e]) => upper.indexOf(t) >= s && upper.indexOf(t) < e) && !/^(RFQ|RFP|PO|Q|ITAR|EAR|FOB|DAP|CPT|FCA|NET|DFARS|FAR|ISO|AS\d|MIL|ECCN|CAGE)/.test(t));
+  f.unknownParts = unknown.slice(0, 8).map((t) => ({ text: t, qty: qtyAt(upper.indexOf(t), t.length), near: parts.filter((p) => p.toUpperCase().startsWith(t + '-') || t.startsWith(p.toUpperCase() + '-')).slice(0, 3) }));
+
+  // Their reference, the subject, and the reply-by date.
+  const subject = hdr('subject').replace(/^(re|fw|fwd):\s*/gi, '');
+  f.subject = subject;
+  for (const m of (subject + '\n' + main).matchAll(/\b(?:RFQ|RFP|RFI|request for quot(?:e|ation)|quote request|solicitation|PR|req(?:uisition)?)\s*(?:no\.?|number|#|num)?\s*[:#-]?\s*([A-Z0-9][A-Z0-9-]{2,24})\b/gi)) {
+    if (/\d/.test(m[1])) { f.customerRef = m[1].toUpperCase(); break; }
+  }
+  const due = /(?:by|before|due|closes|closing|no later than|deadline|need(?:ed)? (?:it |a quote |pricing |this )?by|respond by|response due)\s*[:]?\s*([^\n.;]{3,40})/i.exec(main);
+  if (due) { const d = parseDate(due[1], today); if (d) f.responseDue = d; }
+  const sent = hdr('date'); if (sent) { const d = new Date(sent); if (!isNaN(d)) f.requestDate = d.toISOString().slice(0, 10); }
+  if (/\b(DAP|deliver(?:ed)? duty paid|FOB destination)\b/i.test(main)) f.deliveryTerm = 'DAP';
+  else if (/\b(FCA|FOB (?:origin|shipping point|huntsville)|our (?:fedex|ups) account|our carrier|collect)\b/i.test(main)) f.deliveryTerm = 'FCA';
+  if (/\b(tax[- ]exempt|resale certificate|exemption certificate)\b/i.test(main)) f.taxExemptHint = true;
+  if (/\bbudgetary\b/i.test(main)) f.budgetary = true;
+  const dpas = /\bDPAS\b[^\n]{0,20}?\b(DO|DX)[- ]?([A-Z]\d{1,2})\b/i.exec(main); if (dpas) f.dpas = `${dpas[1].toUpperCase()}-${dpas[2].toUpperCase()}`;
+
+  const company = f.customer || (f.shipTo && f.shipTo.company) || f.customerGuess || '';
+  if (company) found.push(['Customer', company]);
+  if (f.contact.name || f.contact.email) found.push(['Contact', [f.contact.name, f.contact.title, f.contact.email, f.contact.phone].filter(Boolean).join(', ')]);
+  if (f.shipTo) found.push(['Ships to', [f.shipTo.company, ...f.shipTo.street, `${f.shipTo.city}, ${f.shipTo.state} ${f.shipTo.zip}`].filter(Boolean).join(', ')]);
+  for (const l of f.lines) found.push(['Item', `${l.qty} × ${l.part}${l.qtyFound ? '' : ' (quantity not stated, set to 1)'}`]);
+  if (f.customerRef) found.push(['Their reference', f.customerRef]);
+  if (f.responseDue) found.push(['Answer needed by', f.responseDue]);
+  if (f.deliveryTerm) found.push(['Delivery', f.deliveryTerm === 'DAP' ? 'Delivered to their site (DAP)' : 'They collect (FCA)']);
+  const missing = [];
+  if (!company) missing.push('the customer name');
+  if (!f.contact.email && !f.contact.name) missing.push('the contact');
+  if (!f.shipTo) missing.push('the delivery address');
+  for (const u of f.unknownParts) found.push(['Not on the price list', `${u.text}${u.near.length ? ' (did they mean ' + u.near.join(' or ') + '?)' : ''}`]);
+  if (!f.lines.length) missing.push('price-list part numbers');
+  return { fields: { ...f, customer: company }, found, missing, text: main.trim() };
+}

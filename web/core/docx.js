@@ -5,7 +5,7 @@
 // instructions and unused alternatives are removed. Formatting, header, footer
 // and the bank letter (Attachment A) come straight from the template.
 import { money, longDate, pct } from './pricing.js';
-import { addressLines, destination, stateName } from './model.js';
+import { addressLines, destination, stateName, quoteRef } from './model.js';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const XML_NS = 'http://www.w3.org/XML/1998/namespace';
@@ -132,7 +132,7 @@ export function fillTemplate(doc, header, q, ev) {
 
   // Header: "[Customer]  |  [Program or request]"
   replaceInRuns(header, '[Customer]', cust);
-  replaceInRuns(header, '[Program or request]', q.program || q.request || q.sfQuote);
+  replaceInRuns(header, '[Program or request]', q.program || q.request || quoteRef(q));
 
   let blocks = bodyBlocks(doc);
   // Drafting instruction paragraphs at the top (fully red).
@@ -147,7 +147,7 @@ export function fillTemplate(doc, header, q, ev) {
     resolveRed(tr, (t) => {
       switch (t) {
         case '[Customer reference]': return q.customerRef || undefined;
-        case '[Salesforce quote number]': return q.sfQuote;
+        case '[Salesforce quote number]': return q.sfQuote || (q.customerRef ? undefined : q.deskRef);
         case '[Date sent]': return sent;
         case '[Date]': return until;
         case '[date sent]': return sent;
@@ -157,11 +157,11 @@ export function fillTemplate(doc, header, q, ev) {
         case '[FCA Huntsville, CPT (destination) or DAP (named place): pick one in Section 3]': return deliveryHeader(q);
         case '[Rating as stated, or "Not stated in the request"]': return q.dpas || 'Not stated in the request';
         default:
-          if (t.startsWith('[Customer request number')) return q.request || q.sfQuote;
+          if (t.startsWith('[Customer request number')) return q.request || quoteRef(q);
           return undefined;
       }
     });
-    if (/Reference:/.test(rowText) && !q.customerRef) {
+    if (/Reference:/.test(rowText) && !(q.customerRef && q.sfQuote)) {
       for (const t of all(tr, 't')) if (t.textContent === ' / ') remove(t.parentNode);
     }
     // "Program" shares its row with "Request": with no program, blank the label (the value is already removed).

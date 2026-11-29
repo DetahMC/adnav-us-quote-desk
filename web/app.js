@@ -4,7 +4,8 @@
 // time, packing) and hands the finished files out.
 import { loadPriceList, allParts, money, longDate, PAYMENT_TERMS, APPROVERS_PRICE, FEE_SETTERS, pct } from './core/pricing.js';
 import { parseSalesforceItems, US_STATES } from './core/salesforce.js';
-import { newQuote, fromSalesforce, deriveNames, todayISO, stateName } from './core/model.js';
+import { newQuote, fromSalesforce, fromEmail, deriveNames, todayISO, stateName, quoteRef } from './core/model.js';
+import { parseRequestEmail } from './core/intake.js';
 import { evaluate, contentHash } from './core/rules.js';
 import { buildPackage, sharepointPath, approvalKey, isApproved, safe } from './core/package.js';
 import { loadPackaging, packOrder, setPackagingOverrides, packagingInfo, guideGroupFor } from './core/packaging.js';
@@ -97,6 +98,7 @@ async function saveShared(section, body) {
 }
 const sessionGet = (k) => { try { return sessionStorage.getItem(k); } catch { return null; } };
 const sessionSet = (k, v) => { try { sessionStorage.setItem(k, v); } catch { /* ignore */ } };
+const ROLES = ['Account Manager', 'Account Executive', 'Sales Development Representative'];
 const catalogDesc = (part) => (CFG.catalog || {})[String(part || '').toUpperCase()] || (store.getPrefs().descriptions || {})[String(part || '').toUpperCase()] || '';
 function currentOwner() {
   const os = (CFG.owners || []).filter((o) => o.active !== false);
@@ -119,26 +121,31 @@ function route() {
 // ------------------------------------------------------------------ home
 function renderHome() {
   const qs = store.listQuotes();
-  const owner = currentOwner();
   app.innerHTML = `<div class="page narrow home">
     <div class="hero">
+      <div class="kicker">Advanced Navigation America</div>
       <h1>Start a quote</h1>
-      <p>Upload the Salesforce quote and the desk does the rest: pricing, FedEx shipping, sales tax, the Word quote, the price calculator, the approval email and the SharePoint folders.</p>
+      <p>Start from whatever you were sent. The desk does the rest: pricing, FedEx shipping, sales tax, the Word and PDF quote, the price calculator, the review email and the SharePoint folders.</p>
     </div>
-    <div class="start-grid">
+    <div class="start-grid three">
+      <button class="start primary-start" data-action="new-email">
+        <span class="start-ico" aria-hidden="true">${ICON.mail}</span>
+        <span class="tag">Fastest</span>
+        <b>Paste the customer's email</b>
+        <span>Their request email has what we need. The desk reads it and fills the quote in</span>
+      </button>
       <label class="start drop" id="drop" tabindex="0">
         <span class="start-ico" aria-hidden="true">${ICON.upload}</span>
         <b>Upload a Salesforce quote</b>
         <span>Drop the PDF here, or click to choose it</span>
-        <input type="file" id="sf-file" accept="application/pdf,.pdf" hidden>
+        <input type="file" id="sf-file" accept="application/pdf,.pdf,.eml,message/rfc822,.txt" hidden>
       </label>
       <button class="start" data-action="new-manual">
         <span class="start-ico alt" aria-hidden="true">${ICON.pen}</span>
         <b>Type it in</b>
-        <span>No Salesforce quote yet? Answer a few questions instead</span>
+        <span>A phone call or anything else: answer a few questions</span>
       </button>
     </div>
-    ${owner ? `<p class="small muted center">New quotes are from <b>${esc(owner.name)}</b>. <a href="#/settings/owners">Not you?</a></p>` : ''}
     <section class="recent">
       <div class="recent-head"><h2>Your quotes</h2>${qs.length > 6 ? '<input type="search" id="q-search" placeholder="Find a quote" aria-label="Find a quote">' : ''}</div>
       ${qs.length ? `<div class="recent-list">${qs.map(quoteRow).join('')}</div>` : '<div class="empty">Quotes you start are saved on this computer automatically and listed here.</div>'}
@@ -154,7 +161,7 @@ function renderHome() {
 function quoteRow(q) {
   const ev = safeEval(q);
   const [label, kind] = stage(q, ev);
-  return `<a class="recent-row" href="#/q/${esc(q.id)}/${esc(q.step || 'customer')}"><div class="grow"><div class="t">${esc(q.customer || 'Untitled quote')} <span class="muted">${esc(q.sfQuote || '')}</span></div><div class="small muted">${esc(q.request || '')}${q.updatedAt ? ' · ' + esc(longDate(q.updatedAt.slice(0, 10))) : ''}</div></div><div class="amt">${ev ? money(ev.calc.total) : ''}</div><span class="pill ${kind}">${esc(label)}</span></a>`;
+  return `<a class="recent-row" href="#/q/${esc(q.id)}/${esc(q.step || 'customer')}"><div class="grow"><div class="t">${esc(q.customer || 'Untitled quote')} <span class="muted">${esc(q.sfQuote || q.customerRef || '')}</span></div><div class="small muted">${esc(q.request || '')}${q.updatedAt ? ' · ' + esc(longDate(q.updatedAt.slice(0, 10))) : ''}</div></div><div class="amt">${ev ? money(ev.calc.total) : ''}</div><span class="pill ${kind}">${esc(label)}</span></a>`;
 }
 function safeEval(q) { try { return evaluate(q); } catch { return null; } }
 function stage(q, ev) {
@@ -166,6 +173,8 @@ function stage(q, ev) {
 }
 
 async function importSalesforce(file) {
+  if (/\.(eml|txt)$/i.test(file.name) || file.type === 'message/rfc822') return renderIntake(await file.text(), file.name);
+  if (/\.msg$/i.test(file.name)) return toast('Outlook .msg files cannot be read in the browser. In Outlook, select the email text and paste it instead, or use File > Save As > .eml.', 8000);
   if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') return toast('That is not a PDF. Choose the Salesforce quote PDF.');
   app.innerHTML = `<div class="page narrow"><div class="loading-card"><span class="spinner"></span><div><b>Reading ${esc(file.name)}</b><div class="small muted">Finding the customer, products, prices and addresses.</div></div></div></div>`;
   let bytes, parsed;
@@ -189,12 +198,52 @@ async function importSalesforce(file) {
   Q = q;
   location.hash = `#/q/${q.id}/customer`;
 }
+// ---- start from the customer's email
+let INTAKE = null;
+function renderIntake(text = '', fileName = '') {
+  INTAKE = { text, fileName, result: null };
+  app.innerHTML = `<div class="page narrow intake">
+    <a class="btn ghost" href="#/">${ICON.left} All quotes</a>
+    <h1>Paste the customer's email</h1>
+    <p class="muted">Copy the whole email from Outlook (Ctrl+A, Ctrl+C in the open email) and paste it here, including their signature. Or drop a saved .eml file on the box.</p>
+    <textarea id="intake-text" class="intake-text" placeholder="Paste the email here" spellcheck="false">${esc(text)}</textarea>
+    <div class="row-btns"><span class="small muted">${fileName ? 'From ' + esc(fileName) : 'Nothing leaves this computer except the delivery address, for tax and shipping.'}</span><span class="grow"></span><button class="btn primary" data-action="intake-read">Read the email ${ICON.right}</button></div>
+    <div id="intake-out"></div></div>`;
+  const ta = $('#intake-text');
+  ta.addEventListener('dragover', (e) => { e.preventDefault(); ta.classList.add('over'); });
+  ta.addEventListener('dragleave', () => ta.classList.remove('over'));
+  ta.addEventListener('drop', async (e) => { e.preventDefault(); ta.classList.remove('over'); const f = e.dataTransfer.files[0]; if (f) { if (/\.msg$/i.test(f.name)) return toast('Outlook .msg files cannot be read in the browser. Paste the email text instead, or save it as .eml.', 8000); ta.value = await f.text(); INTAKE.fileName = f.name; readIntake(); } });
+  if (text) readIntake(); else ta.focus();
+}
+function readIntake() {
+  const raw = $('#intake-text').value;
+  if (raw.trim().length < 20) { toast('Paste the email first.'); return; }
+  const r = parseRequestEmail(raw, allParts().map((x) => x.part));
+  INTAKE.text = raw; INTAKE.result = r;
+  $('#intake-out').innerHTML = card('What the desk found', `<dl class="found">${r.found.map(([k, v]) => `<div class="${/Not on/.test(k) ? 'warn' : ''}"><dt>${esc(k)}</dt><dd>${esc(/needed by/.test(k) ? longDate(v) : v)}</dd></div>`).join('')}</dl>
+    ${r.missing.length ? note('warn', `Not in the email: ${esc(r.missing.join(', ').replace(/, ([^,]*)$/, ' and $1'))}. You fill ${r.missing.length > 1 ? 'these' : 'it'} in on the next screens.`) : note('ok', 'Everything a quote needs was found. Check it on the next screens.')}
+    <div class="row-btns"><span class="small muted">The email is saved with the quote and filed in folder 03.</span><span class="grow"></span><button class="btn primary" data-action="intake-start">Start the quote ${ICON.right}</button></div>`);
+  $('#intake-out').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+async function startFromIntake() {
+  const r = INTAKE && INTAKE.result; if (!r) return;
+  const q = fromEmail(r.fields, {});
+  q.importNotes = r.missing.map((m) => `Not in the email: ${m}. Please fill it in.`);
+  initQuote(q);
+  store.saveQuote(q);
+  const name = `Customer email ${safe(r.fields.subject || q.customer || 'request').slice(0, 60)}.${/^[A-Za-z-]+:.*\n/m.test(INTAKE.text.slice(0, 400)) && /\n\n/.test(INTAKE.text) && INTAKE.fileName && /\.eml$/i.test(INTAKE.fileName) ? 'eml' : 'txt'}`;
+  FILES = {};
+  const k = 'doc:' + Date.now() + ':email';
+  FILES[k] = { name, bytes: new TextEncoder().encode(INTAKE.text), mime: name.endsWith('.eml') ? 'message/rfc822' : 'text/plain' };
+  await store.putFile(q.id, k, FILES[k]);
+  Q = q; INTAKE = null;
+  location.hash = `#/q/${q.id}/customer`;
+}
 function homeError(msg) { const d = document.createElement('div'); d.className = 'note bad'; d.innerHTML = `<span class="note-ico">${ICON.bad}</span><div>${esc(msg)}</div>`; $('.home').prepend(d); }
 
 /** Fill everything a new quote can take from settings and from earlier quotes. */
 function initQuote(q) {
-  const o = currentOwner();
-  if (o) q.ownerId = o.id;
+  q.ownerId = ''; // always chosen by the salesperson: no default
   q.rates = { ...q.rates, ...CFG.rates };
   q.leadTimeAuto = true;
   q.billSame = JSON.stringify(q.billTo.street) === JSON.stringify(q.shipTo.street) && q.billTo.zip === q.shipTo.zip;
@@ -234,6 +283,7 @@ async function openQuote(q, step) {
   if (!Q || Q.id !== q.id || !Object.keys(FILES).length) FILES = await store.getFiles(q.id);
   if (!Q || Q.id !== q.id) Q = q; // keep in-memory lookups when moving between steps
   if (!Q.rates) Q.rates = { ...CFG.rates };
+  if (!Q.deskRef) Q.deskRef = newQuote().deskRef;
   STEP = STEPS.some((s) => s.id === step) ? step : (Q.step || 'customer');
   Q.step = STEP;
   sync();
@@ -245,7 +295,7 @@ async function openQuote(q, step) {
 /** Apply every automatic decision to Q. Cheap and synchronous; run after each change. */
 function sync() {
   const o = (CFG.owners || []).find((x) => x.id === Q.ownerId);
-  if (o) { Q.accountManager = { name: o.name, title: o.title || '', email: o.email || '', phone: o.phone || '' }; Q.preparedBy = o.name; }
+  if (o) { Q.accountManager = { name: o.name, title: o.title || o.role || '', email: o.email || '', phone: o.phone || '', role: o.role || '' }; Q.preparedBy = o.name; } else { Q.accountManager = { name: '', title: '', email: '', phone: '', role: '' }; Q.preparedBy = ''; }
   const sc = CFG.company.secondContact || {};
   Q.secondContact = { name: sc.name || '', title: sc.title || '', email: sc.email || '' };
   Q.uei = CFG.company.uei || '';
@@ -328,7 +378,7 @@ function renderQuote() {
   const i = stepIndex(STEP);
   app.innerHTML = `<div class="page quote">
     <div class="qhead">
-      <div class="grow"><div class="eyebrow">${Q.sfQuote ? esc(Q.sfQuote) + ' · ' : ''}${Q.source === 'salesforce' ? 'From ' + esc(Q.sourceFileName) : 'Typed in'}</div><h1>${esc(Q.customer || 'New quote')}</h1></div>
+      <div class="grow"><div class="eyebrow">${esc(quoteRef(Q))} · ${Q.source === 'salesforce' ? 'From ' + esc(Q.sourceFileName) : Q.source === 'email' ? 'From the customer\'s email' : 'Typed in'}</div><h1>${esc(Q.customer || 'New quote')}</h1></div>
       <div class="saved small muted">${ICON.check} Saved automatically</div>
     </div>
     <nav class="stepper" id="stepper" aria-label="Quote steps">${stepperHtml(ev)}</nav>
@@ -412,21 +462,27 @@ function addrCheckHtml() {
 function stepCustomer() {
   const owners = (CFG.owners || []).filter((o) => o.active !== false);
   const o = owners.find((x) => x.id === Q.ownerId);
-  const missing = o ? ['title', 'email', 'phone'].filter((k) => !o[k]) : [];
+  const missing = o ? ['role', 'email', 'phone'].filter((k) => !o[k] && !(k === 'role' && o.title)) : [];
   const imp = Q.importNotes || [];
   const sameAddr = Q.billSame !== false;
   return `
   ${Q.source === 'salesforce' ? note('info', `Read from <b>${esc(Q.sourceFileName)}</b>. Check the details and fill in anything marked.${imp.length ? '<ul>' + imp.map((n) => `<li>${esc(n)}</li>`).join('') + '</ul>' : ''}`) : ''}
-  ${card('Account owner', `<div class="grid">
-    ${owners.length ? field('ownerId', 'Who is this quote from?', { cls: 'c6', options: [['', 'Choose'], ...owners.map((x) => [x.id, x.name])], need: true }) : `<div class="c12">${note('warn', 'No account owners are set up yet. <a href="#/settings/owners">Add them in Settings</a>.')}</div>`}
-    ${o ? `<div class="c6 owner-card"><b>${esc(o.name)}</b><span>${esc([o.title, o.email, o.phone].filter(Boolean).join(' · ') || 'No contact details yet')}</span></div>` : ''}
-    ${o && missing.length ? `<div class="c12">${note('warn', `The quote's Contacts section shows ${esc(o.name)}'s ${missing.join(', ').replace(/, ([^,]*)$/, ' and $1')}. Add ${missing.length > 1 ? 'them' : 'it'} once here and every quote uses ${missing.length > 1 ? 'them' : 'it'}.`)}<div class="grid tight">
-      ${missing.map((k) => `<div class="f c4"><label for="own_${k}">${{ title: 'Job title', email: 'Email', phone: 'Phone' }[k]}</label><input id="own_${k}" data-owner-field="${k}" type="${k === 'email' ? 'email' : k === 'phone' ? 'tel' : 'text'}"></div>`).join('')}
-      <div class="c12"><button class="btn" data-action="save-owner">Save to ${esc(o.name)}'s profile</button></div></div></div>` : ''}
+  ${card('Quote from', `<p class="lead">The account manager, AE or SDR whose name, email and phone go on the quote and sign the emails.</p><div class="grid">
+    ${field('ownerId', 'Who is this quote from?', { cls: 'c6', options: [['', 'Choose a person'], ...owners.map((x) => [x.id, x.role ? `${x.name}, ${x.role}` : x.name]), ['__new', '+ Someone not on the list']], need: true })}
+    ${o ? `<div class="c6 owner-card"><b>${esc(o.name)}</b><span>${esc([o.title || o.role, o.email, o.phone].filter(Boolean).join(' · ') || 'No contact details yet')}</span></div>` : ''}
+    ${Q.ownerId === '__new' ? `<div class="c12"><div class="grid tight">
+      <div class="f c4"><label for="nw_name">Name</label><input id="nw_name" data-new-owner="name" autocomplete="name"></div>
+      <div class="f c4"><label for="nw_role">Role</label><select id="nw_role" data-new-owner="role">${ROLES.map((r) => `<option>${esc(r)}</option>`).join('')}</select></div>
+      <div class="f c4"><label for="nw_title">Job title on the quote</label><input id="nw_title" data-new-owner="title" placeholder="Same as role"></div>
+      <div class="f c6"><label for="nw_email">Email</label><input id="nw_email" type="email" data-new-owner="email"></div>
+      <div class="f c6"><label for="nw_phone">Phone</label><input id="nw_phone" type="tel" data-new-owner="phone"></div>
+      <div class="c12"><button class="btn primary" data-action="add-owner">Add and use on this quote</button> <span class="small muted">Saved for everyone, so next time it is in the list.</span></div></div></div>` : ''}
+    ${o && missing.length ? `<div class="c12">${note('warn', `The quote shows ${esc(o.name)}'s ${missing.join(', ').replace(/, ([^,]*)$/, ' and $1')}. Add ${missing.length > 1 ? 'them' : 'it'} once and every quote uses ${missing.length > 1 ? 'them' : 'it'}.`)}<div class="grid tight">
+      ${missing.map((k) => k === 'role' ? `<div class="f c4"><label for="own_role">Role</label><select id="own_role" data-owner-field="role">${ROLES.map((r) => `<option>${esc(r)}</option>`).join('')}</select></div>` : `<div class="f c4"><label for="own_${k}">${{ email: 'Email', phone: 'Phone' }[k]}</label><input id="own_${k}" data-owner-field="${k}" type="${k === 'email' ? 'email' : 'tel'}"></div>`).join('')}
+      <div class="c12"><button class="btn" data-action="save-owner">Save to ${esc(o.name)}'s details</button></div></div></div>` : ''}
   </div>`)}
   ${card('Customer', `<div class="grid">
-    ${field('customer', 'Customer legal name, as on their purchase orders', { cls: 'c8', need: true, list: 'customers', auto: 'off' })}
-    ${field('sfQuote', 'Salesforce quote number', { cls: 'c4', need: true, ph: 'Q-000000' })}
+    ${field('customer', 'Customer legal name, as on their purchase orders', { cls: 'c12', need: true, list: 'customers', auto: 'off' })}
     ${field('contact.name', 'Contact name', { cls: 'c6', need: true })}
     ${field('contact.title', 'Contact job title', { cls: 'c6', optional: true })}
     ${field('contact.email', 'Contact email', { cls: 'c6', type: 'email', hint: 'The customer email is addressed here' })}
@@ -449,7 +505,8 @@ function stepCustomer() {
     ${field('billTo.zip', 'ZIP code', { cls: 'c3' })}
   </div>`}`)}
   ${card('Their request', `<div class="grid">
-    ${field('customerRef', "Customer's RFQ or reference number", { cls: 'c6', optional: true, hint: 'Shown next to our quote number' })}
+    ${field('customerRef', "Customer's RFQ or reference number", { cls: 'c6', optional: true, hint: 'Shown in the Reference field' })}
+    ${field('sfQuote', 'Salesforce quote number', { cls: 'c6', optional: true, ph: 'Q-000000', hint: Q.sfQuote ? 'Shown in the Reference field' : `Add it when it exists. Until then the quote goes out as ${quoteRef(Q)}.` })}
     ${field('requestDate', 'Date of their request', { cls: 'c3', type: 'date', optional: true })}
     ${field('responseDue', 'They need our answer by', { cls: 'c3', type: 'date', optional: true })}
     ${field('request', 'What they asked for', { cls: 'c12', hint: 'Shown as "Request" on the quote. Filled in for you; change it if you like.' })}
@@ -461,7 +518,11 @@ function stepCustomer() {
 
 // ---- step 2: products
 function lineNote(l) {
-  if (!l.entry) return `<div class="line-note"><span class="bad">${esc(l.part)} is not on the FY27 price list. Check the part number, or ask Carlos for a price.</span></div>`;
+  if (!l.entry) {
+    const P = String(l.part || '').toUpperCase();
+    const near = allParts().map((x) => x.part).filter((x) => { const X = x.toUpperCase(); return X.startsWith(P + '-') || P.startsWith(X + '-') || (P.length > 5 && X.replace(/-/g, '') === P.replace(/-/g, '')); }).slice(0, 4);
+    return `<div class="line-note"><span class="bad">${esc(l.part)} is not on the FY27 price list.${near.length ? ' Did they mean:' : ' Check the part number, or ask Carlos for a price.'}</span>${near.map((x) => ` <button class="btn small" data-action="use-part" data-from="${esc(l.part)}" data-part="${esc(x)}">${esc(x)}</button>`).join('')}</div>`;
+  }
   const bits = [];
   if (l.vol !== null && l.special === null) bits.push(`<span class="ok">Volume price for 100+ units applied: ${money(l.vol)} instead of ${money(l.start)}.</span>`);
   if (l.qty >= 100 && l.accessory && l.entry.volume < l.entry.highest) bits.push('<span class="warn">Accessory: kept at full price, as the policy requires.</span>');
@@ -828,7 +889,7 @@ function onChange(e) {
     return;
   }
   apply(path, coerce(path, el));
-  if (path === 'ownerId') store.setPrefs({ ownerId: el.value });
+  if (path === 'ownerId') { sync(); save(); return rerenderStep(); }
   if (/^(deliveryTerm|shipTo\.state|quoteDate)$/.test(path)) autoLookups(0);
   sync(); save();
   if (STRUCTURAL.test(path) || el.type === 'radio') rerenderStep(); else refresh();
@@ -852,6 +913,9 @@ async function onClick(e) {
   const b = e.target.closest('[data-action]'); if (!b) return;
   const a = b.dataset.action;
   if (b.tagName === 'INPUT') return; // checkboxes, radios and file inputs use change
+  if (a === 'new-email') return renderIntake();
+  if (a === 'intake-read') return readIntake();
+  if (a === 'intake-start') return startFromIntake();
   if (a === 'new-manual') { const q = newQuote({}); q.lines = [{ part: '', desc: '', qty: 1, specialPrice: '', approver: '', fee: '', accessory: null }]; initQuote(q); store.saveQuote(q); FILES = {}; Q = q; location.hash = `#/q/${q.id}/customer`; return; }
   if (a === 'close-preview') return $('#preview').close();
   if (a === 'print-preview') return window.print();
@@ -878,6 +942,8 @@ async function onClick(e) {
     case 'exempt': Q.taxExempt = b.dataset.v; save(); rememberCustomer(); rerenderStep(); break;
     case 'filing': Q.filing = { ...(Q.filing || {}), [b.dataset.k]: b.dataset.v === 'true' }; save(); rerenderStep(); break;
     case 'save-owner': return saveOwnerProfile();
+    case 'add-owner': return addOwner();
+    case 'use-part': { const ln = Q.lines.find((x) => x.part === b.dataset.from); if (ln) { ln.part = b.dataset.part; ln.desc = catalogDesc(ln.part) || ''; delete ln.suggest; } autoNames(); sync(); save(); rerenderStep(); autoLookups(0); break; }
     case 'save-pack': return savePacking(b.dataset.part);
     case 'approve': return recordApproval(b.dataset.key);
     case 'unapprove': Q.approvals = (Q.approvals || []).filter((x) => x.key !== b.dataset.key); save(); rerenderStep(); break;
@@ -910,11 +976,22 @@ async function saveOwnerProfile() {
   document.querySelectorAll('[data-owner-field]').forEach((el) => { if (el.value.trim()) upd[el.dataset.ownerField] = el.value.trim(); });
   if (!SERVER.ok) return toast('Profiles can only be saved when the site runs on its server.');
   try {
-    const r = await fetch(`api/owner/${encodeURIComponent(o.id)}/contact`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: upd.title, email: upd.email, phone: upd.phone, base: (SHARED.owners && SHARED.owners.length) ? undefined : CFG.owners }) });
+    const r = await fetch(`api/owner/${encodeURIComponent(o.id)}/contact`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: upd.title, email: upd.email, phone: upd.phone, role: upd.role, base: (SHARED.owners && SHARED.owners.length) ? undefined : CFG.owners }) });
     const j = await r.json();
     if (!r.ok || !j.ok) return toast(`Could not save: ${j.error || r.status}`, 6000);
     SHARED = j.data || SHARED; mergeCfg(); toast(`Saved to ${o.name}'s profile.`); save(); rerenderStep();
   } catch (e) { toast(`Could not save: ${e.message}`, 6000); }
+}
+async function addOwner() {
+  const v = {}; document.querySelectorAll('[data-new-owner]').forEach((el) => { v[el.dataset.newOwner] = el.value.trim(); });
+  if (!v.name) { toast('Enter the name.'); document.getElementById('nw_name')?.focus(); return; }
+  if (!SERVER.ok) return toast('People can only be added when the site runs on its server.');
+  try {
+    const r = await fetch('api/owner', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...v, base: (SHARED.owners && SHARED.owners.length) ? undefined : CFG.owners }) });
+    const j = await r.json();
+    if (!r.ok || !j.ok) return toast(`Could not add: ${j.error || r.status}`, 6000);
+    SHARED = j.data || SHARED; mergeCfg(); Q.ownerId = j.id; sync(); save(); rerenderStep(); toast(`${v.name} added.`);
+  } catch (e) { toast(`Could not add: ${e.message}`, 6000); }
 }
 async function savePacking(part) {
   const sel = document.querySelector(`[data-pack-part="${CSS.escape(part)}"]`);
@@ -980,7 +1057,7 @@ async function downloadOne(out, what) {
     if (TEMPLATES.bank) f.file(out.names.bankLetter, TEMPLATES.bank);
     f.file(out.names.sentEmail, out.emlFiles[1].bytes);
     f.file(out.names.gate4, out.gate4.replace(/\n/g, '\r\n'));
-    return download(await z.generateAsync({ type: 'uint8array' }), `${safe(Q.customer)} ${safe(Q.sfQuote)} - 07 sent copies.zip`, 'application/zip');
+    return download(await z.generateAsync({ type: 'uint8array' }), `${safe(Q.customer)} ${safe(quoteRef(Q))} - 07 sent copies.zip`, 'application/zip');
   }
 }
 async function showPreview(out) {
@@ -1002,17 +1079,15 @@ function renderSettings(tab) {
 }
 function setOwners() {
   const os = CFG.owners || [];
-  const mine = store.getPrefs().ownerId;
-  return card('Account owners', `<p class="lead">The person whose name, title, email and phone appear in the quote's Contacts section and sign the customer email. Each quote picks one.</p>
+  return card('Who quotes can be from', `<p class="lead">Account managers, AEs and SDRs. Each quote picks one from a list (there is no default); their name, job title, email and phone go in the quote's Contacts section and sign the customer email. Salespeople can also add themselves from a quote.</p>
     <div class="owner-list">${os.map((o, i) => `<div class="owner-row ${o.active === false ? 'inactive' : ''}"><div class="grid tight">
       <div class="f c3"><label for="on${i}">Name</label><input id="on${i}" data-owner="${i}" data-k="name" value="${esc(o.name)}"></div>
-      <div class="f c3"><label for="ot${i}">Job title</label><input id="ot${i}" data-owner="${i}" data-k="title" value="${esc(o.title)}"></div>
-      <div class="f c3"><label for="oe${i}">Email</label><input id="oe${i}" type="email" data-owner="${i}" data-k="email" value="${esc(o.email)}"></div>
-      <div class="f c3"><label for="op${i}">Phone</label><input id="op${i}" type="tel" data-owner="${i}" data-k="phone" value="${esc(o.phone)}"></div></div>
-      <div class="owner-flags"><label class="check"><input type="radio" name="owner-default" data-owner="${i}" data-k="isDefault" ${o.isDefault ? 'checked' : ''}> Default for new quotes</label>
-      <label class="check"><input type="checkbox" data-owner="${i}" data-k="active" ${o.active !== false ? 'checked' : ''}> Active</label>
-      <button class="btn link small" data-action="set-me" data-id="${esc(o.id)}">${mine === o.id ? '✓ This is me on this computer' : 'This is me'}</button></div></div>`).join('')}</div>
-    <div class="row-btns"><button class="btn" data-action="set-owner-add">${ICON.plus} Add a person</button><span class="grow"></span><button class="btn primary" data-action="set-owners-save">Save account owners</button></div>`);
+      <div class="f c3"><label for="or${i}">Role</label><select id="or${i}" data-owner="${i}" data-k="role"><option value=""></option>${ROLES.map((r) => `<option ${o.role === r ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select></div>
+      <div class="f c2"><label for="ot${i}">Job title</label><input id="ot${i}" data-owner="${i}" data-k="title" value="${esc(o.title)}" placeholder="Same as role"></div>
+      <div class="f c2"><label for="oe${i}">Email</label><input id="oe${i}" type="email" data-owner="${i}" data-k="email" value="${esc(o.email)}"></div>
+      <div class="f c2"><label for="op${i}">Phone</label><input id="op${i}" type="tel" data-owner="${i}" data-k="phone" value="${esc(o.phone)}"></div></div>
+      <div class="owner-flags"><label class="check"><input type="checkbox" data-owner="${i}" data-k="active" ${o.active !== false ? 'checked' : ''}> In the list</label></div></div>`).join('')}</div>
+    <div class="row-btns"><button class="btn" data-action="set-owner-add">${ICON.plus} Add a person</button><span class="grow"></span><button class="btn primary" data-action="set-owners-save">Save</button></div>`);
 }
 function setTax() {
   const t = CFG.tax;
@@ -1087,9 +1162,9 @@ function collectOwners() {
   const os = clone(CFG.owners || []);
   document.querySelectorAll('[data-owner]').forEach((el) => {
     const o = os[Number(el.dataset.owner)]; const k = el.dataset.k;
-    if (k === 'isDefault') o.isDefault = el.checked; else if (k === 'active') o.active = el.checked; else o[k] = el.value.trim();
+    if (k === 'active') o.active = el.checked; else o[k] = el.value.trim();
   });
-  os.forEach((o) => { if (!o.id) o.id = (o.name || 'person').toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-' + Math.random().toString(36).slice(2, 6); });
+  os.forEach((o) => { delete o.isDefault; if (!o.id) o.id = (o.name || 'person').toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-' + Math.random().toString(36).slice(2, 6); });
   return os.filter((o) => o.name);
 }
 async function settingsAction(a, b) {

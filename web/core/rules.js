@@ -41,7 +41,8 @@ export function evaluate(q) {
   for (const l of calc.lines) if (!l.ok) blockers.push({ field: `line-${l.index}`, text: `${l.part}: ${l.check}` });
   if (!q.customer) blockers.push({ field: 'customer', text: 'Customer legal name' });
   if (!q.quoteDate) blockers.push({ field: 'quoteDate', text: 'Quote date' });
-  if (!q.sfQuote) questions.push({ field: 'sfQuote', text: 'Salesforce quote number (policy: every quote has one, and it goes in the Reference field)' });
+  if (!(q.accountManager && q.accountManager.name)) blockers.push({ field: 'ownerId', text: 'Who the quote is from (account manager, AE or SDR)' });
+  if (!q.sfQuote) questions.push({ field: 'sfQuote', text: 'Salesforce quote number. Not needed to build or review the quote. Policy asks for one on every offer, so add it when it exists; the review email tells BD Operations it is still to come.' });
   if (q.deliveryTerm !== 'FCA') {
     if (!q.shipTo.city || !q.shipTo.state) blockers.push({ field: 'shipTo', text: 'Ship-to city and state' });
     if (!q.shipTo.zip) blockers.push({ field: 'shipTo', text: 'Ship-to ZIP code' });

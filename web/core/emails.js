@@ -1,7 +1,7 @@
 // Email drafts as .eml files. "X-Unsent: 1" makes Outlook open them as a new,
 // editable message with the attachments already in place, ready to send.
 import { money, longDate, pct } from './pricing.js';
-import { addressLines, destination } from './model.js';
+import { addressLines, destination, quoteRef } from './model.js';
 import { paymentText, deliveryHeader } from './docx.js';
 import { CONFLICTS } from './rules.js';
 
@@ -83,7 +83,7 @@ export function shippingStatusText(q, calc) {
 
 export function reviewEmail(q, ev, ctx) {
   const c = ev.calc;
-  const subject = `Quote review: ${q.customer} | ${q.request || q.sfQuote} | ${q.sfQuote} | ${money(c.total)}`;
+  const subject = `Quote review: ${q.customer} | ${q.request || quoteRef(q)} | ${q.sfQuote || quoteRef(q) + ' (no Salesforce quote yet)'} | ${money(c.total)}`;
   const unusual = [];
   if (c.specialApplied) unusual.push('Special price on ' + c.lines.filter((l) => l.special !== null).map((l) => `${l.part} (${money(l.special)}, approved by ${l.approver || 'not named'})`).join(', '));
   if (c.anyFee) unusual.push(`Fee applied (set by ${q.feeSetBy || 'not named'})`);
@@ -110,7 +110,7 @@ export function reviewEmail(q, ev, ctx) {
     '',
     `Please review the attached quote for ${q.customer}. The draft quote and the price calculator are attached.`,
     '',
-    `1. Customer: ${q.customer}${q.division && q.division !== q.customer ? ', ' + q.division : ''}. Contact: ${[q.contact.name, q.contact.title, q.contact.email, q.contact.phone].filter(Boolean).join(', ') || 'not stated'}. Salesforce quote ${q.sfQuote || '(none yet)'}.`,
+    `1. Customer: ${q.customer}${q.division && q.division !== q.customer ? ', ' + q.division : ''}. Contact: ${[q.contact.name, q.contact.title, q.contact.email, q.contact.phone].filter(Boolean).join(', ') || 'not stated'}. ${q.sfQuote ? 'Salesforce quote ' + q.sfQuote + '.' : `No Salesforce quote yet (policy asks for one on every offer); the quote goes out as ${quoteRef(q)} until one is created.`}`,
     `2. Request: ${q.request || 'not stated'}${q.customerRef ? ' (customer reference ' + q.customerRef + ')' : ''}. Answer needed by: ${q.responseDue ? longDate(q.responseDue) : 'not stated'}.`,
     `3. Customer documents: ${docs.length ? docs.join(', ') + ' (in folder 03)' : 'none received with the request; no customer terms, flowdowns or purchase order'}.`,
     `4. Items:\n${linesText(c)}\n   Ship to: ${addressLines(q.shipTo).join(', ')}. Delivery: ${deliveryHeader(q)}. Payment: ${paymentText(q.paymentTerms)}.`,
@@ -146,12 +146,12 @@ function textToHtml(text, calc) {
 }
 
 export function customerEmail(q, ev, ctx) {
-  const subject = `Quotation ${q.sfQuote}${q.customerRef ? ' (' + q.customerRef + ')' : ''} from Advanced Navigation Corp.`;
+  const subject = `Quotation ${quoteRef(q)}${q.customerRef && q.customerRef !== quoteRef(q) ? ' (' + q.customerRef + ')' : ''} from Advanced Navigation Corp.`;
   const am = q.accountManager || {};
   const text = [
     `Dear ${q.contact.name ? q.contact.name.split(' ')[0] : 'Customer'},`,
     '',
-    `Thank you for your request. Please find attached our quotation ${q.sfQuote} for ${q.request || 'your request'}, valid until ${longDate(ev.calc.validUntil)}.`,
+    `Thank you for your request. Please find attached our quotation ${quoteRef(q)} for ${q.request || 'your request'}, valid until ${longDate(ev.calc.validUntil)}.`,
     '',
     "Please note that this quotation is issued by Advanced Navigation Corp., our United States company in Huntsville, Alabama. Purchase orders should be addressed to Advanced Navigation Corp., 301 James Record Road SW, Suite 250, Huntsville, Alabama 35824. Our banking details are in Attachment A, also attached separately.",
     '',

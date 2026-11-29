@@ -13,7 +13,12 @@ const { chromium } = require('playwright'); const path = require('path'); const 
   await page.waitForSelector('#stepper', { timeout: 30000 }); await page.waitForTimeout(4000);
   await page.click('[data-action="use-zip"]'); await page.waitForTimeout(500);
   await page.fill('[data-path="contact.email"]', 'debora.bourgeois@example.com');
-  if (await page.$('#own_email')) { await page.fill('#own_email', 'sean@example.com'); await page.fill('#own_title', 'Sales'); await page.click('[data-action="save-owner"]'); await page.waitForTimeout(800); }
+  // No default sender: the salesperson picks who the quote is from.
+  await page.selectOption('[data-path="ownerId"]', { index: 1 }); await page.waitForTimeout(800);
+  if (await page.$('#own_role')) await page.selectOption('#own_role', 'Account Executive');
+  if (await page.$('#own_email')) await page.fill('#own_email', 'sales.person@example.com');
+  if (await page.$('#own_phone')) await page.fill('#own_phone', '256-555-0100');
+  if (await page.$('[data-action="save-owner"]')) { await page.click('[data-action="save-owner"]'); await page.waitForTimeout(800); }
   await go('items'); await page.click('[data-action="lead-manual"]'); await page.waitForTimeout(300); await page.fill('[data-path="leadTime"]', 'Stock, ships within 1 week after receipt of order'); await page.waitForTimeout(300);
   await go('delivery'); await page.waitForTimeout(6000);
   await go('review'); await page.waitForTimeout(4000); await page.screenshot({ path: `${out}/review.png`, fullPage: true });
