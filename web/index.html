@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>US Quote Desk | Advanced Navigation</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23111a2e'/%3E%3Cpath d='M9 22l7-13 7 13' stroke='%23fff' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="styles.css">
+<script src="vendor/jszip.min.js"></script>
+<script src="vendor/pdf.min.js"></script>
+<script src="vendor/docx-preview.min.js"></script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#/" aria-label="US Quote Desk home">
+    <span class="mark" aria-hidden="true"></span>
+    <span><b>US Quote Desk</b><small>Advanced Navigation Corp.</small></span>
+  </a>
+  <nav class="top-actions">
+    <a class="btn ghost light" href="#/">All quotes</a>
+    <button class="btn light" data-action="new-manual">New quote</button>
+  </nav>
+</header>
+<main id="app" aria-live="polite"></main>
+<div id="toast" role="status" aria-live="polite"></div>
+<dialog id="preview" aria-label="Quote preview">
+  <div class="dlg-head"><b>Quote preview</b><span class="muted" id="preview-note"></span><span class="grow"></span><button class="btn" data-action="print-preview">Print or save as PDF</button><button class="btn ghost" data-action="close-preview">Close</button></div>
+  <div id="preview-body"></div>
+</dialog>
+<script type="module" src="app.js"></script>
+</body>
+</html>

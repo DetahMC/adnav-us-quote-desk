@@ -82,7 +82,7 @@ export function filingInstructions(q, ev, names, version, extra) {
   steps.push(`Open ${SHAREPOINT_HOME} and click Bids (deal files) in the left menu.`);
   steps.push(`Look for the customer folder "${custF}". If it exists, open it. If it does not, click "Upload > Folder" and upload the folder "SharePoint/${custF}" from this ZIP. That creates the customer, division and request folders with all nine numbered folders and every file already in place, and you are done with filing.`);
   steps.push(`If "${custF}" exists, look for the division "${divF}" inside it. If it is missing, upload "SharePoint/${custF}/${divF}" from this ZIP into "${custF}".`);
-  steps.push(`If the division exists, upload "SharePoint/${custF}/${divF}/${reqF}" into it. If a request folder with that name already exists, upload the files folder by folder instead: put each file in the numbered folder of the same name, and replace the blank calculator and bid template copies in 06.`);
+  steps.push(`If the division exists, upload "SharePoint/${custF}/${divF}/${reqF}" into it. If a request folder with that name already exists, upload the files folder by folder instead: put each file in the numbered folder of the same name. Delete only the blank calculator and bid template copies in 06. If an earlier draft of this quote is already there, do not delete it: rename it with "NOT CURRENT " at the front of its name before this quote goes out.`);
   steps.push('Do not open or change any _TEMPLATE folder or file.');
   const files = [
     ['06 Proposal or Quote', names.quoteDocx, 'Draft quote for BD Operations review'],

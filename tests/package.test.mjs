@@ -1,0 +1,152 @@
+// End-to-end package tests on the real Salesforce quote Q-030347 and on
+// variations of it that exercise every conditional part of the template.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import JSZip from 'jszip';
+import { env, read } from './env.mjs';
+import { pdfItems } from './pdfitems.mjs';
+import { parseSalesforceItems } from '../web/core/salesforce.js';
+import { fromSalesforce } from '../web/core/model.js';
+import { buildPackage, NUMBERED_FOLDERS } from '../web/core/package.js';
+import { money } from '../web/core/pricing.js';
+
+const parsed = parseSalesforceItems(await pdfItems(new URL('./fixtures/Q-030347.pdf', import.meta.url).pathname));
+const base = () => {
+  const q = fromSalesforce(parsed.fields, 'Q-030347.pdf', { accountManager: { name: 'Max Van Lancker', title: 'Account Manager', email: 'max.vanlancker@adnav.us' } });
+  q.quoteDate = '2026-11-25';
+  q.shipping = { status: 'confirmed', amount: 125, source: "Beth Barrett's figure" };
+  return q;
+};
+
+function emlAttachments(bytes) {
+  const s = new TextDecoder().decode(bytes);
+  const out = {};
+  const re = /filename="([^"]+)"\r\n\r\n([\s\S]*?)\r\n--/g; let m;
+  while ((m = re.exec(s))) out[m[1]] = Buffer.from(m[2].replace(/\r\n/g, ''), 'base64');
+  return { text: s, attachments: out };
+}
+
+test('Salesforce import reads every field of Q-030347', () => {
+  const f = parsed.fields;
+  assert.equal(f.sfQuote, 'Q-030347');
+  assert.equal(f.customerName, 'Leidos Long Beach');
+  assert.equal(f.contactName, 'Debora Bourgeois');
+  assert.equal(f.shipTo.zip, '39532'); assert.equal(f.shipTo.state, 'MS'); assert.equal(f.shipTo.city, 'Long Beach');
+  assert.equal(f.paymentTermsRaw, 'Prepay'); assert.equal(f.shippingTermsRaw, 'CPT'); assert.equal(f.shippingVia, 'DHL');
+  assert.deepEqual(f.lines.map((l) => [l.part, l.qty, l.sfUnit]), [['GC-POE-CABLE-20M', 1, 160]]);
+  assert.equal(f.sfShipping[0].sfTotal, 286.19, 'Salesforce shipping is captured but kept apart');
+  assert.equal(parsed.missing.length, 0);
+});
+
+test('Leidos package: totals match the output example, everything consistent', async () => {
+  const q = base();
+  const out = await buildPackage(q, env, { salesforcePdf: { name: 'Q-030347.pdf', bytes: read('tests/fixtures/Q-030347.pdf') } });
+  assert.equal(out.ev.calc.total, 307.88);
+  assert.equal(out.ev.calc.duties, 22.88);
+  assert.deepEqual(out.leftovers, [], 'no red template text left');
+  assert.doesNotMatch(out.quoteText, /\[[^\]]*\]/, 'no [placeholder] left in the quote');
+  for (const s of ['$160.00', '$22.88', '$125.00', '$307.88', 'Q-030347', 'Debora Bourgeois', '25 December 2026', 'Payment in advance', 'CPT (Incoterms 2020), Long Beach, Mississippi', 'Accessories: 90 days', 'This request did not include prime contract flowdowns.']) assert.ok(out.quoteText.includes(s), `quote contains ${s}`);
+  assert.doesNotMatch(out.quoteText, /Boreas: three years/, 'warranty lists only products quoted');
+  assert.doesNotMatch(out.quoteText, /Sales or Use Tax \(USD\)/, 'no tax row while tax is unconfirmed');
+  assert.match(out.quoteText, /prices exclude any applicable state or local sales or use tax/);
+  assert.doesNotMatch(out.quoteText, /Any sales or use tax is shown as a separate line/, 'no claim of a tax line that is not there');
+  assert.doesNotMatch(out.quoteText, /286\.19/, 'Salesforce shipping never reaches the quote');
+  // ZIP: nine folders and files in place
+  const z = await JSZip.loadAsync(out.zipBytes);
+  const root = 'SharePoint/Leidos/Leidos Long Beach/Q-030347 GC-POE-CABLE-20M 1 unit/';
+  for (const f of NUMBERED_FOLDERS) assert.ok(z.folder(root + f) && Object.keys(z.files).some((k) => k.startsWith(root + f + '/')), f);
+  const docxInZip = await z.file(root + '06 Proposal or Quote/' + out.names.quoteDocx).async('uint8array');
+  assert.deepEqual(Buffer.from(docxInZip), Buffer.from(out.quoteDocx));
+  // Review email carries the same files as the ZIP
+  const rev = emlAttachments(out.emlFiles[0].bytes);
+  assert.match(rev.text, /^To: sales@adnav\.us/m);
+  assert.match(rev.text, /X-Unsent: 1/);
+  assert.deepEqual(rev.attachments[out.names.quoteDocx], Buffer.from(out.quoteDocx));
+  assert.deepEqual(rev.attachments[out.names.calc], Buffer.from(out.calcXlsx));
+  const body = out.emails[0].text;
+  assert.match(body, /Total: \$307\.88/);
+  assert.match(body, /Sales or use tax: Not confirmed/);
+  assert.doesNotMatch(body, /Sales or use tax: Confirmed/);
+  assert.match(body, /Quick-turn/);
+});
+
+test('FCA removes the shipping line and the shipping sentence', async () => {
+  const q = base(); q.deliveryTerm = 'FCA';
+  const out = await buildPackage(q, env);
+  assert.equal(out.ev.calc.total, 182.88);
+  assert.doesNotMatch(out.quoteText, /Shipping, /);
+  assert.doesNotMatch(out.quoteText, /Shipping from our Huntsville facility/);
+  assert.match(out.quoteText, /FCA \(Free Carrier, Incoterms 2020\)/);
+  assert.ok(!out.emails.some((e) => /Freight request/.test(e.file)), 'no freight request under FCA');
+});
+
+test('DAP, confirmed tax, Net 60 with cost of money, fee, volume price, duty-free', async () => {
+  const q = base();
+  q.deliveryTerm = 'DAP'; q.tax = { status: 'confirmed', amount: '50.00', source: 'Troy Spier' };
+  q.paymentTerms = 'Net 60'; q.paymentApprover = 'Troy Spier'; q.rates.costOfMoneyRate = 0.08;
+  q.lines = [{ part: 'BOREAS-D90-MX5-BLK-EK', qty: 100, desc: 'Boreas D90 kit' }, { part: 'SUBSEA-ANT-2', qty: 150, desc: 'Antenna' }];
+  q.feeDefault = 5; q.feeSetBy = 'Carlos Aguirre';
+  const out = await buildPackage(q, env);
+  const c = out.ev.calc;
+  assert.equal(c.lines[0].unit, Math.round(76223 * 1.05 * 100) / 100, 'volume price plus fee');
+  assert.equal(c.lines[1].vol, null, 'antenna never gets the volume price');
+  assert.ok(c.costOfMoney > 0);
+  assert.match(out.quoteText, /Cost of Money, payment terms of Net 60 days/);
+  assert.match(out.quoteText, /Sales or Use Tax \(USD\) \| \$50\.00/);
+  assert.doesNotMatch(out.quoteText, /prices exclude any applicable/);
+  assert.match(out.quoteText, /DAP \(Delivered at Place, Incoterms 2020\)/);
+  assert.match(out.quoteText, /volume price for 100 or more units/);
+  assert.match(out.quoteText, /Boreas: three years from delivery/);
+  assert.doesNotMatch(out.quoteText, /\[[^\]]*\]/);
+  assert.ok(out.quoteText.includes(money(c.total)));
+  q.dutyFree = true;
+  const out2 = await buildPackage(q, env);
+  assert.equal(out2.ev.calc.duties, 0);
+  assert.doesNotMatch(out2.quoteText, /Duties and Tariffs \(/);
+  assert.match(out2.quoteText, /duties and tariffs are not charged on this quotation/);
+});
+
+test('Customer terms, prototype, budgetary, flowdowns: full bid with renumbered sections', async () => {
+  const q = base();
+  q.terms = 'customer'; q.customerTermsDoc = 'Leidos Terms LGL-50 Rev F, 1 June 2026';
+  q.exceptions = [{ clause: '12 Liability', change: 'Cap at order value', reason: 'Commercial item' }];
+  q.prototype = true; q.prototypeProduct = 'Chimera Air Release 2';
+  q.budgetary = true; q.budgetaryText = '50 units in 2027: $150.00 each.';
+  q.flowdowns = 'FAR 52.204-21 noted.';
+  q.acceptanceBlock = true;
+  const out = await buildPackage(q, env);
+  assert.equal(out.ev.path, 'full');
+  const t = out.quoteText;
+  assert.match(t, /^4\. Exceptions to customer terms/m);
+  assert.match(t, /\(a\) 12 Liability/);
+  assert.match(t, /^5\. Special terms for prototype units/m);
+  assert.match(t, /^6\. Prime contract flowdowns/m);
+  assert.match(t, /FAR 52\.204-21 noted\./);
+  assert.match(t, /^7\. Contacts/m);
+  assert.match(t, /with the exceptions in Section 4/);
+  assert.match(t, /BUDGETARY PRICING FOR PLANNING PURPOSES ONLY/);
+  assert.match(t, /50 units in 2027/);
+  assert.match(t, /Accepted for and on behalf of Leidos Long Beach/);
+  assert.doesNotMatch(t, /\[[^\]]*\]/);
+  assert.deepEqual(out.leftovers, []);
+  const z = await JSZip.loadAsync(out.zipBytes);
+  assert.ok(Object.keys(z.files).some((k) => k.includes('05 Compliance Matrix and Exceptions/') && k.endsWith('.txt')));
+  assert.match(out.gate4, /Path: full bid/);
+});
+
+test('Standard quote without prototype drops the Section 5 reference and renumbers', async () => {
+  const out = await buildPackage(base(), env);
+  assert.doesNotMatch(out.quoteText, /Section 5 applies/);
+  assert.match(out.quoteText, /^4\. Prime contract flowdowns/m);
+  assert.match(out.quoteText, /^5\. Contacts/m);
+  assert.doesNotMatch(out.quoteText, /Accepted for and on behalf/);
+});
+
+test('Approvals are void after any change', async () => {
+  const { contentHash, approvalStatus } = await import('../web/core/rules.js');
+  const q = base();
+  q.approvals = [{ key: 'bdops', by: 'Dominic Day', date: '2026-11-25', hash: contentHash(q) }];
+  assert.equal(approvalStatus(q)[0].valid, true);
+  q.lines[0].qty = 2;
+  assert.equal(approvalStatus(q)[0].valid, false);
+});

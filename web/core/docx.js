@@ -196,6 +196,11 @@ export function fillTemplate(doc, header, q, ev) {
         const next = r.nextSibling; if (next && isRed(next)) remove(next);
       }
     }
+    if (!(calc.taxConfirmed !== null && calc.taxConfirmed > 0)) {
+      // No tax row on the quote: don't claim one is shown.
+      const r = rs.find((x) => text(x).includes('Any sales or use tax is shown as a separate line.'));
+      if (r) setText(r, text(r).replace('Any sales or use tax is shown as a separate line.', 'Prices exclude sales or use tax, as set out below.'));
+    }
     resolveRed(opening, generic);
     replaceInRuns(opening, '  ', ' ');
   }

@@ -83,7 +83,7 @@ export function evaluate(q) {
   approvals.unshift({ who: 'BD Operations (sales@adnav.us)', what: 'Review and approval of every quote before it is sent', always: true });
   if (path === 'quick') approvals.splice(1, 0, { who: GATE4_QUICK.join(', ').replace(/, ([^,]*)$/, ' or $1'), what: 'Gate 4 sign-off (quick-turn: Gates 1 to 3 waived)', always: true });
   else approvals.splice(1, 0, { who: 'US President or delegate (Mike Cohen)', what: `Gates 3 and 4 (full bid path: ${fullReasons.join('; ')})`, always: true });
-  if (calc.over1M) approvals.push({ who: 'US President', what: 'Gate 4 approval for a quote over US$1 million' });
+  if (calc.over1M) approvals.push({ who: 'US President and the US board', what: 'Gate 4 approval for a quote over US$1 million' });
 
   return { calc, blockers, questions, approvals, info, path, fullReasons, ready: blockers.length === 0 };
 }

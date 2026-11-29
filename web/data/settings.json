@@ -1,0 +1,24 @@
+{
+  "_about": "Central settings for every salesperson. Edit this file (or ask your developer) instead of asking salespeople to enter these on each quote.",
+  "directory": {
+    "beth": "",
+    "troy": "",
+    "salesReview": "sales@adnav.us"
+  },
+  "rates": {
+    "dutyRegular": 0.018,
+    "duty301": 0.125,
+    "validityDays": 30,
+    "costOfMoneyRate": null,
+    "rateConfirmedOn": ""
+  },
+  "tax": {
+    "_about": "registeredStates: two-letter codes of states where Advanced Navigation Corp. is registered to collect sales tax (from Finance). Leave null until Finance confirms; quotes then use the standard tax wording and ask Troy.",
+    "registeredStates": null,
+    "shippingTaxableStates": []
+  },
+  "shipping": {
+    "originZip": "35824",
+    "fedexEnabled": false
+  }
+}
