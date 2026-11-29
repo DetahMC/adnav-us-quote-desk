@@ -1,0 +1,19 @@
+{
+  "name": "adnav-us-quote-desk",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "AdNav US Quote Desk: turns a Salesforce quote or typed details into the full approval and filing package.",
+  "scripts": {
+    "start": "node server/server.js",
+    "test": "node --test tests/",
+    "vendor": "node tools/vendor.js"
+  },
+  "engines": { "node": ">=20" },
+  "dependencies": {},
+  "devDependencies": {
+    "@xmldom/xmldom": "0.8.10",
+    "jszip": "3.10.1",
+    "pdfjs-dist": "3.11.174"
+  }
+}

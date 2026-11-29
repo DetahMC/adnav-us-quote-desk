@@ -1,0 +1,192 @@
+// Reads a Salesforce quote PDF (the layout of Q-030347) into quote fields.
+// Input: text items from pdf.js, [{page, x, y, str}] with y measured upward.
+// Every field that is found is returned; anything not found is listed in
+// `missing`, so the UI can say exactly what it could not read.
+
+const US_STATES = {
+  AL: 'Alabama', AK: 'Alaska', AZ: 'Arizona', AR: 'Arkansas', CA: 'California', CO: 'Colorado', CT: 'Connecticut', DE: 'Delaware', DC: 'District of Columbia', FL: 'Florida', GA: 'Georgia', HI: 'Hawaii', ID: 'Idaho', IL: 'Illinois', IN: 'Indiana', IA: 'Iowa', KS: 'Kansas', KY: 'Kentucky', LA: 'Louisiana', ME: 'Maine', MD: 'Maryland', MA: 'Massachusetts', MI: 'Michigan', MN: 'Minnesota', MS: 'Mississippi', MO: 'Missouri', MT: 'Montana', NE: 'Nebraska', NV: 'Nevada', NH: 'New Hampshire', NJ: 'New Jersey', NM: 'New Mexico', NY: 'New York', NC: 'North Carolina', ND: 'North Dakota', OH: 'Ohio', OK: 'Oklahoma', OR: 'Oregon', PA: 'Pennsylvania', RI: 'Rhode Island', SC: 'South Carolina', SD: 'South Dakota', TN: 'Tennessee', TX: 'Texas', UT: 'Utah', VT: 'Vermont', VA: 'Virginia', WA: 'Washington', WV: 'West Virginia', WI: 'Wisconsin', WY: 'Wyoming', PR: 'Puerto Rico',
+};
+export { US_STATES };
+const STATE_BY_NAME = Object.fromEntries(Object.entries(US_STATES).map(([k, v]) => [v.toLowerCase(), k]));
+export function stateCode(s) {
+  if (!s) return '';
+  const t = s.trim();
+  if (US_STATES[t.toUpperCase()]) return t.toUpperCase();
+  return STATE_BY_NAME[t.toLowerCase()] || '';
+}
+
+const MON = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, sept: 9, oct: 10, nov: 11, dec: 12 };
+export function parseDate(s) {
+  if (!s) return '';
+  let m = /^(\d{1,2})[ -]([A-Za-z]{3,9})[ -,]*(\d{4})$/.exec(s.trim());
+  if (m) { const mo = MON[m[2].slice(0, 4).toLowerCase()] || MON[m[2].slice(0, 3).toLowerCase()]; if (mo) return iso(+m[3], mo, +m[1]); }
+  m = /^([A-Za-z]{3,9}) (\d{1,2}),? (\d{4})$/.exec(s.trim());
+  if (m) { const mo = MON[m[1].slice(0, 3).toLowerCase()]; if (mo) return iso(+m[3], mo, +m[2]); }
+  m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s.trim());
+  if (m) return iso(+m[3], +m[1], +m[2]);
+  m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s.trim());
+  if (m) return s.trim();
+  return '';
+}
+const iso = (y, m, d) => `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+const money = (s) => { const n = Number(String(s).replace(/[$,%\s]/g, '')); return Number.isFinite(n) ? n : null; };
+
+// "Long Beach, Mississippi, 39532" / "Huntsville, AL 35824" / "Austin, TX, 78701-1234"
+export function parseCityLine(line) {
+  const m = /^(.+?),\s*([A-Za-z .]+?),?\s+(\d{5})(?:-\d{4})?$/.exec((line || '').trim());
+  if (!m) return null;
+  const st = stateCode(m[2]);
+  if (!st) return null;
+  return { city: m[1].trim(), state: st, zip: m[3] };
+}
+
+/** Group items into lines (same page, y within 2pt), top to bottom, left to right. */
+function toLines(items) {
+  const sorted = [...items].filter((i) => i.str && i.str.trim()).sort((a, b) => a.page - b.page || b.y - a.y || a.x - b.x);
+  const lines = [];
+  for (const it of sorted) {
+    const last = lines[lines.length - 1];
+    if (last && last.page === it.page && Math.abs(last.y - it.y) <= 2) last.items.push(it);
+    else lines.push({ page: it.page, y: it.y, items: [it] });
+  }
+  for (const l of lines) { l.items.sort((a, b) => a.x - b.x); l.text = l.items.map((i) => i.str.trim()).join(' '); }
+  return lines;
+}
+
+function addressBlock(rawLines) {
+  const lines = rawLines.map((s) => s.trim()).filter(Boolean);
+  const out = { lines, name: '', street: [], city: '', state: '', zip: '', country: '' };
+  let idx = lines.length - 1;
+  if (idx >= 0 && /^(United States|USA|US|United States of America)$/i.test(lines[idx])) { out.country = 'United States'; idx--; }
+  else if (idx >= 0 && !parseCityLine(lines[idx])) { out.country = lines[idx]; idx--; }
+  if (idx >= 0) {
+    const c = parseCityLine(lines[idx]);
+    if (c) { Object.assign(out, c); idx--; }
+  }
+  out.body = lines.slice(0, idx + 1); // name lines + street lines
+  return out;
+}
+
+export function parseSalesforceItems(items) {
+  const lines = toLines(items);
+  const all = items.filter((i) => i.str && i.str.trim());
+  const found = {};
+  const missing = [];
+  const warnings = [];
+
+  const label = (re) => all.find((i) => re.test(i.str.trim()));
+  // Value printed to the right of a label on the same line, before the next label column.
+  const valueRight = (lab, maxX) => {
+    if (!lab) return '';
+    const same = all.filter((i) => i.page === lab.page && Math.abs(i.y - lab.y) <= 2 && i.x > lab.x + 5 && i.x < maxX)
+      .sort((a, b) => a.x - b.x);
+    return same.map((i) => i.str.trim()).join(' ').trim();
+  };
+
+  const isSF = all.some((i) => /^Quote #:?$/.test(i.str.trim())) || all.some((i) => /Quote \(USD\)/.test(i.str));
+  if (!isSF) return { ok: false, error: 'This does not look like a Salesforce quote PDF (no "Quote #" field found).', fields: {}, missing: [], warnings: [] };
+
+  const right = label(/^(Shipping Terms:|Shipping via:)$/);
+  const rightColX = right ? right.x - 5 : 290;
+  const get = (re, col) => { const l = label(re); return valueRight(l, col === 'left' ? rightColX : 1e9); };
+
+  found.sfQuote = get(/^Quote #:$/, 'left');
+  found.issued = parseDate(get(/^Issued:$/, 'left'));
+  found.validUntil = parseDate(get(/^Valid Until:$/, 'left'));
+  found.paymentTermsRaw = get(/^Payment Terms:$/, 'left');
+  found.shippingTermsRaw = get(/^Shipping Terms:$/);
+  found.shippingVia = get(/^Shipping via:$/);
+  found.shippingNotes = get(/^Shipping Notes:$/);
+  const cur = all.find((i) => /^Quote \((\w{3})\)$/.test(i.str.trim()));
+  found.currency = cur ? /\((\w{3})\)/.exec(cur.str)[1] : '';
+
+  // Bill To / Ship To blocks: between the "Bill To:" line and the "Quote (USD)" line.
+  const billLab = label(/^Bill To:?$/);
+  const shipLab = label(/^Ship To:?$/);
+  const quoteHdr = cur || label(/^Quote #:$/);
+  if (billLab && quoteHdr) {
+    const splitX = shipLab ? shipLab.x - 5 : 290;
+    const block = all.filter((i) => i.page === billLab.page && i.y <= billLab.y + 2 && i.y > quoteHdr.y + 2 && !/^(Bill To:?|Ship To:?)$/.test(i.str.trim()));
+    const col = (fn) => toLines(block.filter(fn)).map((l) => l.text);
+    const bill = col((i) => i.x < splitX);
+    const ship = col((i) => i.x >= splitX);
+    found.billTo = addressBlock(bill);
+    found.shipTo = addressBlock(ship);
+    // Salesforce prints the contact above the company on Bill To only.
+    const company = found.shipTo.body[0] || '';
+    if (found.billTo.body.length >= 2 && found.billTo.body[1] === company) {
+      found.contactName = found.billTo.body[0];
+      found.customerName = company;
+    } else if (found.billTo.body.length >= 2 && found.billTo.body.length > found.shipTo.body.length) {
+      found.contactName = found.billTo.body[0];
+      found.customerName = found.billTo.body[1];
+    } else {
+      found.customerName = company || found.billTo.body[0] || '';
+    }
+  }
+
+  // Line items
+  const items_ = [];
+  let shippingLines = [];
+  const hdrLines = lines.filter((l) => /\bQty\b/.test(l.text) && /\bCode\b/.test(l.text) && /Description/.test(l.text));
+  for (const hdr of hdrLines) {
+    const pos = (re) => { const i = hdr.items.find((x) => re.test(x.str.trim())); return i ? i.x : null; };
+    const qtyX = pos(/^Qty$/), codeX = pos(/^Code$/), descX = pos(/^Description$/), unitX = pos(/^Unit Price$/), discX = pos(/^Disc\.?$/), totX = pos(/^Total Price$/);
+    if ([qtyX, codeX, descX, unitX].some((v) => v === null)) continue;
+    const b1 = unitX - 12; // description ends
+    const b2 = discX !== null ? (unitX + discX) / 2 : unitX + 60;
+    const b3 = totX !== null ? (discX !== null ? (discX + totX) / 2 : (unitX + totX) / 2) : 1e9;
+    const after = lines.filter((l) => l.page === hdr.page && l.y < hdr.y - 1);
+    for (const l of after) {
+      if (/Subtotal|Plus Tax|Total Inc Tax|Terms and Conditions|Page \d/i.test(l.text)) break;
+      const q = l.items.find((i) => i.x < codeX - 2 && /^\d+(\.\d+)?$/.test(i.str.trim()));
+      const code = l.items.filter((i) => i.x >= codeX - 2 && i.x < descX - 2).map((i) => i.str.trim()).join('');
+      const desc = l.items.filter((i) => i.x >= descX - 2 && i.x < b1).map((i) => i.str.trim()).join(' ');
+      const unit = l.items.filter((i) => i.x >= b1 && i.x < b2).map((i) => i.str.trim()).join('');
+      const disc = l.items.filter((i) => i.x >= b2 && i.x < b3).map((i) => i.str.trim()).join('');
+      const tot = l.items.filter((i) => i.x >= b3).map((i) => i.str.trim()).join('');
+      if (q && code) {
+        const row = { qty: Number(q.str), part: code, desc, sfUnit: money(unit), sfDisc: money(disc), sfTotal: money(tot) };
+        if (/^(SHIPPING|FREIGHT)/i.test(code)) shippingLines.push(row); else items_.push(row);
+      } else if (!q && !code && desc && (items_.length || shippingLines.length)) {
+        const target = items_[items_.length - 1];
+        if (target) target.desc = (target.desc + ' ' + desc).trim();
+      }
+    }
+  }
+  found.lines = items_;
+  found.sfShipping = shippingLines;
+  const tline = (re) => { const l = lines.find((x) => re.test(x.text)); if (!l) return null; const n = l.items.filter((i) => /^[\d,]+\.\d{2}$/.test(i.str.trim())); return n.length ? money(n[n.length - 1].str) : null; };
+  found.sfSubtotal = tline(/Subtotal Exc Tax/);
+  found.sfTax = tline(/Plus Tax/);
+  found.sfTotal = tline(/Total Inc Tax/);
+
+  // Sanity: the parsed lines must add up to Salesforce's own subtotal.
+  const sum = [...items_, ...shippingLines].reduce((s, r) => s + (r.sfTotal || 0), 0);
+  if (found.sfSubtotal !== null && Math.abs(sum - found.sfSubtotal) > 0.01) {
+    warnings.push(`The line totals read from the PDF add up to ${sum.toFixed(2)}, but Salesforce's subtotal says ${found.sfSubtotal.toFixed(2)}. Some lines may not have been read; check the items.`);
+  }
+
+  for (const [k, name] of [['sfQuote', 'Quote number'], ['customerName', 'Customer name'], ['lines', 'Line items'], ['shipTo', 'Ship-to address']]) {
+    const v = found[k];
+    if (!v || (Array.isArray(v) && !v.length)) missing.push(name);
+  }
+  if (found.shipTo && !found.shipTo.zip) missing.push('Ship-to ZIP code');
+  return { ok: missing.length === 0 || (found.lines && found.lines.length > 0), fields: found, missing, warnings };
+}
+
+// Map raw Salesforce values onto our option lists.
+export function normalizePayment(raw) {
+  const s = (raw || '').toLowerCase();
+  const m = /net\s*(\d{2})/.exec(s);
+  if (m) return `Net ${m[1]}`;
+  if (/prepa|advance|cia|cash in advance/.test(s)) return 'Prepay';
+  return '';
+}
+export function normalizeDelivery(raw) {
+  const s = (raw || '').toUpperCase();
+  if (/FCA|EXW|CUSTOMER ACCOUNT|COLLECT/.test(s)) return 'FCA';
+  if (/DAP|DDP|FOB DEST/.test(s)) return 'DAP';
+  if (/CPT|CIP|FOB ORIGIN|PREPAID/.test(s)) return 'CPT';
+  return '';
+}

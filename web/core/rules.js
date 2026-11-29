@@ -1,0 +1,107 @@
+// Business rules from the US Pricing and Bid Policy v1, the Quote Filing Guide,
+// the Quote Desk Guide and the calculator. Everything a salesperson would
+// otherwise have to know is decided here.
+import { calculate, money, paymentDays, isService } from './pricing.js';
+
+export const GATE4_QUICK = ['Dominic Day', 'Carlos Aguirre', 'Ted Evans', 'Mike Cohen'];
+export const EARLIER_PRICE_GROUP = 'Mike Cohen, Dominic Day, Troy Spier and Chuck Matheny';
+
+// Where the written policy and the workbook disagree, the site follows the
+// rule below and says so in the review email. (Policy says leadership resolves
+// conflicts; these are the documented interim choices.)
+export const CONFLICTS = [
+  { id: 'fee-base', topic: 'Fee base', rule: 'The calculator applies a fee to the price it selected (volume or special price when one applies). Policy section 3 says the fee goes on the full starting price. The site follows the calculator, and the review email flags any quote that has both a fee and a volume or special price.' },
+  { id: 'earlier-price', topic: 'Earlier prices', rule: 'The workbook honors an earlier price quoted within 31 days of the quote date. Policy section 7 says October 2026 or later. The site honors it only when both are true. Otherwise it treats the earlier price as needing approval from Mike Cohen, Dominic Day, Troy Spier and Chuck Matheny.' },
+  { id: 'accessory-volume', topic: 'Accessories with a volume price', rule: 'The price list has a lower volume price for BOR-VIB-PLATE-1 and SUBSEA-ANT-2, but policy says accessories and antennas are never discounted. The site always quotes these at full price.' },
+  { id: 'approvers', topic: 'Special price approvers', rule: 'The calculator names Troy Spier, Mike Cohen, Ted Evans or Carlos. Policy section 11 also lists Chuck Matheny. The site accepts any of the five.' },
+  { id: 'chimera-air', topic: 'Chimera Air tariff code', rule: 'The tariff code for Chimera Air is still open (9014.80.40.00 or 9014.20). Quotes with Chimera parts ask Beth Barrett to confirm the code.' },
+];
+
+export function isFullPath(q, calc) {
+  const reasons = [];
+  if (q.terms === 'customer') reasons.push('the customer sent its own terms');
+  if ((q.exceptions || []).length) reasons.push('exceptions to customer terms');
+  if (q.flowdowns && q.flowdowns.trim()) reasons.push('prime contract flowdowns');
+  if (q.prototype || calc.lines.some((l) => l.family === 'prototype')) reasons.push('prototype or development units');
+  if (calc.lines.some((l) => isService(l.part))) reasons.push('services in the quote');
+  if (q.nonCatalog) reasons.push(q.nonCatalogReason || 'development, services, data deliverables, a new certification, a formal RFP, white paper or multi-year agreement');
+  return reasons;
+}
+
+/** Everything the UI and the outputs need to know about what is done and what is not. */
+export function evaluate(q) {
+  const calc = calculate(q);
+  const blockers = [];   // must be fixed before review (C46 "Ready")
+  const questions = [];  // things only a person can answer
+  const approvals = [];  // human approvals that must be obtained
+  const info = [];       // decided automatically, for the record
+
+  const lineCount = calc.lines.length;
+  if (!lineCount) blockers.push({ field: 'lines', text: 'Add at least one item.' });
+  for (const l of calc.lines) if (!l.ok) blockers.push({ field: `line-${l.index}`, text: `${l.part}: ${l.check}` });
+  if (!q.customer) blockers.push({ field: 'customer', text: 'Customer legal name' });
+  if (!q.quoteDate) blockers.push({ field: 'quoteDate', text: 'Quote date' });
+  if (!q.sfQuote) questions.push({ field: 'sfQuote', text: 'Salesforce quote number (policy: every quote has one, and it goes in the Reference field)' });
+  if (q.deliveryTerm !== 'FCA') {
+    if (!q.shipTo.city || !q.shipTo.state) blockers.push({ field: 'shipTo', text: 'Ship-to city and state' });
+    if (!q.shipTo.zip) blockers.push({ field: 'shipTo', text: 'Ship-to ZIP code' });
+    if (q.shipping.status !== 'confirmed') blockers.push({ field: 'shipping', text: q.deliveryTerm === 'DAP' ? 'Freight figure including transit insurance (DAP)' : 'Freight figure, Huntsville to customer' });
+  }
+  const days = paymentDays(q.paymentTerms);
+  if (days > 45) approvals.push({ who: 'Troy Spier, Mike Cohen, Ted Evans, Carlos Aguirre or Chuck Matheny', what: `Payment terms of ${q.paymentTerms}`, field: 'paymentApprover', have: q.paymentApprover });
+  if (days > 45 && !q.paymentApprover) blockers.push({ field: 'paymentApprover', text: `Who approved ${q.paymentTerms}?` });
+  if (q.earlierPrice) {
+    if (!q.earlierPriceDate) blockers.push({ field: 'earlierPriceDate', text: 'Date of the earlier price' });
+    else {
+      const age = calc.earlierPriceAgeDays;
+      const octOK = q.earlierPriceDate >= '2026-10-01';
+      if (age !== null && age <= 31 && octOK) info.push(`The earlier price is ${age} days old, so it can be honored once. Enter it as a special price; BD Operations approves it in the review.`);
+      else approvals.push({ who: EARLIER_PRICE_GROUP, what: `Honoring an earlier price from ${q.earlierPriceDate} (${age} days old). Otherwise quote current pricing.` });
+    }
+  }
+  const feeSet = calc.anyFee;
+  if (feeSet && !q.feeSetBy) blockers.push({ field: 'feeSetBy', text: 'Who set the fee (Carlos or Ted)?' });
+  for (const l of calc.lines) if (l.special !== null) approvals.push({ who: l.approver || 'Troy Spier, Mike Cohen, Ted Evans, Carlos Aguirre or Chuck Matheny', what: `Special price ${money(l.special)} for ${l.part} (list ${money(l.start)})`, have: l.approver });
+  if (feeSet && (calc.volumeApplied || calc.specialApplied)) info.push('This quote has a fee and a volume or special price. The fee was applied to the selected price, as the calculator does. BD Operations confirms in the review.');
+  if (q.tax.status === 'unresolved') info.push('Sales tax is not confirmed, so the quote uses the standard tax wording ("Prices exclude any applicable state or local sales or use tax..."). Troy Spier approves that wording in the review.');
+  if (q.terms === 'agreed' && !q.agreedTerms) blockers.push({ field: 'agreedTerms', text: 'Name, revision and date of the agreed terms (Leah Hess confirms)' });
+  if (q.terms === 'customer') {
+    if (!q.customerTermsDoc) blockers.push({ field: 'customerTermsDoc', text: "Customer's terms: document name, revision and date" });
+    approvals.push({ who: 'Leah Hess and Alli Martin (terms check, via sales@adnav.us)', what: 'Terms check on the customer terms before the quote goes out' });
+    if ((q.exceptions || []).some((e) => e.legal)) approvals.push({ who: 'US counsel (Chris Lockwood), through BD Operations', what: 'Exceptions with legal effect' });
+  }
+  if (q.prototype && !q.prototypeProduct) blockers.push({ field: 'prototypeProduct', text: 'Which product is the prototype?' });
+  if (q.prototype) approvals.push({ who: 'Australia (run price) and Carlos or Ted (any fee)', what: 'Prototype unit price' });
+  if (!q.leadTime) questions.push({ field: 'leadTime', text: 'Lead time (Chuck Matheny or Elizabeth Gomez). The quote says "To be confirmed" until it is entered.' });
+  if (calc.lines.some((l) => /^CHIMERA-AIR/.test(l.part))) approvals.push({ who: 'Beth Barrett', what: 'Confirm the tariff code for Chimera Air (9014.80.40.00 or 9014.20)' });
+  if (!q.rates.rateConfirmedOn || q.rates.rateConfirmedOn !== q.quoteDate) questions.push({ field: 'rateConfirmedOn', text: `Duties and tariffs rate (${(calc.dutyRate * 100).toFixed(1)}%) confirmed by Beth Barrett for the quote date`, soft: true });
+  if (days > 45 && !calc.costOfMoneyRateSet) info.push('The cost of money rate is not set yet (Troy Spier or Mike Cohen), so no charge is added.');
+  if (q.dutyFree) info.push('Duty-free entry under DFARS 252.225-7013 is applied. Beth Barrett and BD Operations confirm eligibility.');
+
+  const fullReasons = isFullPath(q, calc);
+  const path = fullReasons.length ? 'full' : 'quick';
+  approvals.unshift({ who: 'BD Operations (sales@adnav.us)', what: 'Review and approval of every quote before it is sent', always: true });
+  if (path === 'quick') approvals.splice(1, 0, { who: GATE4_QUICK.join(', ').replace(/, ([^,]*)$/, ' or $1'), what: 'Gate 4 sign-off (quick-turn: Gates 1 to 3 waived)', always: true });
+  else approvals.splice(1, 0, { who: 'US President or delegate (Mike Cohen)', what: `Gates 3 and 4 (full bid path: ${fullReasons.join('; ')})`, always: true });
+  if (calc.over1M) approvals.push({ who: 'US President', what: 'Gate 4 approval for a quote over US$1 million' });
+
+  return { calc, blockers, questions, approvals, info, path, fullReasons, ready: blockers.length === 0 };
+}
+
+// Stable fingerprint of everything that changes the quote content.
+// Approvals carry the hash they were given against, so any later edit voids them.
+export function contentHash(q) {
+  const { approvals, id, createdAt, notes, ...rest } = q;
+  const s = JSON.stringify(rest, Object.keys(flatten(rest)).sort());
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return (h >>> 0).toString(16).padStart(8, '0');
+}
+function flatten(o, p = '', out = {}) {
+  if (o && typeof o === 'object') { for (const k of Object.keys(o)) { out[k] = 1; flatten(o[k], k, out); } }
+  return out;
+}
+export function approvalStatus(q) {
+  const h = contentHash(q);
+  return (q.approvals || []).map((a) => ({ ...a, valid: a.hash === h }));
+}

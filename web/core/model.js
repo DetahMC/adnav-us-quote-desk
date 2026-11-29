@@ -1,0 +1,138 @@
+// The quote record. Salesforce uploads and manual entry both produce this
+// shape, and every output (Word, Excel, emails, filing) reads only from it.
+import { normalizeDelivery, normalizePayment, parseCityLine } from './salesforce.js';
+import { DEFAULT_RATES } from './pricing.js';
+
+export function todayISO(d = new Date()) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+export function newQuote(settings = {}) {
+  return {
+    id: 'q_' + Math.random().toString(36).slice(2, 10),
+    createdAt: new Date().toISOString(),
+    source: 'manual',            // 'salesforce' | 'manual'
+    sourceFileName: '',
+    sfQuote: '', sfIssued: '', sfPaymentRaw: '', sfShippingRaw: '', sfShipping: [], sfTax: null, sfSubtotal: null,
+    customer: '',                // legal name on the quote ("Prepared For")
+    customerFolder: '',          // SharePoint customer folder
+    division: '',                // SharePoint division folder
+    requestFolder: '',           // SharePoint request folder
+    existingRequest: false,      // request folder already exists in SharePoint
+    contact: { name: '', title: '', email: '', phone: '' },
+    billTo: { company: '', street: [], city: '', state: '', zip: '', country: 'United States', phone: '' },
+    shipTo: { company: '', street: [], city: '', state: '', zip: '', country: 'United States', phone: '' },
+    customerRef: '',             // customer's own reference / RFQ number
+    request: '',                 // request title shown on the quote
+    requestDate: '',
+    responseDue: '',
+    program: '',
+    dpas: '',
+    quoteDate: todayISO(),
+    preparedBy: settings.preparedBy || '',
+    accountManager: settings.accountManager || { name: '', title: '', email: '', phone: '' },
+    secondContact: settings.secondContact || { name: '', title: '', email: '' },
+    deliveryTerm: 'CPT',
+    shipVia: '',
+    dutyFree: false,
+    paymentTerms: 'Net 30',
+    paymentApprover: '',
+    earlierPrice: false,
+    earlierPriceDate: '',
+    feeDefault: '',
+    feeSetBy: '',
+    lines: [],
+    shipping: { status: 'unresolved', amount: '', source: '', note: '' }, // 'confirmed' | 'estimate' | 'unresolved'
+    tax: { status: 'unresolved', amount: '', source: '', note: '', rate: null }, // 'confirmed' | 'exempt' | 'not-collected' | 'wording' | 'unresolved'
+    rates: { ...DEFAULT_RATES, ...(settings.rates || {}) },
+    leadTime: settings.defaultLeadTime || '',
+    terms: 'standard',           // 'standard' | 'agreed' | 'customer'
+    agreedTerms: '', agreedTermsDate: '',
+    customerTermsDoc: '',
+    exceptions: [],              // [{clause, change, reason}]
+    flowdowns: '',               // '' = none
+    prototype: false, prototypeProduct: '',
+    budgetary: false, budgetaryText: '',
+    acceptanceBlock: false,
+    nonCatalog: false,           // development, services, data deliverable, new certification, RFP...
+    nonCatalogReason: '',
+    approvals: [],               // [{gate, by, date, evidence, hash}]
+    notes: '',
+  };
+}
+
+export function fromSalesforce(fields, fileName, settings = {}) {
+  const q = newQuote(settings);
+  q.source = 'salesforce';
+  q.sourceFileName = fileName || '';
+  q.sfQuote = fields.sfQuote || '';
+  q.sfIssued = fields.issued || '';
+  q.sfPaymentRaw = fields.paymentTermsRaw || '';
+  q.sfShippingRaw = [fields.shippingTermsRaw, fields.shippingVia].filter(Boolean).join(' via ');
+  q.sfShipping = fields.sfShipping || [];
+  q.sfTax = fields.sfTax ?? null;
+  q.sfSubtotal = fields.sfSubtotal ?? null;
+  q.customer = fields.customerName || '';
+  q.contact.name = fields.contactName || '';
+  const bill = fields.billTo || {};
+  const ship = fields.shipTo || {};
+  const billBody = (bill.body || []).slice();
+  if (q.contact.name && billBody[0] === q.contact.name) billBody.shift();
+  q.billTo = { company: billBody[0] || q.customer, street: billBody.slice(1), city: bill.city || '', state: bill.state || '', zip: bill.zip || '', country: bill.country || 'United States', phone: '' };
+  const shipBody = (ship.body || []).slice();
+  q.shipTo = { company: shipBody[0] || q.customer, street: shipBody.slice(1), city: ship.city || '', state: ship.state || '', zip: ship.zip || '', country: ship.country || 'United States', phone: '' };
+  q.deliveryTerm = normalizeDelivery(fields.shippingTermsRaw) || 'CPT';
+  q.shipVia = fields.shippingVia || '';
+  q.paymentTerms = normalizePayment(fields.paymentTermsRaw) || 'Net 30';
+  q.lines = (fields.lines || []).map((l) => ({ part: l.part, desc: l.desc, qty: l.qty, specialPrice: '', approver: '', fee: '', accessory: null, sfUnit: l.sfUnit, sfDisc: l.sfDisc }));
+  deriveNames(q);
+  return q;
+}
+
+/** Fill folder names and request title from what we know, without overwriting edits. */
+export function deriveNames(q) {
+  const city = q.shipTo.city || '';
+  if (!q.customerFolder && q.customer) {
+    const re = city ? new RegExp('\\s+' + city.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$', 'i') : null;
+    q.customerFolder = re && re.test(q.customer) ? q.customer.replace(re, '').trim() : q.customer;
+  }
+  if (!q.division && q.customer) q.division = q.customer;
+  if (!q.request) q.request = defaultRequestTitle(q);
+  if (!q.requestFolder) q.requestFolder = defaultRequestFolder(q);
+  return q;
+}
+
+export function mainLine(q) {
+  const ls = (q.lines || []).filter((l) => l.part);
+  return ls[0] || null;
+}
+export function defaultRequestTitle(q) {
+  const m = mainLine(q);
+  const ref = q.customerRef || q.sfQuote;
+  if (!m) return ref ? `${ref} quote request` : '';
+  return `${q.customerRef ? q.customerRef + ' ' : ''}${m.part} quote request`.trim();
+}
+export function defaultRequestFolder(q) {
+  const m = mainLine(q);
+  const ref = q.customerRef || q.sfQuote || 'Quote';
+  if (!m) return ref;
+  const total = (q.lines || []).filter((l) => l.part === m.part).reduce((s, l) => s + Number(l.qty || 0), 0);
+  const more = (q.lines || []).filter((l) => l.part).length > 1 ? ' and more' : '';
+  return `${ref} ${m.part} ${total} ${total === 1 ? 'unit' : 'units'}${more}`.replace(/[\\/:*?"<>|#%]/g, '-');
+}
+
+export function addressLines(a, { includeCompany = true } = {}) {
+  const out = [];
+  if (includeCompany && a.company) out.push(a.company);
+  for (const s of a.street || []) if (s) out.push(s);
+  const cityLine = [a.city, [stateName(a.state), a.zip].filter(Boolean).join(', ')].filter(Boolean).join(', ');
+  if (cityLine) out.push(cityLine);
+  if (a.country) out.push(a.country);
+  return out;
+}
+import { US_STATES } from './salesforce.js';
+export function stateName(code) { return US_STATES[code] || code || ''; }
+export function destination(q) { // "Long Beach, Mississippi"
+  return [q.shipTo.city, stateName(q.shipTo.state)].filter(Boolean).join(', ');
+}
+export { parseCityLine };

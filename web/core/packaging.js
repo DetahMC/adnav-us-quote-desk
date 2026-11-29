@@ -1,0 +1,51 @@
+// Boxes, dimensions and weights for an order, from the shipping packaging guide.
+// Items of the same packaging group are packed together, as the guide's
+// quantity tables assume.
+let PK = null;
+export function loadPackaging(data) { PK = { ...data, partGroups: data.partGroups.map(([re, g]) => [new RegExp(re), g]) }; return PK; }
+
+export function groupFor(part) {
+  const p = String(part || '').toUpperCase();
+  for (const [re, g] of PK.partGroups) if (re.test(p)) return g;
+  return null;
+}
+
+function boxesFor(groupKey, n) {
+  const g = PK.groups[groupKey];
+  const out = {};
+  const add = (box, k = 1) => { out[box] = (out[box] || 0) + k; };
+  if (g.perUnit) for (const [b, k] of Object.entries(g.perUnit)) add(b, k * n);
+  else if (g.rule) {
+    const q = Math.floor(n / g.rule.per), r = n % g.rule.per;
+    if (q) add('Large', q);
+    if (r) add(g.rule.rem[String(r)]);
+  } else if (g.ranges) {
+    let left = n;
+    while (left > 0) {
+      const take = Math.min(left, g.per);
+      const rng = g.ranges.find(([a, b]) => take >= a && take <= b);
+      for (const [b, k] of Object.entries(rng[2])) add(b, k);
+      left -= take;
+    }
+  }
+  return out;
+}
+
+/** lines: [{part, qty}] -> {boxes:[{box,count,dims,weight}], totalBoxes, totalWeight, unknown:[part]} */
+export function packOrder(lines) {
+  const byGroup = {};
+  const unknown = [];
+  for (const l of lines) {
+    const qty = Number(l.qty) || 0;
+    if (!qty) continue;
+    const g = groupFor(l.part);
+    if (!g) { unknown.push(l.part); continue; }
+    byGroup[g] = (byGroup[g] || 0) + qty;
+  }
+  const totals = {};
+  for (const [g, n] of Object.entries(byGroup)) for (const [b, k] of Object.entries(boxesFor(g, n))) totals[b] = (totals[b] || 0) + k;
+  const boxes = Object.entries(totals).map(([box, count]) => ({ box, count, dims: PK.boxes[box].dims.join(' x '), dimsCm: PK.boxes[box].dims, weight: PK.boxes[box].weight }));
+  const totalBoxes = boxes.reduce((s, b) => s + b.count, 0);
+  const totalWeight = Math.round(boxes.reduce((s, b) => s + b.count * b.weight, 0) * 10) / 10;
+  return { boxes, totalBoxes, totalWeight, unknown, complete: unknown.length === 0 && totalBoxes > 0 };
+}
