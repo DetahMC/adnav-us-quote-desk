@@ -4,3 +4,4 @@ out/
 *.log
 .DS_Store
 config/
+server/data/fedex-credentials.json
