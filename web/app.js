@@ -734,8 +734,8 @@ function stepDelivery(ev) {
 const HOW_TXT = { auto: 'Automatic', partly: 'Automatic, except some places', manual: 'Entered by hand from the official lookup', none: 'No sales tax' };
 function stateTaxRows(i, { short = false } = {}) {
   const sh = i.shipping;
-  const shipTxt = !sh ? (i.how === 'none' ? 'Nothing to tax' : 'Not in the table') : { taxable: 'Taxed', exempt: 'Not taxed (separate line, FedEx straight to the customer)', 'exempt-to-cost': 'Taxed only above our FedEx cost', 'if-optional': 'Not taxed on CPT (the quote offers collection); taxed on DAP' }[sh.rule[sh.rule.length - 1]] || '';
-  const ship = !sh ? shipTxt : sh.rule.includes('if-title-first') ? `Not taxed on CPT${sh.rule.includes('exempt-to-cost') ? ' up to our FedEx cost' : ''}; taxed on DAP` : sh.rule.includes('if-optional') && sh.rule.includes('exempt-to-cost') ? 'CPT: taxed only above our FedEx cost; DAP: taxed' : shipTxt;
+  const shipTxt = !sh ? (i.how === 'none' ? 'Nothing to tax' : 'Not in the table') : { taxable: 'Taxed', exempt: 'Not taxed (separate line, FedEx straight to the customer)', 'exempt-to-cost': 'Taxed only above our FedEx cost', 'if-optional': 'Taxed (not taxed only if the customer could collect instead, which our quote does not offer)' }[sh.rule[sh.rule.length - 1]] || '';
+  const ship = !sh ? shipTxt : sh.rule.includes('if-title-first') ? `Not taxed on CPT${sh.rule.includes('exempt-to-cost') ? ' up to our FedEx cost' : ''}; taxed on DAP` : sh.rule.includes('if-optional') ? 'Taxed (not taxed only if the customer could collect instead, which our quote does not offer)' : shipTxt;
   return `<dl class="tax-facts">
     <dt>Sales tax</dt><dd>${i.how === 'none' ? esc(i.source) : `${i.stateRate ? `State ${pctTxt(i.stateRate)}` : 'No state tax'}; local: ${esc(i.local)}`}</dd>
     <dt>Rate on the quote</dt><dd>${esc(HOW_TXT[i.how])}${i.source && i.how !== 'none' ? `: ${esc(i.source)}` : ''}${i.gaps ? `. Blocks for: ${esc(i.gaps)}` : ''}${i.lookup ? ` <a href="${esc(i.lookup)}" target="_blank" rel="noopener">Official lookup</a>` : ''}</dd>

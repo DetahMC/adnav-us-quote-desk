@@ -24,11 +24,9 @@ test('California: CPT taxes only the amount above cost, DAP taxes all of it', ()
   assert.equal(shippingTaxBase(q(), 'CA').amount, 40);
   assert.equal(shippingTaxBase(q({ deliveryTerm: 'DAP' }), 'CA').amount, 100);
 });
-test('Colorado, Florida, Missouri: CPT offers collection in writing, so not taxed; DAP is taxed', () => {
-  for (const st of ['CO', 'FL', 'MO']) {
-    assert.equal(shippingTaxBase(q(), st).amount, 0, st);
+test('Colorado, Florida, Illinois, Missouri: the quote does not offer collection, so shipping is taxed', () => {
+  for (const st of ['CO', 'FL', 'MO', 'IL']) {
+    assert.equal(shippingTaxBase(q(), st).amount, 100, st);
     assert.equal(shippingTaxBase(q({ deliveryTerm: 'DAP' }), st).amount, 100, st);
   }
-  assert.equal(shippingTaxBase(q(), 'IL').amount, 40);
-  assert.equal(shippingTaxBase(q({ deliveryTerm: 'DAP' }), 'IL').amount, 100);
 });

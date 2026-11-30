@@ -9,7 +9,7 @@
 //   exempt-to-cost    not taxed up to what the shipment costs us; anything charged above our
 //                     FedEx cost is taxed (the quote charges FedEx's published rate, our account pays less)
 //   if-optional       not taxed only if the customer could have collected it or used its own carrier
-//                     (every CPT quote offers that in writing; DAP is taxed)
+//                     (our quote wording does not offer that, so CPT and DAP shipping are taxed)
 //   if-title-first    not taxed only if the sale happens before the goods travel: CPT (we hand the
 //                     goods to FedEx in Huntsville, our part of delivery is done there), not DAP
 //                     (our part of delivery ends at the customer's door)
@@ -87,9 +87,9 @@ export function shippingTaxBase(q, state) {
     if (!q.deliveryTerm) return { ...base, need: 'choose the delivery term (CPT or DAP): it decides whether shipping is taxed here' };
     if (q.deliveryTerm === 'DAP') return { ...base, amount: shipping, summary: 'Shipping is taxed: under DAP our delivery ends at the customer, so the sale happens after the goods travel.' };
   }
-  // CPT quotes say in writing that the customer may collect in Huntsville or use its own carrier
-  // instead (docx.js), so the charge is optional. DAP is delivery the customer asked for: taxed.
-  if (r.includes('if-optional') && q.deliveryTerm === 'DAP') return { ...base, amount: shipping, summary: 'Shipping is taxed: under DAP delivery is part of the sale.' };
+  // The quote's own wording makes our FedEx shipping part of the deal (CPT or DAP); it does not
+  // offer collection instead, so the customer cannot avoid the charge and the state taxes it.
+  if (r.includes('if-optional') && (q.deliveryTerm === 'CPT' || q.deliveryTerm === 'DAP')) return { ...base, amount: shipping, summary: 'Shipping is taxed: the quote does not let the customer collect instead, so the charge cannot be avoided.' };
   if (r.includes('if-optional') && !q.deliveryTerm) return { ...base, need: 'choose the delivery term (CPT or DAP): it decides whether shipping is taxed here' };
   if (r.includes('exempt-to-cost')) {
     const cost = Number(q.shipping && q.shipping.cost);
