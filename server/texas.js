@@ -88,7 +88,8 @@ export async function texasRate({ street, zip, countyFips, date, suffixes }) {
     return !(s.suf && want.suf && s.suf !== want.suf);
   });
   const parity = want.num % 2 ? 'O' : 'E';
-  const inRange = (r) => { const a = num(r.From); const b = num(r.To); return a != null && b != null && a <= want.num && want.num <= b && (!r['Even-Odd'] || r['Even-Odd'] === parity || r['Even-Odd'] === 'B'); };
+  // The Comptroller's file lists some ranges high-to-low (e.g. Military Plz 114 to 2).
+  const inRange = (r) => { const a = num(r.From); const b = num(r.To); return a != null && b != null && Math.min(a, b) <= want.num && want.num <= Math.max(a, b) && (!r['Even-Odd'] || r['Even-Odd'] === parity || r['Even-Odd'] === 'B'); };
   const ranges = same.filter((r) => r['Rec Type'] === 'R' && inRange(r));
   const points = same.filter((r) => r['Rec Type'] === 'A' && num(r.From) === want.num);
   const sig = (r) => TAIDS.map((t) => r[t] || '').join('|');
