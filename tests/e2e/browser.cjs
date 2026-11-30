@@ -1,7 +1,7 @@
 // Drives the real site in Chromium like a salesperson: upload Q-030347, walk all
 // seven steps, record approvals and download every file. Usage:
 //   node tests/e2e/browser.cjs [base-url] [output-folder]
-const { chromium } = require('playwright'); const path = require('path'); const fs = require('fs');
+const { chromium } = require('playwright'); const settleTax = require('./tax-helper.cjs'); const path = require('path'); const fs = require('fs');
 (async () => {
   const base = process.argv[2] || 'http://localhost:8091/'; const out = process.argv[3] || 'out/e2e'; fs.mkdirSync(out, { recursive: true });
   const b = await chromium.launch(); const page = await b.newPage({ viewport: { width: 1400, height: 950 }, acceptDownloads: true });
@@ -11,7 +11,7 @@ const { chromium } = require('playwright'); const path = require('path'); const 
   await page.goto(base); await page.waitForSelector('#drop');
   await page.setInputFiles('#sf-file', path.resolve(__dirname, '../fixtures/Q-030347.pdf'));
   await page.waitForSelector('#stepper', { timeout: 30000 }); await page.waitForTimeout(4000);
-  await page.click('[data-action="use-zip"]'); await page.waitForTimeout(500);
+  await page.waitForSelector('[data-action="use-street"]', { timeout: 20000 }); console.log('ADDRESS', await page.$eval('[data-action="use-street"]', (e) => e.closest('.note').innerText)); await page.click('[data-action="use-street"]'); await page.waitForTimeout(8000);
   await page.fill('[data-path="contact.email"]', 'debora.bourgeois@example.com');
   // No default sender: the salesperson picks who the quote is from.
   await page.selectOption('[data-path="ownerId"]', { index: 1 }); await page.waitForTimeout(800);
@@ -26,7 +26,7 @@ const { chromium } = require('playwright'); const path = require('path'); const 
   await go('delivery');
   // CPT comes from the Salesforce quote, and says so.
   if (!/Salesforce quote: "CPT/.test(await page.$eval('#step', (e) => e.innerText))) errors.push('delivery term source not shown');
-  await page.waitForTimeout(6000);
+  await page.waitForTimeout(9000); await settleTax(page, errors, { rate: '7', source: 'Mississippi DOR rate lookup, 30 Nov 2026 (test)' });
   await go('questions');
   await page.click('label.choice:has(input[data-action="set-terms"][value="standard"])'); await page.waitForTimeout(300);
   for (const k of ['flowdownsOn', 'dutyFree']) { await page.click(`[data-action="yn"][data-k="${k}"][data-v="no"]`); await page.waitForTimeout(300); }

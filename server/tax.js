@@ -1,23 +1,25 @@
-// Automatic sales and use tax rate for a US ship-to address.
+// Sales and use tax rate for a US ship-to address: one pipeline, no guessing.
 //
-// Only the street, city, state and ZIP are sent to outside services, never the
-// customer's name or any price. Sources are tried in this order and the first
-// address-level answer wins:
-//   1. State rules that need no lookup (no sales tax; one rate statewide).
-//   2. The state's own official lookup (California CDTFA, Washington DOR).
-//   3. US Census geocoder: checks the address, corrects the ZIP and finds the
-//      county, so the county tables (PA, FL, New York City) can be applied.
-//   4. OpenTaxRate (free public address-level rate service).
-//   5. Streamlined Sales Tax official ZIP tables (24 member states).
-//   6. The state's base rate only, reported as "not resolved", never as final.
-// The answer says how precise it is, so the app never presents a guess as a
-// confirmed rate.
+// A rate is CONFIRMED only when it comes from one of these, for the street address:
+//   1. The law itself: states with no sales tax that applies to us (DE, NH, OR;
+//      Montana, whose local resort taxes only apply to sales made by businesses
+//      inside the resort town, MCA 7-6-1503) and states with one rate everywhere.
+//   2. The state's own address lookup: California CDTFA, Washington DOR.
+//   3. Official state tables applied to the county the US Census Bureau places
+//      the address in: Florida DR-15DSS, Pennsylvania, New York Publication 718.
+//   4. Geoverio Sales Tax Finder (free tier, key in GEOVERIO_API_KEY), only when
+//      it answers "resolved" at rooftop precision; every answer names the state
+//      government dataset it came from.
+// Where two of these cover the same address they must agree, or the rate is not
+// confirmed. Anything not confirmed comes back confirmed: false with the reason
+// and the state's own lookup, and the quote is blocked until the salesperson
+// enters the rate from that official lookup. Only street, city, state and ZIP
+// are ever sent out.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
-const SST = JSON.parse(fs.readFileSync(path.join(DIR, 'data/sst-data.json'), 'utf8'));
 const NY718 = JSON.parse(fs.readFileSync(path.join(DIR, 'data/ny-pub718.json'), 'utf8'));
 
 const CHECKED = '2026-11-29';
@@ -30,6 +32,17 @@ export const STATE_RATES = {
   SC: 0.06, SD: 0.042, TN: 0.07, TX: 0.0625, UT: 0.0485, VT: 0.06, VA: 0.043, WA: 0.065, WV: 0.06, WI: 0.05, WY: 0.04,
 };
 const NO_SALES_TAX = { DE: 'Delaware', NH: 'New Hampshire', OR: 'Oregon', MT: 'Montana' };
+const NO_TAX_WHY = { MT: 'Montana has no state sales tax. Its local resort taxes apply only to sales by businesses located in the resort community (MCA 7-6-1503), not to goods shipped in from Alabama.' };
+// The state's own rate lookup, for the salesperson when a rate cannot be confirmed. Each link checked 30 Nov 2026.
+export const OFFICIAL_LOOKUP = {
+  AL: 'https://www.revenue.alabama.gov/sales-use/tax-rates/', CA: 'https://maps.cdtfa.ca.gov/', FL: 'https://floridarevenue.com/taxes/taxesfees/Pages/discretionary.aspx',
+  GA: 'https://dor.georgia.gov/sales-tax-rates-general', HI: 'https://tax.hawaii.gov/geninfo/countysurcharge/', IL: 'https://mytax.illinois.gov/_/',
+  KS: 'https://www.ksrevenue.gov/atrl.html', MN: 'https://www.revenue.state.mn.us/sales-tax-rate-calculator', MS: 'https://www.dor.ms.gov/business/sales-tax-rates',
+  NC: 'https://www.ncdor.gov/taxes-forms/sales-and-use-tax/sales-and-use-tax-rates-other-information', NM: 'https://www.tax.newmexico.gov/governments/gross-receipts-location-code-and-tax-rate-map/',
+  NV: 'https://tax.nv.gov/tax-types/sales-use-tax/', PA: 'https://www.revenue.pa.gov/TaxTypes/SUT/Pages/default.aspx', SD: 'https://dor.sd.gov/businesses/taxes/sales-use-tax/',
+  TX: 'https://gis.cpa.texas.gov/search/', WA: 'https://webgis.dor.wa.gov/taxratelookup/SalesTax.aspx', WI: 'https://www.revenue.wi.gov/Pages/FAQS/pcs-taxrates.aspx',
+  WV: 'https://tax.wv.gov/Business/SalesAndUseTax/MunicipalSalesAndUseTax/Pages/MunicipalSalesAndUseTax.aspx',
+};
 // One rate everywhere in the state (no local sales taxes on general goods).
 const FLAT = { CT: 'Connecticut', DC: 'District of Columbia', IN: 'Indiana', KY: 'Kentucky', MA: 'Massachusetts', MD: 'Maryland', ME: 'Maine', MI: 'Michigan', NJ: 'New Jersey', RI: 'Rhode Island' };
 const STATE_FIPS = { AL: '01', AK: '02', AZ: '04', AR: '05', CA: '06', CO: '08', CT: '09', DE: '10', DC: '11', FL: '12', GA: '13', HI: '15', ID: '16', IL: '17', IN: '18', IA: '19', KS: '20', KY: '21', LA: '22', ME: '23', MD: '24', MA: '25', MI: '26', MN: '27', MS: '28', MO: '29', MT: '30', NE: '31', NV: '32', NH: '33', NJ: '34', NM: '35', NY: '36', NC: '37', ND: '38', OH: '39', OK: '40', OR: '41', PA: '42', RI: '44', SC: '45', SD: '46', TN: '47', TX: '48', UT: '49', VT: '50', VA: '51', WA: '53', WV: '54', WI: '55', WY: '56' };
@@ -40,19 +53,15 @@ const SRC = {
   CA: 'California CDTFA address lookup, services.maps.cdtfa.ca.gov',
   WA: 'Washington DOR address lookup, webgis.dor.wa.gov',
   census: 'US Census Bureau geocoder',
-  otr: 'OpenTaxRate address lookup, opentaxrate.com',
-  sst: `Streamlined Sales Tax official ZIP tables, ${SST.version}`,
   PA: 'Pennsylvania Department of Revenue local sales tax (Allegheny 1%, Philadelphia 2%)',
   FL: 'Florida DOR DR-15DSS discretionary surtax table, 2026',
   NYC: 'NYC Department of Finance: New York City 8.875%',
-  MS: 'Mississippi DOR: 7% state rate; Jackson adds its 1% special infrastructure tax',
   NY: `New York Publication 718 rate table, effective ${NY718.effective}`,
 };
 
 const r6 = (n) => Math.round(n * 1e6) / 1e6;
 const cache = new Map(); // address key -> {at, value}
 const TTL = 7 * 24 * 3600e3; // local rates change at most once a quarter
-let otrPausedUntil = 0;
 
 async function get(url, { timeout = 12000, text = false, headers = {} } = {}) {
   const ctl = new AbortController();
@@ -70,20 +79,6 @@ export function cleanAddress(a) {
   // lines, building names and suite lines are left out of lookups.
   const line1 = street.find((s) => /^\d+[A-Za-z]?\s/.test(s)) || street[street.length - 1] || '';
   return { line1, city: String(a.city || '').trim(), state: String(a.state || '').trim().toUpperCase(), zip: String(a.zip || '').trim() };
-}
-
-// How the state treats a separately stated FedEx delivery charge on taxable goods.
-function deliveryRule(b) {
-  const d = b?.taxability?.['delivery.taxable_goods.carrier'];
-  if (!d || !d.treatment) return null;
-  const rule = d.taxes?.[0]?.rule || {};
-  let treatment = d.treatment;
-  if (treatment === 'conditional') {
-    // We ship by common carrier (FedEx), state the charge separately and bill FedEx's actual charge.
-    const c = (rule.conditions || []).find((x) => /common carrier|contract carrier|separately stated/i.test(x.when || ''));
-    treatment = c ? c.treatment : 'conditional';
-  }
-  return { taxable: treatment === 'taxable' ? true : treatment === 'exempt' ? false : null, treatment, summary: rule.summary || '', citation: rule.citations?.[0]?.title || '' };
 }
 
 // New York outside NYC: county rate, or the city's own rate where Publication 718 lists one.
@@ -135,54 +130,6 @@ async function washington(addr) {
   return { rate, jurisdiction: `${titleCase(name)}, Washington (location code ${attr('response', 'loccode')})`, parts: [{ kind: 'state', name: 'Washington', rate: 0.065 }, { kind: 'local', name: titleCase(name), rate: r6(rate - 0.065) }], precision: code === '0' || code === '2' ? 'address' : 'zip', source: SRC.WA, zip: attr('addressline', 'zip') };
 }
 
-// OpenTaxRate is free and keyless, so calls go one at a time with a short gap,
-// and a "slow down" answer is waited out (up to about 20 seconds) instead of
-// falling back to a less exact rate.
-let otrChain = Promise.resolve(); let otrLast = 0;
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-function openTaxRate(addr) {
-  const job = otrChain.then(() => openTaxRateNow(addr));
-  otrChain = job.catch(() => {});
-  return job;
-}
-async function openTaxRateNow(addr) {
-  const qs = new URLSearchParams({ street: addr.line1, city: addr.city, state: addr.state, zip: addr.zip.slice(0, 5), code: 'goods.general,delivery.taxable_goods.carrier' });
-  let waited = 0;
-  for (let attempt = 0; attempt < 4; attempt++) {
-    if (Date.now() < otrPausedUntil) {
-      const wait = otrPausedUntil - Date.now();
-      if (waited + wait > 25000) return { busy: true, retryAfter: Math.ceil(wait / 1000) };
-      await sleep(wait); waited += wait;
-    }
-    const gap = 700 - (Date.now() - otrLast); if (gap > 0) await sleep(gap);
-    otrLast = Date.now();
-    let r;
-    try { r = await get('https://api.opentaxrate.com/v1/rate?' + qs, { headers: process.env.OPENTAXRATE_KEY ? { 'x-api-key': process.env.OPENTAXRATE_KEY } : {} }); } catch { if (attempt < 1) { await sleep(1500); continue; } return null; }
-    if (r.status === 429 || r.status >= 500) {
-      const ra = Number(r.headers.get('retry-after')) || (r.status === 429 ? 5 : 2);
-      otrPausedUntil = Date.now() + ra * 1000;
-      continue;
-    }
-    const b = r.body;
-    if (!r.ok || !b || typeof b.rate !== 'number') return null;
-    // zip_area with settled jurisdictions means every part of the ZIP has the same rate.
-    const precise = ['street', 'zip4', 'map', 'authority', 'statewide'].includes(b.match) || (b.match === 'zip_area' && b.jurisdictions === 'settled');
-    return { rate: b.rate, parts: (b.parts || []).map((p) => ({ kind: p.kind, name: p.name, rate: p.rate })), jurisdiction: [...new Set((b.parts || []).filter((p) => p.kind !== 'state').map((p) => titleCase(p.name)))].join(', ') || stateName(addr.state), precision: precise && b.jurisdictions !== 'ambiguous' ? 'address' : 'zip', source: SRC.otr, alternatives: (b.alternatives || []).map((a) => a.rate), shipping: deliveryRule(b) };
-  }
-  return { busy: true, retryAfter: Math.max(5, Math.ceil((otrPausedUntil - Date.now()) / 1000)) };
-}
-
-function sstZip(addr, date) {
-  const st = SST.states[addr.state]; if (!st) return null;
-  const j = st.jurisdictions[st.zips[addr.zip.slice(0, 5)]]; if (!j) return null;
-  const day = date.replaceAll('-', '');
-  const [begin, end, comps] = j;
-  if (day < begin || day > end || date > SST.through) return null;
-  const rate = r6(comps.reduce((s, c) => s + c[2], 0));
-  const kinds = { '45': 'state', '00': 'county', '01': 'city', '63': 'district' };
-  return { rate, parts: comps.map(([k, code, rr]) => ({ kind: kinds[k] || 'local', name: `${kinds[k] || 'local'} ${code}`, rate: rr })), jurisdiction: `ZIP ${addr.zip.slice(0, 5)}`, precision: 'zip', source: SRC.sst };
-}
-
 const NAMES = { AL: 'Alabama', AK: 'Alaska', AZ: 'Arizona', AR: 'Arkansas', CA: 'California', CO: 'Colorado', CT: 'Connecticut', DE: 'Delaware', DC: 'District of Columbia', FL: 'Florida', GA: 'Georgia', HI: 'Hawaii', ID: 'Idaho', IL: 'Illinois', IN: 'Indiana', IA: 'Iowa', KS: 'Kansas', KY: 'Kentucky', LA: 'Louisiana', ME: 'Maine', MD: 'Maryland', MA: 'Massachusetts', MI: 'Michigan', MN: 'Minnesota', MS: 'Mississippi', MO: 'Missouri', MT: 'Montana', NE: 'Nebraska', NV: 'Nevada', NH: 'New Hampshire', NJ: 'New Jersey', NM: 'New Mexico', NY: 'New York', NC: 'North Carolina', ND: 'North Dakota', OH: 'Ohio', OK: 'Oklahoma', OR: 'Oregon', PA: 'Pennsylvania', RI: 'Rhode Island', SC: 'South Carolina', SD: 'South Dakota', TN: 'Tennessee', TX: 'Texas', UT: 'Utah', VT: 'Vermont', VA: 'Virginia', WA: 'Washington', WV: 'West Virginia', WI: 'Wisconsin', WY: 'Wyoming' };
 const stateName = (s) => NAMES[s] || s;
 const titleCase = (s) => String(s || '').toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase());
@@ -200,66 +147,133 @@ export async function taxRate(address, { date = new Date().toISOString().slice(0
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < TTL) return hit.value;
   const value = await resolve(addr, date);
-  if (value.ok && value.precision !== 'state' && !value.retryAfter) cache.set(key, { at: Date.now(), value });
+  if (value.ok && value.confirmed) cache.set(key, { at: Date.now(), value });
   return value;
 }
 
+// Geoverio Sales Tax Finder. Free tier; the key stays on the server (Render environment).
+async function geoverio(addr) {
+  const key = process.env.GEOVERIO_API_KEY; if (!key) return { off: true };
+  const q = `${addr.line1}, ${addr.city}, ${addr.state} ${addr.zip.slice(0, 5)}`;
+  let r;
+  try { r = await get('https://tax.geoverio.com/v1/tax?' + new URLSearchParams({ address: q }), { headers: { Authorization: `Bearer ${key}` }, timeout: 15000 }); } catch { return { error: 'Geoverio did not respond' }; }
+  if (r.status === 429) return { error: 'Geoverio asked us to slow down', retryAfter: Number(r.headers.get('retry-after')) || 30 };
+  if (!r.ok || !r.body?.rate) return { error: `Geoverio answered ${r.status}${r.body?.detail ? ': ' + r.body.detail : ''}` };
+  const b = r.body; const t = b.rate;
+  const parts = (t.breakdown || []).map((p) => ({ kind: /state/i.test(p.label) ? 'state' : /county|parish|borough/i.test(p.label) ? 'county' : /city|town|village/i.test(p.label) ? 'city' : 'district', name: p.label, rate: p.rate }));
+  return {
+    status: t.status, confidence: t.confidence, rate: typeof t.total_rate === 'number' ? t.total_rate : null, parts,
+    jurisdiction: [t.city_name, t.county_name, t.state_name].filter(Boolean).join(', '),
+    source: `Geoverio Sales Tax Finder, from ${t.source || 'the state'} data${t.official_source_url ? ' (' + t.official_source_url + ')' : ''}`,
+    dataset: t.source || '', sourceUrl: t.official_source_url || '', dataAsOf: b.fetched_at || '', effective: t.effective_date || '', matched: b.geo?.matched_address || '', sourceNote: t.notes || '',
+  };
+}
+
+// Same street? House number, direction and street name must match after the usual
+// abbreviations, so a lookup that "corrected" West to East is never taken as confirmed.
+const ABBR = { NORTH: 'N', SOUTH: 'S', EAST: 'E', WEST: 'W', NORTHEAST: 'NE', NORTHWEST: 'NW', SOUTHEAST: 'SE', SOUTHWEST: 'SW', STREET: 'ST', AVENUE: 'AVE', AV: 'AVE', ROAD: 'RD', DRIVE: 'DR', BOULEVARD: 'BLVD', LANE: 'LN', COURT: 'CT', PLACE: 'PL', PARKWAY: 'PKWY', HIGHWAY: 'HWY', CIRCLE: 'CIR', TERRACE: 'TER', TRAIL: 'TRL', SUITE: 'STE', FREEWAY: 'FWY', EXPRESSWAY: 'EXPY', SQUARE: 'SQ', PIKE: 'PIKE', WAY: 'WAY' };
+const SUFFIX = new Set(['ST', 'AVE', 'RD', 'DR', 'BLVD', 'LN', 'CT', 'PL', 'PKWY', 'HWY', 'CIR', 'TER', 'TRL', 'WAY', 'FWY', 'EXPY', 'SQ', 'PIKE']);
+export function streetKey(s) {
+  const w = String(s || '').toUpperCase().split(',')[0].replace(/[.#]/g, ' ').split(/\s+/).filter(Boolean).map((x) => ABBR[x] || x);
+  const cut = w.findIndex((x) => /^(STE|APT|UNIT|BLDG|FL|RM)$/.test(x));
+  return (cut > 0 ? w.slice(0, cut) : w).join(' ');
+}
+function sameStreet(typed, matched) {
+  if (!matched) return true;
+  const a = streetKey(typed); const b = streetKey(matched);
+  if (a === b) return true;
+  const [na, ...ra] = a.split(' '); const [nb, ...rb] = b.split(' ');
+  if (na !== nb) return false;
+  const dirs = new Set(['N', 'S', 'E', 'W', 'NE', 'NW', 'SE', 'SW']);
+  const da = ra.filter((x) => dirs.has(x)); const db = rb.filter((x) => dirs.has(x));
+  if (da.length && db.length && da.join() !== db.join()) return false;
+  // Street type (St, Ave...) may be left off by one side, but if both give it, it must match:
+  // Lincoln St and Lincoln Ave are different streets (and here, different towns).
+  const sa = ra.filter((x) => SUFFIX.has(x)); const sb = rb.filter((x) => SUFFIX.has(x));
+  if (sa.length && sb.length && sa.join() !== sb.join()) return false;
+  // LaSalle = La Salle, McFarland = Mc Farland: spacing inside the name does not matter.
+  const core = (r) => r.filter((x) => !dirs.has(x) && !SUFFIX.has(x)).join('');
+  return core(ra) === core(rb);
+}
+// "100 LINCOLN AVE, SITKA, AK, 99836" -> {line1, city, state, zip}
+export function splitMatched(m) {
+  const p = String(m || '').split(',').map((x) => x.trim()).filter(Boolean);
+  const zip = (p.find((x) => /^\d{5}(-\d{4})?$/.test(x)) || (p[p.length - 1] || '').match(/\d{5}/)?.[0] || '').slice(0, 5);
+  return { line1: p[0] || '', city: p[1] || '', state: (p[2] || '').replace(/\s*\d{5}.*$/, ''), zip };
+}
+const cityKey = (c) => String(c || '').toUpperCase().replace(/^(SAINT|ST\.?)\s/, 'ST ').replace(/[^A-Z ]/g, '').trim();
+// Same building: same street, same city, same ZIP. Anything else is a different address.
+function sameAddress(addr, matched) {
+  if (!matched) return true;
+  const m = splitMatched(matched);
+  if (!sameStreet(addr.line1, m.line1)) return false;
+  if (m.city && addr.city && cityKey(m.city) !== cityKey(addr.city)) return false;
+  if (m.zip && addr.zip && m.zip !== addr.zip.slice(0, 5)) return false;
+  return true;
+}
+// Geoverio data sets we checked against the official tables (tests/verify/tax-spotcheck.mjs).
+// Any other Geoverio answer is shown as a lead, never used as a confirmed rate on its own:
+// e.g. its Louisiana table uses parish rates and missed Lafayette's city tax (7% vs 9%).
+const GEOVERIO_TRUSTED = new Set(['ak_arsstc']);
+
+// Tennessee single article local tax base limitation by county (TN DOR chart): $1,600
+// everywhere except Hamblen County outside Morristown ($300) and Hancock County ($375).
+function tnLocalLimit(geo) {
+  const c = String(geo?.county || '').replace(/ County$/i, '').toUpperCase();
+  if (c === 'HAMBLEN') return /^Morristown city$/i.test(geo?.place || '') ? 1600 : 300;
+  if (c === 'HANCOCK') return 375;
+  return 1600;
+}
 async function resolve(addr, date) {
   const notes = []; const tried = [];
-  const base = { ok: true, checked: date, state: addr.state, notes, tried };
-  const done = (r) => ({ ...base, ...r, rate: r6(r.rate) });
-  if (NO_SALES_TAX[addr.state]) return done({ rate: 0, precision: 'address', jurisdiction: NO_SALES_TAX[addr.state], parts: [], source: `${NO_SALES_TAX[addr.state]} has no general sales tax`, noTax: true });
+  const base = { ok: true, checked: date, state: addr.state, notes, tried, officialLookup: OFFICIAL_LOOKUP[addr.state] || '' };
+  const done = (r) => ({ ...base, confirmed: true, ...r, rate: r6(r.rate) });
+  const notConfirmed = (reason, extra = {}) => ({ ...base, confirmed: false, precision: 'none', rate: null, reason, ...extra });
+  if (NO_SALES_TAX[addr.state]) return done({ rate: 0, precision: 'address', jurisdiction: NO_SALES_TAX[addr.state], parts: [], source: NO_TAX_WHY[addr.state] || `${NO_SALES_TAX[addr.state]} has no general sales tax, state or local`, noTax: true });
 
-  // Census check first: it validates the street and corrects the ZIP, which every later source relies on.
+  // The Census Bureau checks the street, corrects the ZIP and names the county.
   let geo = null;
   if (addr.line1 && addr.city) {
     try { geo = await census(addr); tried.push(SRC.census); } catch { geo = { error: 'Census geocoder unavailable' }; }
     if (geo.found) {
-      if (geo.state && geo.state !== addr.state) notes.push(`The Census Bureau places this street in ${stateName(geo.state)}, not ${stateName(addr.state)}. Check the address.`);
-      if (geo.zip && geo.zip !== addr.zip.slice(0, 5)) { notes.push(`The Census Bureau lists ZIP ${geo.zip} for this street (the quote has ${addr.zip.slice(0, 5)}). The tax lookup used ${geo.zip}. Check the ZIP before sending.`); addr = { ...addr, zip: geo.zip }; }
+      if (geo.state && geo.state !== addr.state) return notConfirmed(`The Census Bureau places this street in ${stateName(geo.state)}, not ${stateName(addr.state)}. Fix the address.`);
+      if (!sameAddress(addr, geo.matched)) return notConfirmed(`The US Census Bureau found ${geo.matched}, which is not the address typed (${addr.line1}, ${addr.city} ${addr.zip}). Correct the address on the Customer step so the rate is for the right building.`, { suggestion: geo.matched, suggested: splitMatched(geo.matched) });
     } else if (geo.found === false) notes.push('The Census Bureau could not find this street address. Check the street, city and ZIP.');
-  } else notes.push('No street address, so the rate is based on the ZIP code only.');
+  }
   base.address = { line1: addr.line1, city: addr.city, state: addr.state, zip: addr.zip, county: geo?.county || '', matched: geo?.matched || '' };
-
   if (FLAT[addr.state]) return done({ rate: STATE_RATES[addr.state], precision: 'address', jurisdiction: FLAT[addr.state], parts: [{ kind: 'state', name: FLAT[addr.state], rate: STATE_RATES[addr.state] }], source: `${FLAT[addr.state]} has one rate statewide and no local sales tax (checked ${CHECKED})` });
+  if (!addr.line1 || !addr.city) return notConfirmed('Enter the street address and city. A ZIP code alone can cross city and district lines, so it cannot confirm a rate.');
 
+  // Every official source that covers this address, then Geoverio. All that answer must agree.
+  const found = [];
   const official = { CA: california, WA: washington }[addr.state];
-  if (official && addr.line1) {
-    try { const r = await official(addr); tried.push(SRC[addr.state]); if (r && r.precision === 'address') return done(r); } catch { notes.push(`The ${stateName(addr.state)} state lookup did not respond.`); }
+  if (official) { try { const r = await official(addr); tried.push(SRC[addr.state]); if (r && r.precision === 'address') found.push(r); else if (r) notes.push(`The ${stateName(addr.state)} state lookup could only place the ZIP code, not the street.`); } catch { notes.push(`The ${stateName(addr.state)} state lookup did not respond.`); } }
+  if (geo?.found && geo.countyFips?.startsWith(STATE_FIPS[addr.state])) {
+    if (addr.state === 'PA') { const local = { '42003': 0.01, '42101': 0.02 }[geo.countyFips] || 0; found.push({ rate: 0.06 + local, precision: 'address', jurisdiction: `${geo.county}, Pennsylvania`, parts: [{ kind: 'state', name: 'Pennsylvania', rate: 0.06 }, ...(local ? [{ kind: 'county', name: geo.county, rate: local }] : [])], source: SRC.PA }); }
+    if (addr.state === 'FL' && geo.countyFips in FL_SURTAX) { const sx = FL_SURTAX[geo.countyFips]; found.push({ rate: 0.06 + sx, precision: 'address', jurisdiction: `${geo.county}, Florida`, parts: [{ kind: 'state', name: 'Florida', rate: 0.06 }, ...(sx ? [{ kind: 'county', name: `${geo.county} surtax`, rate: sx }] : [])], source: SRC.FL, floridaSurtax: sx }); }
+    if (addr.state === 'NY') { const ny = NYC_COUNTIES.has(geo.countyFips) ? { rate: 0.08875, precision: 'address', jurisdiction: `New York City (${geo.county})`, parts: [{ kind: 'state', name: 'New York', rate: 0.04 }, { kind: 'city', name: 'New York City', rate: 0.045 }, { kind: 'district', name: 'Metropolitan Commuter Transportation District', rate: 0.00375 }], source: SRC.NYC } : newYork(geo); if (ny) { tried.push(SRC.NY); found.push(ny); } }
   }
-  if (geo?.countyFips && geo.countyFips.startsWith(STATE_FIPS[addr.state])) {
-    if (addr.state === 'PA') { const local = { '42003': 0.01, '42101': 0.02 }[geo.countyFips] || 0; return done({ rate: 0.06 + local, precision: 'address', jurisdiction: `${geo.county}, Pennsylvania`, parts: [{ kind: 'state', name: 'Pennsylvania', rate: 0.06 }, ...(local ? [{ kind: 'county', name: geo.county, rate: local }] : [])], source: SRC.PA }); }
-    if (addr.state === 'FL' && geo.countyFips in FL_SURTAX) { const s = FL_SURTAX[geo.countyFips]; return done({ rate: 0.06 + s, precision: 'address', jurisdiction: `${geo.county}, Florida`, parts: [{ kind: 'state', name: 'Florida', rate: 0.06 }, ...(s ? [{ kind: 'county', name: `${geo.county} surtax`, rate: s }] : [])], source: SRC.FL, floridaSurtax: s }); }
-    if (addr.state === 'NY' && NYC_COUNTIES.has(geo.countyFips)) return done({ rate: 0.08875, precision: 'address', jurisdiction: `New York City (${geo.county})`, parts: [{ kind: 'state', name: 'New York', rate: 0.04 }, { kind: 'city', name: 'New York City', rate: 0.045 }, { kind: 'district', name: 'Metropolitan Commuter Transportation District', rate: 0.00375 }], source: SRC.NYC });
-  }
+  const gv = await geoverio(addr);
+  if (!gv.off) tried.push('Geoverio Sales Tax Finder');
+  let gvWhy = ''; let lead = null;
+  if (gv.off) gvWhy = 'the Geoverio key is not set on the server';
+  else if (gv.error) gvWhy = gv.error;
+  else if (gv.status !== 'resolved') { gvWhy = `the free lookup has no street-level rate for this area`; if (gv.sourceUrl) base.officialLookup = gv.sourceUrl; }
+  else if (gv.confidence !== 'rooftop') gvWhy = `Geoverio could place only the ${gv.confidence === 'zip-level' ? 'ZIP code' : 'state'}, not the street`;
+  else if (!sameAddress(addr, gv.matched)) gvWhy = `Geoverio matched ${gv.matched}, not the address typed`;
+  else if (!GEOVERIO_TRUSTED.has(gv.dataset) && !found.length) { gvWhy = `Geoverio suggests ${(gv.rate * 100).toFixed(3)}%, but no official source we can reach confirms it`; lead = gv; }
+  else found.push({ ...gv, precision: 'address' });
+  if (gv.sourceUrl && !base.officialLookup) base.officialLookup = gv.sourceUrl;
 
-  let otr = null;
-  try { otr = await openTaxRate(addr); tried.push(SRC.otr); } catch { otr = null; }
-  // The street as the Census Bureau spells it places more addresses on the map.
-  if (!otr && geo?.matched) {
-    const [street, city] = geo.matched.split(',').map((x) => x.trim());
-    if (street && city && (street.toUpperCase() !== addr.line1.toUpperCase() || city.toUpperCase() !== addr.city.toUpperCase())) { try { otr = await openTaxRate({ ...addr, line1: street, city }); } catch { otr = null; } }
-  }
-  const retry = otr?.busy ? { retryAfter: otr.retryAfter || 60 } : {};
-  if (otr?.busy) notes.push('The street-level tax service asked us to wait a moment. The desk checks again automatically.');
-  const sst = sstZip(addr, date); if (sst) tried.push(SRC.sst);
-  if (otr && !otr.busy && otr.precision === 'address') {
-    if (sst && Math.abs(sst.rate - otr.rate) > 0.0001) notes.push(`The state's ZIP table gives ${(sst.rate * 100).toFixed(3)}% for this ZIP. The street-level rate (${(otr.rate * 100).toFixed(3)}%) is used because ZIP codes can cross city and district lines.`);
-    if (otr.alternatives?.length) notes.push('The address sits near a tax boundary. Other possible rates: ' + otr.alternatives.map((x) => (x * 100).toFixed(3) + '%').join(', ') + '.');
-    return done(otr);
-  }
-  if (addr.state === 'NY' && geo?.found && !(otr && !otr.busy)) {
-    const ny = newYork(geo);
-    if (ny) { tried.push(SRC.NY); return done({ ...ny, ...retry, notes: notes.concat('The street-level service could not place this address, so the rate is from New York\'s official county and city table for the county and city the Census Bureau placed it in.') }); }
-  }
-  // Mississippi has no general local sales tax except Jackson's 1% (MS DOR local tax listing).
-  if (addr.state === 'MS' && geo?.found && !(otr && !otr.busy)) {
-    const jackson = /^Jackson city$/i.test(geo.place || '');
-    tried.push(SRC.MS);
-    return done({ ...retry, rate: jackson ? 0.08 : 0.07, precision: 'address', jurisdiction: jackson ? 'Jackson (city), Mississippi' : `${geo.county || 'Mississippi'}, Mississippi`, parts: [{ kind: 'state', name: 'Mississippi', rate: 0.07 }, ...(jackson ? [{ kind: 'city', name: 'Jackson special infrastructure tax', rate: 0.01 }] : [])], source: SRC.MS, notes: notes.concat('The street-level service could not place this address. Mississippi has one state rate; the only general local sales tax is the City of Jackson\'s 1%, applied when the Census Bureau places the address inside Jackson city limits.') });
-  }
-  if (sst) return done({ ...sst, ...retry, notes: notes.concat(otr?.busy ? 'Until then the rate is from the state\'s official ZIP code table.' : 'This rate is from the state\'s official ZIP code table. A street-level check was not available, so confirm it if the customer questions it.') });
-  if (otr && !otr.busy) return done({ ...otr, precision: 'zip' });
-  notes.push(`Only the ${stateName(addr.state)} state rate is known. City, county and district taxes could not be looked up, so the quote will say tax is extra instead of showing an amount.`);
-  return done({ ...retry, rate: STATE_RATES[addr.state], precision: 'state', jurisdiction: stateName(addr.state) + ' (state rate only)', parts: [{ kind: 'state', name: stateName(addr.state), rate: STATE_RATES[addr.state] }], source: `${stateName(addr.state)} state rate (local taxes not included)` });
+  if (!found.length) return notConfirmed(`No official source confirmed the full rate for this street address: ${gvWhy || 'no source covers it'}.`, { ...(gv.retryAfter ? { retryAfter: gv.retryAfter } : {}), ...(lead ? { candidates: [{ rate: lead.rate, source: 'Geoverio (a lead only; check it on the state site)' }] } : {}) });
+  const rates = [...new Set(found.map((f) => r6(f.rate)))];
+  if (rates.length > 1) return notConfirmed(`The sources disagree: ${found.map((f) => `${(f.rate * 100).toFixed(3)}% (${f.source})`).join(' vs ')}. Check the state's own lookup.`, { candidates: found.map((f) => ({ rate: f.rate, source: f.source })) });
+  const best = found.find((f) => f.source !== found[found.length - 1].source) || found[0];
+  if (found.length > 1) notes.push(`Two independent sources agree on ${(best.rate * 100).toFixed(3)}%: ${found.map((f) => f.source.split(',')[0]).join(' and ')}.`);
+  // Alaska towns and boroughs cap the tax on a single item or sale, each differently (ARSSTC
+  // "Tax Caps" sheet), so a rate alone can overcharge. The salesperson enters the amount.
+  if (addr.state === 'AK' && best.rate > 0) return notConfirmed(`The rate here is ${(best.rate * 100).toFixed(3)}%, but Alaska towns limit the tax on a single item or sale and each limit is different. Work out the amount with the ARSSTC rate sheet's "Tax Caps" page and enter it as the tax amount.`, { officialLookup: 'https://arsstc.org/business-sellers/tax-rates/', candidates: found.map((f) => ({ rate: f.rate, source: f.source })) });
+  // Tennessee taxes only part of an expensive single item locally (TN DOR single article rules).
+  const tn = addr.state === 'TN' ? { localLimit: tnLocalLimit(geo), stateRate: 0.07, singleArticleRate: 0.0275, singleArticleFrom: 1600, singleArticleTo: 3200, source: 'Tennessee DOR, Single Article and Special Tax Rates (single_article.pdf)' } : null;
+  return done({ ...best, agreeing: found.length, ...(tn ? { tnSingleArticle: tn } : {}) });
 }

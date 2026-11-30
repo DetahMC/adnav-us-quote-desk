@@ -180,6 +180,22 @@ export function calculate(q) {
     const s = Number(t.floridaSurtax) || 0; // Florida county surtax applies to the first $5,000 of each item only
     const capped = s ? lines.reduce((a, l) => a + Math.min(l.ext || 0, 5000 * (l.qty || 0)), 0) + other : 0;
     taxConfirmed = round2(taxBase * (t.rate - s) + capped * s);
+    // Tennessee: local tax only on the first $1,600 (county limit) of each single item, plus the
+    // state single article tax of 2.75% on the part between $1,600 and $3,200 (TN DOR).
+    // Duties are part of each item's price here; shipping is taxed at the full rate.
+    const tn = t.tnSingleArticle;
+    if (tn && typeof tn.localLimit === 'number') {
+      const local = t.rate - tn.stateRate; const dutyShare = t.dutiesTaxable === false ? 0 : (q.dutyFree ? 0 : dutyRate);
+      let itemTax = 0;
+      for (const l of lines) {
+        const qty = l.qty || 0; if (!qty || !l.ext) continue;
+        const p = (l.ext / qty) * (1 + dutyShare);
+        itemTax += qty * (tn.stateRate * p + local * Math.min(p, tn.localLimit) + tn.singleArticleRate * Math.min(Math.max(p - tn.singleArticleFrom, 0), tn.singleArticleTo - tn.singleArticleFrom));
+      }
+      const ship = t.shippingTaxable ? shippingQuoted : 0;
+      const dutyNotInItems = (t.dutiesTaxable === false || q.dutyFree) ? 0 : duties - lines.reduce((a, l) => a + (l.ext || 0) * dutyShare, 0);
+      taxConfirmed = round2(itemTax + (ship + Math.max(0, dutyNotInItems)) * t.rate);
+    }
   }
   const tax = taxConfirmed ?? 0; // 0 when the standard tax wording is used
   const days = paymentDays(q.paymentTerms);

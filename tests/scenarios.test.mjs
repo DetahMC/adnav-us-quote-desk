@@ -33,7 +33,7 @@ const SCEN = {
   'FCA, no shipping line': { deliveryTerm: 'FCA' },
   'DAP, Net 60 with cost of money': { deliveryTerm: 'DAP', paymentTerms: 'Net 60', paymentApprover: 'Troy Spier', rates: { ...newQuote().rates, costOfMoneyRate: 0.08 } },
   'Prepay, tax exempt': { paymentTerms: 'Prepay', taxExempt: 'yes', tax: { status: 'exempt', note: 'Texas resale certificate on file' } },
-  'tax unresolved: standard wording': { tax: { status: 'unresolved', note: 'only the state rate is known' } },
+  'tax unresolved: blocks the quote': { tax: { status: 'unresolved', note: 'no official source confirmed the full rate' } },
   'tax not collected in state': { tax: { status: 'not-collected', note: 'we do not collect in Texas' } },
   'tax typed in by hand': { tax: { status: 'confirmed', amount: '77.10', source: 'entered by hand' } },
   'Salesforce number present': { sfQuote: 'Q-031122' },
@@ -69,6 +69,8 @@ for (const dealType of ['defense', 'commercial']) for (const [name, over] of Obj
     const q = { ...base(over), dealType };
     if (dealType === 'commercial') { q.dutyFree = false; q.flowdowns = ''; q.dpas = ''; }
     const ev = evaluate(q);
+    // Sean, 30 Nov: an unconfirmed sales tax rate stops the quote; it never goes out with a guess or a vague line.
+    if (name.startsWith('tax unresolved')) { assert.ok(!ev.ready); assert.ok(ev.blockers.some((b) => b.field === 'tax' && /not confirmed/.test(b.text))); return; }
     const out = await buildPackage(q, env);
     const c = out.ev.calc;
     if (process.env.DUMP) { const fs = await import('node:fs'); fs.writeFileSync(`${process.env.DUMP}/${dealType}_${name.replace(/[^a-z0-9]+/gi, '_')}.txt`, out.quoteText + '\n\n===== REVIEW EMAIL =====\n' + out.emails[0].text + '\n\n===== CUSTOMER EMAIL =====\n' + (out.emails[1]?.text || '') + '\n\n===== BLOCKERS/WARN =====\n' + JSON.stringify({ blockers: ev.blockers, path: ev.path, approvals: ev.approvals.map((a) => a.what + ' / ' + a.who) }, null, 1)); }

@@ -2,7 +2,7 @@
 // Salesforce PDF. Checks the deal is taken as commercial, the defense options
 // never appear, and the Word quote carries no defense wording. Usage:
 //   node tests/e2e/commercial.cjs [base-url] [output-folder] [width]
-const { chromium } = require('playwright'); const fs = require('fs'); const JSZip = require('jszip');
+const { chromium } = require('playwright'); const settleTax = require('./tax-helper.cjs'); const fs = require('fs'); const JSZip = require('jszip');
 (async () => {
   const base = process.argv[2] || 'http://localhost:8091/'; const out = process.argv[3] || 'out/e2e-commercial'; const W = +(process.argv[4] || 1400); fs.mkdirSync(out, { recursive: true });
   const b = await chromium.launch(); const page = await b.newPage({ viewport: { width: W, height: 950 }, acceptDownloads: true });
@@ -25,7 +25,7 @@ const { chromium } = require('playwright'); const fs = require('fs'); const JSZi
   await go('items'); await page.fill('[data-path="lines.0.part"]', 'certus mini d'); await blur(); await page.fill('[data-path="lines.0.qty"]', '2'); await blur(); await page.waitForTimeout(800);
   await go('delivery');
   await page.click('label.choice:has(input[data-path="deliveryTerm"][value="CPT"])'); await page.waitForTimeout(500);
-  await page.waitForTimeout(12000); await page.screenshot({ path: `${out}/3-delivery.png`, fullPage: true });
+  await page.waitForTimeout(12000); await settleTax(page, errors, { rate: '8.25', source: 'Texas Comptroller sales tax rate locator, 30 Nov 2026 (test)' }); await page.screenshot({ path: `${out}/3-delivery.png`, fullPage: true });
   await go('questions');
   await page.click('label.choice:has(input[data-action="set-terms"][value="standard"])'); await page.waitForTimeout(400);
   for (const k of ['flowdownsOn', 'dutyFree']) if (await page.$(`[data-k="${k}"]`)) errors.push(`defense option ${k} shown on a commercial quote`);

@@ -110,10 +110,11 @@ export function evaluate(q0) {
   for (const l of calc.lines) if (l.special !== null) approvals.push({ who: l.approver || 'Troy Spier, Mike Cohen, Ted Evans, Carlos Aguirre or Chuck Matheny', what: `Special price ${money(l.special)} for ${l.part} (list ${money(l.start)})`, have: l.approver });
   if (feeSet && (calc.volumeApplied || calc.specialApplied)) info.push('This quote has a fee and a volume or special price. The fee was applied to the selected price, as the calculator does. BD Operations confirms in the review.');
   const tx = q.tax || {};
+  if (tx.status === 'calculated' && tx.tnSingleArticle) info.push(`Tennessee single article rule applied: local tax only on the first ${money(tx.tnSingleArticle.localLimit)} of each item, plus the state's 2.75% single article tax on the part of each item between $1,600 and $3,200.`);
   if (tx.status === 'calculated') info.push(`Sales tax ${money(calc.taxConfirmed)}: ${(tx.rate * 100).toFixed(3).replace(/0+$/, '').replace(/\.$/, '')}% for ${tx.jurisdiction || 'the ship-to address'} (${tx.source}), on ${money(calc.taxBase)} of taxable charges.`);
   else if (tx.status === 'exempt') info.push(`No sales tax charged: ${q.customer || 'the customer'} is exempt${tx.note ? ' (' + tx.note + ')' : ''}. File the exemption certificate in the customer's SharePoint folder before shipment.`);
   else if (tx.status === 'not-collected') info.push(`No sales tax line: ${tx.note || 'Advanced Navigation Corp. does not collect sales tax in the ship-to state'}. The quote uses the standard tax wording.`);
-  else if (tx.status === 'unresolved') info.push(`Sales tax could not be worked out${tx.note ? ' (' + tx.note + ')' : ''}, so the quote uses the standard wording that tax is added at invoice where it applies.`);
+  else if (tx.status === 'unresolved' && q.shipTo && q.shipTo.state) blockers.push({ field: 'tax', text: tx.pending ? 'Sales tax: still looking up the rate' : `Sales tax rate not confirmed: ${tx.note || 'enter it from the state lookup'}` });
   if ((Number(q.rates && q.rates.validityDays) || 30) > 30) approvals.push({ who: 'Finance', what: `Price validity of ${q.rates.validityDays} days (longer than the standard 30)` });
   if (q.terms === 'agreed' && !q.agreedTerms) blockers.push({ field: 'agreedTerms', text: 'Name, revision and date of the agreed terms (Leah Hess confirms)' });
   if (q.terms === 'customer') {

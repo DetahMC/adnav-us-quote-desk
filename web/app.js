@@ -503,6 +503,7 @@ function yesNo(key, on, question, help, inner) {
 }
 const card = (title, body, opts = {}) => `<section class="card ${opts.cls || ''}" ${opts.id ? `id="${opts.id}"` : ''}><div class="card-hd"><h2>${title}</h2>${opts.aside ? `<span class="grow"></span>${opts.aside}` : ''}</div>${opts.lead ? `<p class="lead">${opts.lead}</p>` : ''}<div class="card-bd">${body}</div></section>`;
 const note = (kind, html) => `<div class="note ${kind}"><span class="note-ico">${ICON[kind] || ''}</span><div>${html}</div></div>`;
+const titleCase = (s) => String(s || '').toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase());
 const pctTxt = (r) => (r * 100).toFixed(3).replace(/0+$/, '').replace(/\.$/, '') + '%';
 
 // ---- step 1: customer
@@ -510,9 +511,8 @@ function addrCheckHtml() {
   const zs = zipState(Q.shipTo.zip);
   if (Q.shipTo.state && zs && zs !== Q.shipTo.state) return note('warn', `ZIP ${esc(Q.shipTo.zip)} is a ${esc(stateName(zs))} ZIP, but the state is ${esc(stateName(Q.shipTo.state))}. Check both: tax and shipping depend on them.`);
   const lk = (Q._taxLookup || {}).result;
+  if (lk && lk.suggested) { const g = lk.suggested; const label = [titleCase(g.line1), titleCase(g.city), g.zip].filter(Boolean).join(', '); const typed = [(Q.shipTo.street || []).find((x) => /^\d/.test(String(x || '').trim())) || '', Q.shipTo.city, String(Q.shipTo.zip || '').slice(0, 5)].filter(Boolean).join(', '); return note('warn', `The US Census Bureau has this address as <b>${esc(label)}</b>, not ${esc(typed)}. If that is the customer's building, <button class="btn link" data-action="use-street" data-street="${esc(titleCase(g.line1))}" data-city="${esc(titleCase(g.city))}" data-zip="${esc(g.zip)}">use ${esc(label)}</button>; otherwise check the address with the customer. Sales tax cannot be confirmed until this is settled.`); }
   if (!lk || !lk.ok || !lk.address) return '';
-  const z = String(Q.shipTo.zip || '').slice(0, 5);
-  if (lk.address.zip && z && lk.address.zip !== z) return note('warn', `The US Census Bureau lists ZIP <b>${esc(lk.address.zip)}</b> for this street, not ${esc(z)}. <button class="btn link" data-action="use-zip" data-zip="${esc(lk.address.zip)}">Use ${esc(lk.address.zip)}</button>`);
   if (lk.address.matched) return note('ok', `Address found: ${esc(lk.address.matched)}${lk.address.county ? ', ' + esc(lk.address.county) : ''}.`);
   return (lk.notes || []).filter((n) => /could not find this street/.test(n)).map((n) => note('warn', esc(n))).join('');
 }
@@ -685,8 +685,8 @@ function taxHtml(ev) {
     ${Q.taxExempt === 'yes' ? `<div class="grid">${field('taxExemptNote', 'Which certificate?', { cls: 'c12', ph: 'For example: Mississippi resale certificate on file, or "certificate to follow"' })}</div>` : ''}`;
   let body = '';
   if (Q.taxManual && Q.taxManual.on) {
-    body = `<p class="small muted">Enter either the combined rate for the delivery address (the desk works out the amount) or a tax amount you were given. The state tax department's website has a rate lookup by address.</p>
-      <div class="grid">${field('taxManual.rate', 'Combined rate (%)', { cls: 'c3', type: 'number', step: '0.001', ph: 'e.g. 8.25' })}${field('taxManual.amount', 'or tax amount (USD)', { cls: 'c3', type: 'number', step: '0.01' })}${field('taxManual.source', 'Where it came from', { cls: 'c6', ph: 'For example: state tax department lookup, 1 December 2026' })}</div>`;
+    body = `<p class="small muted">Enter the combined rate for the delivery address from the state's own rate lookup (the desk works out the amount), or a tax amount Finance gave you. Say where it came from: it goes to BD Operations in the review email.</p>
+      <div class="grid">${field('taxManual.rate', 'Combined rate (%)', { cls: 'c3', type: 'number', step: '0.001', ph: 'e.g. 8.25' })}${field('taxManual.amount', 'or tax amount (USD)', { cls: 'c3', type: 'number', step: '0.01' })}${field('taxManual.source', 'Which official lookup, and when', { cls: 'c6', need: true, ph: 'For example: Texas Comptroller rate lookup, 1 Dec 2026' })}</div>`;
     if (t.status === 'calculated') body += `<p class="small" style="margin:10px 0 4px">Tax on the quote: <b>${money(c.tax)}</b> (${pctTxt(t.rate)} on ${money(c.taxBase)}).</p>`;
     body += '<button class="btn link" data-action="tax-auto">Use the automatic rate instead</button>';
   }
@@ -700,10 +700,13 @@ function taxHtml(ev) {
       <p class="small muted">Source: ${esc(t.source)}${t.noTax ? '' : t.precision === 'zip' ? ' (rate for the ZIP code)' : ' (rate for the street address)'}, checked ${esc(longDate(t.checked))}.${t.noTax ? '' : ` Shipping is ${t.shippingTaxable ? '' : 'not '}taxed in ${esc(stateName(st))}${t.shippingRule ? `: ${esc(t.shippingRule)}` : ' under the company tax setup'}.`}</p>`;
     if (r && r.notes && r.notes.length) body += r.notes.filter((n) => !/Census Bureau lists ZIP/.test(n)).map((n) => note(/busy|could not/i.test(n) ? 'warn' : 'info', esc(n))).join('');
   } else {
-    body = note('warn', `Sales tax could not be worked out: ${esc(t.note || 'unknown reason')}. The quote will say that tax is added at invoice where it applies, with no amount.`);
+    const link = t.officialLookup ? `<a href="${esc(t.officialLookup)}" target="_blank" rel="noopener">${esc(stateName(st) || 'the state')}'s official rate lookup</a>` : `${esc(stateName(st) || 'the state')}'s tax department rate lookup`;
+    body = note('bad', `<b>The quote cannot go out until the sales tax rate is confirmed.</b> ${esc(t.note || '')}${/\.$/.test(t.note || '') ? '' : '.'}<br>Look up the street address in ${link}, then press <b>Enter the rate yourself</b> and type the combined rate and where it came from.`);
+    if (t.suggestion) { const g = t.suggested || { line1: t.suggestion.split(',')[0] }; const label = [titleCase(g.line1), g.city ? titleCase(g.city) : '', g.zip || ''].filter(Boolean).join(', '); body += `<p><button class="btn" data-action="use-street" data-street="${esc(titleCase(g.line1))}" data-city="${esc(g.city ? titleCase(g.city) : '')}" data-zip="${esc(g.zip || '')}">Use ${esc(label)}</button> <span class="small muted">Only if that is the customer's building.</span></p>`; }
+    if (t.candidates && t.candidates.length) body += `<ul class="small">${t.candidates.map((x) => `<li>${pctTxt(x.rate)}: ${esc(x.source)}</li>`).join('')}</ul>`;
     if (SERVER.ok && st && Q.shipTo.zip) body += '<button class="btn" data-action="tax-retry">Check again</button> ';
   }
-  if (!(Q.taxManual && Q.taxManual.on) && t.status !== 'exempt') body += ' <button class="btn link" data-action="tax-manual">Enter the rate or amount yourself</button>';
+  if (!(Q.taxManual && Q.taxManual.on) && t.status !== 'exempt') body += ' <button class="btn link" data-action="tax-manual">Enter the rate yourself</button>';
   return exemptQ + `<div class="tax-body">${body}</div>`;
 }
 
@@ -980,7 +983,7 @@ function oppName() {
 // ---- side panel
 function sideHtml(ev) {
   const c = ev.calc;
-  const taxCell = Q.tax.status === 'calculated' || Q.tax.status === 'confirmed' ? money(c.tax) : Q.tax.status === 'exempt' ? '<span class="muted">exempt</span>' : Q.tax.status === 'not-collected' ? '<span class="muted">not collected</span>' : Q.tax.pending ? '<span class="spinner sm"></span>' : '<span class="muted">added at invoice</span>';
+  const taxCell = Q.tax.status === 'calculated' || Q.tax.status === 'confirmed' ? money(c.tax) : Q.tax.status === 'exempt' ? '<span class="muted">exempt</span>' : Q.tax.status === 'not-collected' ? '<span class="muted">not collected</span>' : Q.tax.pending ? '<span class="spinner sm"></span>' : '<span class="pill warn">needed</span>';
   const shipCell = Q.deliveryTerm === 'FCA' ? '<span class="muted">they collect</span>' : Q.shipping.status === 'confirmed' ? money(c.shippingQuoted) : Q.shipping.pending ? '<span class="spinner sm"></span>' : '<span class="pill warn">needed</span>';
   const [label, kind] = stage(Q, ev);
   return `<section class="card total">
@@ -1187,6 +1190,7 @@ async function onClick(e) {
       if (b.dataset.task) { (Q.done ||= {})[b.dataset.task] = contentHash(Q); save(); rerenderStep(); toast('Downloaded. Unzip it, drag the folders into SharePoint, then confirm.', 6000); }
       break;
     case 'placed': if ((Q.done || {}).foldersZip !== contentHash(Q)) { toast('Download the folders first.'); break; } markDone('folders'); break;
+    case 'use-street': { const st = Q.shipTo.street || []; const i = Math.max(0, st.findIndex((x) => /^\d/.test(String(x || '').trim()))); st[i] = b.dataset.street; Q.shipTo.street = st; if (b.dataset.city) Q.shipTo.city = b.dataset.city; if (b.dataset.zip) Q.shipTo.zip = b.dataset.zip; save(); sync(); refresh(); runTax(true); break; }
     case 'task-open': Q._open = b.getAttribute('aria-expanded') === 'true' ? 'none' : b.dataset.id; rerenderStep(); break;
     case 'dl': if (['review', 'customer', 'folder07'].includes(b.dataset.what) && !evaluate(Q).ready) { toast('Finish the quote first: the Review step lists what is open.'); break; }
       if (b.dataset.what === 'review' && !finishTasks(evaluate(Q))[0].done) { toast('Put the files in SharePoint first (step 1).'); break; }

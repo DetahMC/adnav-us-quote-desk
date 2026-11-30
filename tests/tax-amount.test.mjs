@@ -1,0 +1,28 @@
+// Tax amounts where the law limits the taxable price of a single item.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { env } from './env.mjs';
+import { newQuote } from '../web/core/model.js';
+import { calculate } from '../web/core/pricing.js';
+void env;
+
+function q(tax, lines, over = {}) {
+  const x = newQuote({});
+  return Object.assign(x, { quoteDate: '2026-11-30', lines, dutyFree: true, deliveryTerm: 'CPT', shipping: { status: 'confirmed', amount: 100 }, tax }, over);
+}
+test('Tennessee: local tax only on the first $1,600 of each item, 2.75% state single article tax from $1,600 to $3,200', () => {
+  const tn = { localLimit: 1600, stateRate: 0.07, singleArticleRate: 0.0275, singleArticleFrom: 1600, singleArticleTo: 3200 };
+  const c = calculate(q({ status: 'calculated', rate: 0.0975, shippingTaxable: true, dutiesTaxable: true, tnSingleArticle: tn }, [{ part: 'CERTUS', qty: 2, desc: '' }]));
+  const p = c.lines[0].unit;
+  assert.ok(p > 3200, 'test uses an item over $3,200');
+  // Per item: 7% state on the full price, 2.75% local on the first $1,600, 2.75% single article on $1,600-$3,200. Shipping at the full 9.75%.
+  const want = Math.round((2 * (0.07 * p + 0.0275 * 1600 + 0.0275 * 1600) + 100 * 0.0975) * 100) / 100;
+  assert.equal(c.taxConfirmed, want);
+  assert.ok(c.taxConfirmed < (2 * p + 100) * 0.0975, 'less than the full rate on the full price');
+});
+test('Tennessee: a cheap item is taxed at the full rate', () => {
+  const tn = { localLimit: 1600, stateRate: 0.07, singleArticleRate: 0.0275, singleArticleFrom: 1600, singleArticleTo: 3200 };
+  const c = calculate(q({ status: 'calculated', rate: 0.0975, shippingTaxable: false, dutiesTaxable: true, tnSingleArticle: tn }, [{ part: 'AN-CABLE-M12-ETHERNET', qty: 3, desc: '' }]));
+  assert.ok(c.lines[0].unit < 1600);
+  assert.equal(c.taxConfirmed, Math.round(c.subtotal * 0.0975 * 100) / 100);
+});
