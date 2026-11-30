@@ -92,7 +92,9 @@ const ORG = /\b(Inc|LLC|L\.L\.C|Corp|Corporation|Company|Co|Ltd|LP|LLP|PLC|GmbH|
 const isPerson = (s) => /^[A-Z][A-Za-z'.-]+( [A-Z][A-Za-z'.-]*){1,3}$/.test(s) && !ORG.test(s);
 function parties(billBody, shipBody) {
   const street = (s) => /^\d/.test(s);
-  const common = shipBody.find((s) => !street(s) && billBody.includes(s));
+  // The company is the first shared line that is not a street or a person: the same contact can head both blocks (Q-030370).
+  const shared = shipBody.filter((s) => !street(s) && billBody.includes(s));
+  const common = shared.find((s) => !isPerson(s)) || shared[0];
   if (common) {
     const shipPre = shipBody.slice(0, shipBody.indexOf(common));
     const billPre = billBody.slice(0, billBody.indexOf(common));

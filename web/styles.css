@@ -307,7 +307,7 @@ input[type=search] { min-height: 38px; }
 .total > .amt { font-size: 32px; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; margin: 2px 0 12px; }
 .sum { width: 100%; border-collapse: collapse; font-size: 14px; }
 .sum td { padding: 7px 0; border-top: 1px solid var(--line-2); }
-.sum td:last-child { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.sum td:last-child { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; padding-left: 10px; }
 .status-card { padding: 16px 20px; }
 .status-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .side-actions { display: flex; gap: 8px; margin-top: 14px; }

@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseSalesforceItems } from '../web/core/salesforce.js';
 import { looksGarbled } from '../web/core/ocr-items.js';
+import { fromSalesforce } from '../web/core/model.js';
 
 const row = (y, left, right) => [...(left ? [{ page: 1, x: 61, y, str: left }] : []), ...(right ? [{ page: 1, x: 307, y, str: right }] : [])];
 const items = [
@@ -43,4 +44,30 @@ test('a misread subtotal is corrected from the lines and the total, not reported
 test('PDF text that is only drawn (printed through Adobe PDF) is recognised as unreadable', () => {
   assert.equal(looksGarbled([{ str: '9  ÿ  7 ÿ7' }, { str: '"# $ÿ%&&$&\' (%&' }]), true);
   assert.equal(looksGarbled(items), false);
+});
+
+// Layout of Q-030370 (made-up names): the same person heads both blocks, the company is the
+// second line, and Bill To and Ship To are different addresses with a suite line.
+test('Same contact on both blocks: the company, not the person, is the customer; each block keeps its own address', () => {
+  const r2 = parseSalesforceItems([
+    ...row(689, 'Bill To:', 'Ship To:'),
+    ...row(680, 'Sam Rivera', 'Sam Rivera'),
+    ...row(672, 'Example Engineering LLC', 'Example Engineering LLC'),
+    ...row(664, '12 Orange Gln', '500 Sample Road'),
+    ...row(655, 'Escondido, California, 92025', 'Suite 140'),
+    ...row(647, 'United States', 'San Diego, California, 92127'),
+    ...row(638, 'Tax ID: 22-2222222', 'United States'),
+    ...row(630, '', 'Phone: +1-555-555-0199'),
+    ...items.filter((i) => i.y < 600),
+  ]);
+  assert.deepEqual(r2.missing, []);
+  assert.equal(r2.fields.customerName, 'Example Engineering LLC');
+  assert.equal(r2.fields.contactName, 'Sam Rivera');
+  const q = fromSalesforce(r2.fields, 'Q-000002.pdf');
+  assert.equal(q.customer, 'Example Engineering LLC'); assert.equal(q.contact.name, 'Sam Rivera');
+  assert.equal(q.shipTo.company, 'Example Engineering LLC'); assert.equal(q.billTo.company, 'Example Engineering LLC');
+  assert.deepEqual(q.shipTo.street, ['500 Sample Road', 'Suite 140']);
+  assert.equal(q.shipTo.zip, '92127'); assert.equal(q.shipTo.city, 'San Diego'); assert.equal(q.shipTo.state, 'CA');
+  assert.deepEqual(q.billTo.street, ['12 Orange Gln']);
+  assert.equal(q.billTo.zip, '92025'); assert.equal(q.billTo.city, 'Escondido');
 });
