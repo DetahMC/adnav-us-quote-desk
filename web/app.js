@@ -563,15 +563,17 @@ function stepCustomer() {
     ${field('billTo.zip', 'ZIP code', { cls: 'c3' })}
   </div>`}`)}
   ${card('Their request', `<div class="grid">
-    ${field('customerRef', "Customer's RFQ or reference number", { cls: 'c6', optional: true, hint: 'Shown in the Reference field' })}
-    ${field('sfQuote', 'Salesforce quote number', { cls: 'c6', optional: true, ph: 'Q-000000', hint: Q.sfQuote ? 'Shown in the Reference field' : `Add it when it exists. Until then the quote goes out as ${quoteRef(Q)}.` })}
-    ${field('requestDate', 'Date of their request', { cls: 'c3', type: 'date', optional: true })}
-    ${field('responseDue', 'They need our answer by', { cls: 'c3', type: 'date', optional: true })}
     ${field('request', 'What they asked for', { cls: 'c12', hint: 'Shown as "Request" on the quote. Filled in for you; change it if you like.' })}
+    ${field('sfQuote', 'Salesforce quote number', { cls: 'c6', optional: true, ph: 'Q-000000', hint: Q.sfQuote ? 'Shown in the Reference field' : `Add it when it exists. Until then the quote goes out as ${quoteRef(Q)}.` })}
+    ${field('quoteDate', 'Quote date', { cls: 'c6', type: 'date', need: true, hint: 'The day it goes out' })}
+  </div>
+  <details class="breakdown more-req" ${['customerRef', 'requestDate', 'responseDue', 'program', 'dpas'].some((k) => Q[k]) ? 'open' : ''}><summary>More from their request (optional): RFQ number, dates, program${Q.dealType === 'commercial' ? '' : ', DPAS rating'}</summary><div class="grid">
+    ${field('customerRef', "Customer's RFQ or reference number", { cls: 'c6', optional: true, hint: 'Shown in the Reference field' })}
     ${field('program', 'Program name', { cls: 'c6', optional: true, hint: 'Only if the customer named one' })}
-    ${Q.dealType === 'commercial' ? '' : field('dpas', 'DPAS rating', { cls: 'c3', optional: true, ph: 'Not stated' })}
-    ${field('quoteDate', 'Quote date', { cls: 'c3', type: 'date', need: true, hint: 'The day it goes out' })}
-  </div>`)}`;
+    ${field('requestDate', 'Date of their request', { cls: 'c4', type: 'date', optional: true })}
+    ${field('responseDue', 'They need our answer by', { cls: 'c4', type: 'date', optional: true })}
+    ${Q.dealType === 'commercial' ? '' : field('dpas', 'DPAS rating', { cls: 'c4', optional: true, ph: 'Not stated' })}
+  </div></details>`)}`;
 }
 
 // ---- step 2: products
@@ -666,7 +668,10 @@ function stepDelivery(ev) {
     const sh = Q.shipping;
     if (sh.pending) ship = '<div class="loading-line"><span class="spinner sm"></span> Working out FedEx shipping…</div>';
     else if (r && r.ok && sh.status === 'confirmed') {
-      ship = `${(r.notes || []).filter((n) => /did not offer Ground|could not be reached|did not return a rate|returned only the account rate/.test(n)).map((n) => note('warn', esc(n))).join('')}<div class="services">${r.services.map((s) => `<label class="service ${sh.service === s.id ? 'on' : ''}"><input type="radio" name="svc" data-action="svc" value="${esc(s.id)}" ${sh.service === s.id ? 'checked' : ''}><span class="grow"><b>${esc(s.name)}</b>${s.id === r.recommended ? ' <span class="pill ok">Recommended</span>' : ''}<small>${esc(s.transit)}</small></span><b class="amt">${money(s.amount)}</b></label>`).join('')}</div>
+      ship = `${(r.notes || []).filter((n) => /did not offer Ground|could not be reached|did not return a rate|returned only the account rate/.test(n)).map((n) => note('warn', esc(n))).join('')}${(() => { const opt = (s) => `<label class="service ${sh.service === s.id ? 'on' : ''}"><input type="radio" name="svc" data-action="svc" value="${esc(s.id)}" ${sh.service === s.id ? 'checked' : ''}><span class="grow"><b>${esc(s.name)}</b>${s.id === r.recommended ? ' <span class="pill ok">Recommended</span>' : ''}<small>${esc(s.transit)}</small></span><b class="amt">${money(s.amount)}</b></label>`;
+        // The chosen service shows; faster services only when the customer asks for them.
+        const chosen = r.services.filter((s) => s.id === sh.service); const others = r.services.filter((s) => s.id !== sh.service);
+        return `<div class="services">${(chosen.length ? chosen : r.services).map(opt).join('')}</div>${chosen.length && others.length ? `<details class="breakdown"><summary>Faster FedEx services (${others.length})</summary><div class="services">${others.map(opt).join('')}</div></details>` : ''}`; })()}
         <details class="breakdown"><summary>How this was worked out</summary><ul>${(r.packages || []).map((p) => `<li>${p.count} × ${esc(boxName(p.name))}, ${p.inches.join(' × ')} in, ${p.actualLb} lb actual, ${p.dimLb} lb dimensional: billed at ${p.billableLb} lb each</li>`).join('')}
           <li>${esc(sh.detail || '')}</li>${(r.notes || []).map((n) => `<li>${esc(n)}</li>`).join('')}${r.mode === 'list' && r.rateFile ? `<li>FedEx standard list rates ${esc(longDate(r.rateFile.effective))} to ${esc(longDate(r.rateFile.through))}; fuel surcharge for the week of ${esc(longDate((r.fuelWeek || [])[0] || ''))}.</li>` : ''}</ul></details>
         <p class="small muted">${r.mode === 'list' ? 'FedEx published list rate, worked out from FedEx\'s 2026 rate tables for these boxes (checked to the cent against FedEx\'s own answer).' : `FedEx\'s own published rate for these boxes, from the FedEx account. Our account pays less (${money((r.services.find((s) => s.id === Q.shipping.service) || r.services[0]).accountAmount)}); the quote charges the published rate.`}</p>`;
@@ -750,7 +755,7 @@ function stepQuestions(ev) {
     : t === 'customer' ? `<div class="grid">${field('customerTermsDoc', 'Their terms (name, revision, date)', { cls: 'c12', ph: `Optional. Left blank, the quote says "${Q.customer || 'the customer'}'s terms and conditions supplied with the request"` })}</div>
       ${note('info', 'The review email asks Leah Hess and Alli Martin to check their terms, so there is nothing extra to send. If they come back with exceptions, add them below and the quote gets a numbered exceptions section. With none, the quote accepts their terms.')}${exceptionsEditor()}` : '';
   const del = { FCA: 'FCA Huntsville: they collect with their own carrier', CPT: `CPT ${esc(destination(Q) || 'their city')}: we ship, they carry the risk`, DAP: `DAP ${esc(destination(Q) || 'their site')}: delivered, insured`}[Q.deliveryTerm];
-  const taxState = c.taxConfirmed !== null && c.taxConfirmed > 0 ? `a ${money(c.tax)} line` : 'the standard sentence that tax is added at invoice where it applies';
+  const taxState = Q.tax.status === 'unresolved' ? 'not set yet: the rate must be confirmed on the Delivery and tax step' : c.taxConfirmed !== null && c.taxConfirmed > 0 ? `a ${money(c.tax)} line` : 'the standard sentence that tax is added at invoice where it applies';
   const autos = [
     autoRow('Delivery paragraph', del, 'From the Delivery step. The other two delivery paragraphs are removed.'),
     autoRow('Shipping line', Q.deliveryTerm === 'FCA' ? 'removed' : money(c.shippingQuoted), Q.deliveryTerm === 'FCA' ? 'They collect, so there is no shipping charge.' : 'FedEx published rate, Huntsville to the delivery address, rated as a home delivery.'),
@@ -777,7 +782,7 @@ function stepQuestions(ev) {
     ${keepRow('budgetary', !!Q.budgetary, 'Budgetary prices for planning', 'A section 1.2 marked "for planning only, not an offer".', `BUDGETARY PRICING FOR PLANNING PURPOSES ONLY. This section is not an offer, and an award cannot be made from it.`, field('budgetaryText', 'Quantities and prices for planning', { cls: 'c12', area: true, need: true, ph: 'For example: 50 units in 2027: $X per unit' }), undefined, { ask: evd('budgetary'), evidence: evidenceList(['budgetary']) })}
     ${keepRow('prototype', !!Q.prototype, 'Prototype unit terms', 'For development or prototype units: sold as-is, no warranty, limited liability. Makes it a full bid.', 'The units are engineering units built to a prototype specification… sold as-is… liability limited to the price paid for the unit…', field('prototypeProduct', 'Which product is the prototype?', { cls: 'c8', need: true, ph: 'For example: Chimera Air Release 2' }), undefined, { ask: evd('prototype'), evidence: evidenceList(['prototype']) })}
   `, { lead: 'Anything with legal effect, or that their documents mention, waits for your answer. Sections nobody asked for stay out, as the template says.' })}
-  ${card('Set for you', `<ul class="auto-list">${autos}</ul>`, { lead: 'These follow the numbers and your answers. Nothing to do.' })}
+  ${card('Set for you', `<details class="breakdown"><summary>${(autos.match(/<li/g) || []).length} parts of the quote follow the numbers and your answers. Nothing to do. Show them</summary><ul class="auto-list">${autos}</ul></details>`)}
   ${card('Pricing', `
     ${yesNo('earlierPrice', !!Q.earlierPrice, 'Did we quote these items to this customer before, at a different price?', '', field('earlierPriceDate', 'Date of that earlier quote', { cls: 'c4', type: 'date', need: true }) + `<div class="c8 small muted end">${c.earlierPriceAgeDays !== null ? `It is ${c.earlierPriceAgeDays} days old. ` + (c.earlierPriceAgeDays <= 31 && Q.earlierPriceDate >= '2026-10-01' ? 'It can be honored once: enter it as a special price on the product line.' : 'Too old to honor without approval; the review email asks for it.') : ''}</div>`)}
     ${yesNo('feeOn', !!Q.feeOn, 'Did Carlos or Ted set a fee for this quote?', 'Built into the unit prices. Never shown as its own line.', field('feeDefault', 'Fee on every line (%)', { cls: 'c4', type: 'number', step: '0.1', need: true }) + field('feeSetBy', 'Set by', { cls: 'c4', need: true, options: [['', 'Choose'], ...FEE_SETTERS.map((a) => [a, a])] }))}
