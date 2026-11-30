@@ -568,7 +568,7 @@ function stepCustomer() {
       <div class="c12"><button class="btn" data-action="save-owner">Save to ${esc(o.name)}'s details</button></div></div></div>` : ''}
   </div>`)}
   ${card('Ship to', `<div class="grid">
-    ${field('shipTo.company', 'Company or site name', { cls: 'c12', need: true })}
+    ${field('shipTo.company', 'Company or contact', { cls: 'c12', need: true })}
     ${field('shipTo.street', 'Street address', { cls: 'c12', area: true, rows: 2, need: true, ph: 'Start typing: number and street. Suite or building on the next line.' })}
     <div class="c12 addr-sugg" id="sugg-shipTo"></div>
     ${field('shipTo.city', 'City', { cls: 'c5', need: true })}
@@ -581,7 +581,7 @@ function stepCustomer() {
     ${field('shipContact.phone', 'Phone or cell', { cls: 'c6', optional: true, type: 'tel' })}
   </div>`)}
   ${card('Bill to', `<div class="grid">
-    ${field('customer', 'Customer legal name, as on their purchase orders', { cls: 'c12', need: true, list: 'customers', auto: 'off' })}
+    ${field('customer', 'Company or contact', { cls: 'c12', need: true, list: 'customers', auto: 'off', hint: 'Legal name, as on their purchase orders' })}
     <label class="check c12"><input type="checkbox" data-action="contact-same" ${sameContact ? 'checked' : ''}> Billing contact is the shipping contact${sameContact && Q.shipContact.name ? ` (${esc(Q.shipContact.name)})` : ''}</label>
     ${sameContact ? '' : `${field('contact.name', 'Billing contact', { cls: 'c6', need: true, hint: 'The quote is addressed and emailed to them' })}
     ${field('contact.title', 'Job title', { cls: 'c6', optional: true })}
