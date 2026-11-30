@@ -7,14 +7,17 @@
 //   2. The state's own address lookup: California CDTFA, Washington DOR.
 //   3. Official state tables applied to the county the US Census Bureau places
 //      the address in: Florida DR-15DSS, Pennsylvania, New York Publication 718.
-//   4. Geoverio Sales Tax Finder (free tier, key in GEOVERIO_API_KEY), only when
-//      it answers "resolved" at rooftop precision; every answer names the state
-//      government dataset it came from.
-// Where two of these cover the same address they must agree, or the rate is not
+//   4. Streamlined Sales Tax member states' own rate and boundary files (server/sst.js):
+//      every street address range with its county, city and special districts.
+//   5. Geoverio Sales Tax Finder (free key in GEOVERIO_API_KEY) is a cross-check and a
+//      lead. On its own it confirms only data sets checked against the official
+//      tables (Alaska ARSSTC). When it disagrees with a state's own data, the state wins.
+// Official sources covering the same address must agree, or the rate is not
 // confirmed. Anything not confirmed comes back confirmed: false with the reason
 // and the state's own lookup, and the quote is blocked until the salesperson
 // enters the rate from that official lookup. Only street, city, state and ZIP
 // are ever sent out.
+import { sstRate, SST_LOCAL, SOURCE as SST_SOURCE } from './sst.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -107,7 +110,7 @@ async function census(addr) {
   const row = m[0];
   const county = row.geographies?.Counties?.[0];
   const place = row.geographies?.['Incorporated Places']?.[0];
-  return { found: true, unique: m.length === 1, matched: row.matchedAddress, zip: row.addressComponents?.zip, state: row.addressComponents?.state, countyFips: county?.GEOID, county: county?.NAME, place: place?.NAME || '' };
+  return { found: true, unique: m.length === 1, matched: row.matchedAddress, zip: row.addressComponents?.zip, state: row.addressComponents?.state, countyFips: county?.GEOID, county: county?.NAME, place: place?.NAME || '', placeFips: place?.GEOID ? String(place.GEOID).slice(2) : '' };
 }
 
 async function california(addr) {
@@ -253,6 +256,14 @@ async function resolve(addr, date) {
     if (addr.state === 'FL' && geo.countyFips in FL_SURTAX) { const sx = FL_SURTAX[geo.countyFips]; found.push({ rate: 0.06 + sx, precision: 'address', jurisdiction: `${geo.county}, Florida`, parts: [{ kind: 'state', name: 'Florida', rate: 0.06 }, ...(sx ? [{ kind: 'county', name: `${geo.county} surtax`, rate: sx }] : [])], source: SRC.FL, floridaSurtax: sx }); }
     if (addr.state === 'NY') { const ny = NYC_COUNTIES.has(geo.countyFips) ? { rate: 0.08875, precision: 'address', jurisdiction: `New York City (${geo.county})`, parts: [{ kind: 'state', name: 'New York', rate: 0.04 }, { kind: 'city', name: 'New York City', rate: 0.045 }, { kind: 'district', name: 'Metropolitan Commuter Transportation District', rate: 0.00375 }], source: SRC.NYC } : newYork(geo); if (ny) { tried.push(SRC.NY); found.push(ny); } }
   }
+  if (SST_LOCAL.has(addr.state) && geo?.found) {
+    try {
+      const r = await sstRate({ state: addr.state, street: geo.matched, zip: addr.zip.slice(0, 5), date, county: geo.county, place: geo.place, countyFips: geo.countyFips, placeFips: geo.placeFips, suffixes: SUFFIX, stateRate: STATE_RATES[addr.state] });
+      tried.push(SST_SOURCE);
+      if (r.rate != null) found.push({ rate: r.rate, precision: 'address', jurisdiction: [geo.place, geo.county, stateName(addr.state)].filter(Boolean).join(', '), parts: r.parts.map((p) => p.kind === 'state' ? { ...p, name: stateName(addr.state) } : p), source: `${stateName(addr.state)}'s official rate and boundary file (${r.file}, Streamlined Sales Tax, matched by ${r.how})`, official: true });
+      else notes.push(`${stateName(addr.state)}'s official address file: ${r.ambiguous || r.none}.`);
+    } catch (e) { notes.push(`${stateName(addr.state)}'s official address file could not be read (${e.message}).`); }
+  }
   const gv = await geoverio(addr);
   if (!gv.off) tried.push('Geoverio Sales Tax Finder');
   let gvWhy = ''; let lead = null;
@@ -266,6 +277,13 @@ async function resolve(addr, date) {
   if (gv.sourceUrl && !base.officialLookup) base.officialLookup = gv.sourceUrl;
 
   if (!found.length) return notConfirmed(`No official source confirmed the full rate for this street address: ${gvWhy || 'no source covers it'}.`, { ...(gv.retryAfter ? { retryAfter: gv.retryAfter } : {}), ...(lead ? { candidates: [{ rate: lead.rate, source: 'Geoverio (a lead only; check it on the state site)' }] } : {}) });
+  // Official sources outrank Geoverio: when the state's own data answers, a different Geoverio
+  // figure is noted, not used (it was wrong for Wichita, KS: 9.5% against the state's 7.5%).
+  const officialFound = found.filter((f) => !/^Geoverio/.test(f.source));
+  if (officialFound.length && officialFound.length < found.length) {
+    const g = found.find((f) => /^Geoverio/.test(f.source));
+    if (officialFound.every((f) => r6(f.rate) !== r6(g.rate))) { notes.push(`Geoverio gives ${(g.rate * 100).toFixed(3)}%; the state's own data is used.`); found.splice(found.indexOf(g), 1); }
+  }
   const rates = [...new Set(found.map((f) => r6(f.rate)))];
   if (rates.length > 1) return notConfirmed(`The sources disagree: ${found.map((f) => `${(f.rate * 100).toFixed(3)}% (${f.source})`).join(' vs ')}. Check the state's own lookup.`, { candidates: found.map((f) => ({ rate: f.rate, source: f.source })) });
   const best = found.find((f) => f.source !== found[found.length - 1].source) || found[0];

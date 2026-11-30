@@ -54,10 +54,10 @@ test('manual_lookup jurisdiction (e.g. a Louisiana parish) is not confirmed and 
   const r = await taxRate(addr('LA', '70802', 'Baton Rouge'));
   assert.equal(r.confirmed, false); assert.equal(r.officialLookup, 'https://parish.example.gov');
 });
-test('official state answer and Geoverio must agree', async () => {
+test("the state's own table wins over a different Geoverio figure", async () => {
   reset(); answers['geocoding.geo.census.gov'] = census('FL', '33131', '12086', 'Miami-Dade County'); answers['tax.geoverio.com'] = gv(0.075);
   const bad = await taxRate(addr('FL', '33131', 'Miami'));
-  assert.equal(bad.confirmed, false); assert.match(bad.reason, /disagree/);
+  assert.equal(bad.confirmed, true); assert.equal(bad.rate, 0.07); assert.ok(bad.notes.some((n) => /Geoverio gives 7\.500%/.test(n)));
   answers['tax.geoverio.com'] = gv(0.07);
   const ok = await taxRate(addr('FL', '33131', 'Miami'));
   assert.equal(ok.confirmed, true); assert.equal(ok.rate, 0.07); assert.equal(ok.agreeing, 2);
