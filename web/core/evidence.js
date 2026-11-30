@@ -54,7 +54,7 @@ export function scanText(pages, source) {
           if (out.some((e) => e.kind === r.kind && e.label === r.label && e.found.toLowerCase() === m[0].toLowerCase())) continue;
           count[key] = (count[key] || 0) + 1;
           const at = list.length > 1 ? `page ${pi + 1}` : `line ${li + 1}`;
-          out.push({ kind: r.kind, hard: r.hard, label: r.label, found: m[0], snippet: snippet(line, m.index, m[0].length), where: `${source}, ${at}`, ...(r.value ? { value: r.value } : {}) });
+          out.push({ kind: r.kind, hard: r.hard, label: r.label, found: m[0], snippet: snippet(line, m.index, m[0].length), line: line.trim().slice(0, 400), where: `${source}, ${at}`, ...(r.value ? { value: r.value } : {}) });
         }
       }
     });

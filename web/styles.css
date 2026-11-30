@@ -510,7 +510,7 @@ body { background: linear-gradient(180deg, #e8eef8 0, var(--bg) 360px) no-repeat
 .evid q { quotes: none; color: #26364d; overflow-wrap: anywhere; }
 .evid q::before { content: '“'; color: #8a98ad; } .evid q::after { content: '”'; color: #8a98ad; }
 .evid mark { background: #ffe9a8; color: inherit; padding: 0 2px; border-radius: 3px; font-weight: 600; }
-.evid li.hard mark { background: #ffd2cc; }
+.evid mark.hard { background: #ffd2cc; }
 .evid small { color: #5b6b82; font-size: 12px; }
 .evid-none { margin: 8px 0 0; }
 .q.need, .q-row.plain.need { background: linear-gradient(90deg, var(--warn-soft), transparent 70%); border-radius: 8px; padding-left: 8px; }

@@ -892,7 +892,20 @@ function stepSend(ev) {
 function evidenceList(kinds, opts = {}) {
   const list = dealEvidence(Q).filter((e) => kinds.includes(e.kind) && (!opts.hardOnly || e.hard));
   if (!list.length) return opts.none ? `<p class="small muted evid-none">${opts.none}</p>` : '';
-  return `<div class="evid ${opts.cls || ''}"><div class="evid-hd">${opts.title || 'What their documents say'}</div><ul>${list.map((e) => `<li class="${e.hard ? 'hard' : ''}"><q>${esc(e.snippet.before)}<mark>${esc(e.snippet.match)}</mark>${esc(e.snippet.after)}</q><small>${esc(e.label)} · ${esc(e.where)}</small></li>`).join('')}</ul></div>`;
+  // One entry per line of their document, with every finding on it marked.
+  const groups = [];
+  for (const e of list) {
+    const text = e.line || (e.snippet.before + e.snippet.match + e.snippet.after);
+    let g = groups.find((x) => x.where === e.where && x.text === text);
+    if (!g) groups.push(g = { where: e.where, text, items: [] });
+    g.items.push(e);
+  }
+  const mark = (g) => {
+    const finds = [...new Set(g.items.map((e) => e.found))].sort((a, b) => b.length - a.length).map((f) => f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    const hard = new Set(g.items.filter((e) => e.hard).map((e) => e.found.toLowerCase()));
+    return g.text.split(new RegExp(`(${finds.join('|')})`, 'gi')).map((part, i) => (i % 2 ? `<mark class="${hard.has(part.toLowerCase()) ? 'hard' : ''}">${esc(part)}</mark>` : esc(part))).join('');
+  };
+  return `<div class="evid ${opts.cls || ''}"><div class="evid-hd">${opts.title || 'What their documents say'}</div><ul>${groups.map((g) => `<li class="${g.items.some((e) => e.hard) ? 'hard' : ''}"><q>${mark(g)}</q><small>${esc([...new Set(g.items.map((e) => e.label))].join(', '))} · ${esc(g.where)}</small></li>`).join('')}</ul></div>`;
 }
 function dealCard() {
   const d = Q.dealType || '';

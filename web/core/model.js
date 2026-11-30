@@ -163,7 +163,7 @@ export function defaultRequestFolder(q) {
   if (!m) return ref;
   const total = (q.lines || []).filter((l) => l.part === m.part).reduce((s, l) => s + Number(l.qty || 0), 0);
   const more = (q.lines || []).filter((l) => l.part).length > 1 ? ' and more' : '';
-  return `${ref} ${m.part} ${total} ${total === 1 ? 'unit' : 'units'}${more}`.replace(/[\\/:*?"<>|#%]/g, '-');
+  return `${ref} ${productName(m.part) || m.part} ${total} ${total === 1 ? 'unit' : 'units'}${more}`.replace(/[\\/:*?"<>|#%]/g, '-');
 }
 
 export function addressLines(a, { includeCompany = true } = {}) {
