@@ -25,6 +25,7 @@ export function deriveTax(q, cfg) {
   const m = q.taxManual;
   const has = (v) => v !== '' && v !== null && v !== undefined;
   if (m && m.on && has(m.amount) && String(m.source || '').trim()) return { status: 'confirmed', amount: m.amount, source: m.source };
+  if (q.taxOnQuote === 'no') return { status: 'excluded', note: 'left off the quote: the quote says prices exclude sales or use tax, added at invoice where it applies' };
   if (q.taxExempt === 'yes') return { status: 'exempt', note: q.taxExemptNote || 'exemption certificate' };
   const st = q.shipTo && q.shipTo.state;
   if (!st) return { status: 'unresolved', note: 'no ship-to state yet' };

@@ -3,7 +3,7 @@
 import { money, longDate, pct } from './pricing.js';
 import { addressLines, destination, quoteRef } from './model.js';
 import { paymentText, deliveryHeader } from './docx.js';
-import { CONFLICTS } from './rules.js';
+import { CONFLICTS, REVIEW_TO } from './rules.js';
 import { evidenceText } from './evidence.js';
 
 const CRLF = '\r\n';
@@ -78,6 +78,7 @@ export function taxStatusText(q, calc) {
     case 'confirmed': return `Entered by hand: ${money(calc.taxConfirmed)}${q.tax.source ? ' (' + q.tax.source + ')' : ''}, shown as its own line.`;
     case 'calculated': return `${money(calc.taxConfirmed)}, shown as its own line: ${pct(q.tax.rate, 3)} for ${q.tax.jurisdiction || 'the ship-to address'} (${q.tax.source}${q.tax.precision === 'zip' ? ', ZIP-level rate' : ''}) on ${money(calc.taxBase)} of taxable charges (equipment${q.tax.dutiesTaxable === false ? '' : ', duties'}${q.tax.shippingTaxable ? (q.tax.shippingTaxedAmount < (q.shipping && q.shipping.amount) ? `, ${money(q.tax.shippingTaxedAmount)} of shipping` : ', shipping') : ''}). ${q.tax.shippingRule || ''}${q.tax.shippingCite ? ` Rule: ${q.tax.shippingCite}.` : ''}`;
     case 'exempt': return `Exempt${q.tax.note ? ': ' + q.tax.note : ''}. No tax line; the quote uses the standard tax wording. The exemption certificate must be on file in the customer's SharePoint folder before shipment.`;
+    case 'excluded': return 'Left off the quote by choice: no tax line; the quote uses the standard tax wording (prices exclude any applicable sales or use tax; tax added at invoice where it applies).';
     case 'not-collected': return `Not collected: ${q.tax.note || 'Advanced Navigation Corp. is not registered to collect in the ship-to state'}. The quote uses the standard tax wording.`;
     default: {
       const est = q.tax.rate ? ` Only the state rate is known (${pct(q.tax.rate, 3)}); local taxes could not be looked up, so no amount is shown.` : '';
@@ -116,7 +117,7 @@ export function reviewEmail(q, ev, ctx) {
     if (q.sfShipping && q.sfShipping.length) unusual.push(`The Salesforce shipping line (${q.sfShipping.map((s) => money(s.sfTotal)).join(', ')}) was priced from Australia and is not used`);
   }
   const outstanding = [...ev.blockers.map((b) => b.text), ...ev.questions.filter((x) => !x.soft).map((x) => x.text)];
-  const approvals = ev.approvals.map((a) => `${a.what}: ${a.who}${a.have ? ' (named: ' + a.have + ')' : ''}`);
+  const approvals = (ev.checks || []).map((a) => `${a.what}: ${a.who}${a.have ? ' (named: ' + a.have + ')' : ''}`);
   const path = ev.path === 'quick'
     ? `Quick-turn. Gates 1 to 3 are waived because this is a catalog commercial product priced from the price calculator on ${q.terms === 'agreed' ? 'terms already agreed with the customer' : 'our standard terms'}, with no development, services, data deliverable or new certification. Gate 4 sign-off still applies.`
     : `Full bid path, because of: ${ev.fullReasons.join('; ')}.`;
@@ -148,7 +149,7 @@ export function reviewEmail(q, ev, ctx) {
     '',
     `Gate path: ${path}`,
     '',
-    'Approvals needed:',
+    'Please approve this quote by replying to this email. Within BD Operations, please also get or confirm:',
     ...approvals.map((a) => '  - ' + a),
     '',
     outstanding.length ? 'Still outstanding:\n' + outstanding.map((o) => '  - ' + o).join('\n') : 'Nothing outstanding: every calculator check passes.',
@@ -158,7 +159,7 @@ export function reviewEmail(q, ev, ctx) {
     `Prepared by ${q.preparedBy || (q.accountManager && q.accountManager.name) || ''} with the US Quote Desk. Package ${ctx.version}.`,
   ].filter((x) => x !== null).join('\n');
   text = tidy(text);
-  return { to: 'sales@adnav.us', subject, text, html: textToHtml(text, c) };
+  return { to: REVIEW_TO, subject, text, html: textToHtml(text, c) };
 }
 
 function textToHtml(text, calc) {
@@ -205,7 +206,7 @@ export function termsCheckEmail(q, ctx = {}) {
     'Thank you,',
     [am.name, am.title, am.email, am.phone].filter(Boolean).join('\n'),
   ].join('\n'));
-  return { to: (ctx.directory && ctx.directory.salesReview) || 'sales@adnav.us', subject: `Terms check: ${q.customer} | ${q.customerTermsDoc || 'customer terms'} | ${quoteRef(q)}`, text };
+  return { to: REVIEW_TO, subject: `Terms check: ${q.customer} | ${q.customerTermsDoc || 'customer terms'} | ${quoteRef(q)}`, text };
 }
 
 export function conflictNotes(q, ev) {

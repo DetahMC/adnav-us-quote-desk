@@ -17,9 +17,11 @@
     "node": ">=22.9"
   },
   "devDependencies": {
+    "@tesseract.js-data/eng": "^1.0.0",
     "@xmldom/xmldom": "0.8.10",
     "docx-preview": "^0.3.3",
     "jszip": "3.10.1",
-    "pdfjs-dist": "3.11.174"
+    "pdfjs-dist": "3.11.174",
+    "tesseract.js": "^5.1.1"
   }
 }

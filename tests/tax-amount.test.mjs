@@ -46,3 +46,11 @@ test('Alaska caps: an item-only cap where spreading shipping over the items chan
   assert.ok(c.lines[0].unit < 2000 && c.lines[1].unit > 2000);
   assert.equal(c.taxConfirmed, null); assert.ok(c.taxRange.low < c.taxRange.high);
 });
+
+test('Sales tax left off the quote by choice: no tax line, no blocker, the template wording stays (feedback item 13)', async () => {
+  const { deriveTax } = await import('../web/core/tax.js');
+  const { newQuote } = await import('../web/core/model.js');
+  const q = newQuote(); q.shipTo.state = 'CO'; q.taxOnQuote = 'no';
+  const t = deriveTax(q, {});
+  assert.equal(t.status, 'excluded');
+});

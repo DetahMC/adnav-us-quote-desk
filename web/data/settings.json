@@ -1,8 +1,6 @@
 {
   "_about": "Built-in defaults. Everything here can be changed on the site under Settings; those changes are shared by everyone and override this file.",
-  "directory": {
-    "salesReview": "sales@adnav.us"
-  },
+  "directory": {},
   "owners": [
     { "id": "sean-suri", "name": "Sean Suri", "title": "", "email": "", "phone": "", "active": true, "isDefault": true },
     { "id": "steven-price", "name": "Steven Price", "title": "", "email": "", "phone": "", "active": true }

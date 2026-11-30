@@ -63,8 +63,15 @@ function toLines(items) {
 
 function addressBlock(rawLines) {
   const lines = rawLines.map((s) => s.trim()).filter(Boolean);
-  const out = { lines, name: '', street: [], city: '', state: '', zip: '', country: '' };
+  const out = { lines, name: '', street: [], city: '', state: '', zip: '', country: '', phone: '', taxId: '' };
   let idx = lines.length - 1;
+  // Salesforce can print "Phone: ..." or "Tax ID: ..." under the address (Q-030362). Read them off
+  // first, or the country and ZIP below them are never found.
+  for (; idx >= 0; idx--) {
+    const m = /^(Phone|Tel|Mobile|Fax|Email|E-mail|Tax ID|EIN|VAT)\b[^:]*:\s*(.*)$/i.exec(lines[idx]);
+    if (!m) break;
+    if (/^(Phone|Tel|Mobile)/i.test(m[1])) out.phone = m[2]; else if (/^(Tax ID|EIN)/i.test(m[1])) out.taxId = m[2];
+  }
   if (idx >= 0 && /^(United States|USA|US|United States of America)$/i.test(lines[idx])) { out.country = 'United States'; idx--; }
   else if (idx >= 0 && !parseCityLine(lines[idx])) { out.country = lines[idx]; idx--; }
   if (idx >= 0) {
@@ -75,6 +82,29 @@ function addressBlock(rawLines) {
   }
   out.body = lines.slice(0, idx + 1); // name lines + street lines
   return out;
+}
+
+// Who is who in the two address blocks. Salesforce puts a person's name above the company on
+// either block (Q-030347: the contact on Bill To; Q-030362: the contact on Ship To and the
+// legal entity "Board of Regents of ..." on Bill To). The company is the first non-street line
+// both blocks share; what sits above it on each block is that block's contact or legal name.
+const ORG = /\b(Inc|LLC|L\.L\.C|Corp|Corporation|Company|Co|Ltd|LP|LLP|PLC|GmbH|University|Regents|Board|Department|Dept|Laboratory|Lab|Center|Centre|Institute|Agency|Command|Systems|Technologies|Solutions|Group|Engineering|Government|Federal|State of|County|City of)\b/i;
+const isPerson = (s) => /^[A-Z][A-Za-z'.-]+( [A-Z][A-Za-z'.-]*){1,3}$/.test(s) && !ORG.test(s);
+function parties(billBody, shipBody) {
+  const street = (s) => /^\d/.test(s);
+  const common = shipBody.find((s) => !street(s) && billBody.includes(s));
+  if (common) {
+    const shipPre = shipBody.slice(0, shipBody.indexOf(common));
+    const billPre = billBody.slice(0, billBody.indexOf(common));
+    const shipPerson = shipPre.find(isPerson) || '';
+    const billPerson = billPre.find(isPerson) || '';
+    const billLegal = billPre.find((s) => !isPerson(s)) || '';
+    return { customerName: common, contactName: billPerson || shipPerson, shipContactName: shipPerson || billPerson, billCompany: billLegal || common, shipCompany: common, billPre, shipPre };
+  }
+  // Nothing shared: a person first on a block is its contact, the next line its company.
+  const pick = (b) => (b.length >= 2 && isPerson(b[0]) ? { person: b[0], company: b[1], pre: [b[0]] } : { person: '', company: b[0] || '', pre: [] });
+  const s = pick(shipBody); const b = pick(billBody);
+  return { customerName: s.company || b.company, contactName: b.person || s.person, shipContactName: s.person || b.person, billCompany: b.company || s.company, shipCompany: s.company || b.company, billPre: b.pre, shipPre: s.pre };
 }
 
 export function parseSalesforceItems(items) {
@@ -122,17 +152,7 @@ export function parseSalesforceItems(items) {
     const ship = col((i) => i.x >= splitX);
     found.billTo = addressBlock(bill);
     found.shipTo = addressBlock(ship);
-    // Salesforce prints the contact above the company on Bill To only.
-    const company = found.shipTo.body[0] || '';
-    if (found.billTo.body.length >= 2 && found.billTo.body[1] === company) {
-      found.contactName = found.billTo.body[0];
-      found.customerName = company;
-    } else if (found.billTo.body.length >= 2 && found.billTo.body.length > found.shipTo.body.length) {
-      found.contactName = found.billTo.body[0];
-      found.customerName = found.billTo.body[1];
-    } else {
-      found.customerName = company || found.billTo.body[0] || '';
-    }
+    Object.assign(found, parties(found.billTo.body, found.shipTo.body));
   }
 
   // Line items
@@ -173,10 +193,15 @@ export function parseSalesforceItems(items) {
 
   // Sanity: the parsed lines must add up to Salesforce's own subtotal.
   const sum = [...items_, ...shippingLines].reduce((s, r) => s + (r.sfTotal || 0), 0);
+  // A misread subtotal (text recognition read 5,538.54 as 5,638.54) is not a missing line when the lines
+  // plus tax give Salesforce's own total.
+  if (found.sfSubtotal !== null && Math.abs(sum - found.sfSubtotal) > 0.01 && found.sfTotal !== null && Math.abs(sum + (found.sfTax || 0) - found.sfTotal) <= 0.01) found.sfSubtotal = Math.round(sum * 100) / 100;
+  for (const r of items_) if (r.sfUnit !== null && r.sfTotal !== null && Math.abs(r.qty * r.sfUnit * (1 - (r.sfDisc || 0) / 100) - r.sfTotal) > 0.01) warnings.push(`${r.part}: ${r.qty} x ${r.sfUnit.toFixed(2)} does not give the line total ${r.sfTotal.toFixed(2)} read from the PDF. Check the quantity.`);
   if (found.sfSubtotal !== null && Math.abs(sum - found.sfSubtotal) > 0.01) {
     warnings.push(`The line totals read from the PDF add up to ${sum.toFixed(2)}, but Salesforce's subtotal says ${found.sfSubtotal.toFixed(2)}. Some lines may not have been read; check the items.`);
   }
 
+  if (found.billCompany && found.billCompany !== found.customerName) warnings.push(`Salesforce's Bill To also names "${found.billCompany}" above ${found.customerName}. If that is the legal name on their purchase orders, type it in Bill To.`);
   for (const [k, name] of [['sfQuote', 'Quote number'], ['customerName', 'Customer name'], ['lines', 'Line items'], ['shipTo', 'Ship-to address']]) {
     const v = found[k];
     if (!v || (Array.isArray(v) && !v.length)) missing.push(name);

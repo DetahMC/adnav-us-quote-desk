@@ -1,7 +1,7 @@
 // Builds every output for a quote and the ZIP that mirrors SharePoint.
 // Works in the browser and in Node: the caller passes JSZip, DOMParser,
 // XMLSerializer, the two template files and (optionally) a PDF converter.
-import { evaluate, contentHash, effectiveQuote } from './rules.js';
+import { evaluate, contentHash, effectiveQuote, REVIEW_TO } from './rules.js';
 import { quoteRef, deriveNames } from './model.js';
 import { fillTemplate, documentText } from './docx.js';
 import { buildCalculatorXlsx } from './xlsx.js';
@@ -69,12 +69,13 @@ export function gate4Record(q, ev, version, names) {
     lines.push('Gates 3 and 4: the US President or delegate makes the GO or NO GO decision and signs off price, technical content and compliance. Gate records go in folders 01, 02 and 04.');
   }
   lines.push('');
-  lines.push('Approvals required (fill in when received; attach or save the approving email in this folder):');
+  lines.push('Approval required (fill in when received; attach or save the approving email in this folder):');
   const recs = (q.approvals || []).filter((a) => a.hash === version);
   ev.approvals.forEach((a, i) => {
     const r = recs.find((x) => x.key === approvalKey(a, i));
     lines.push(r ? `  [x] ${a.what}. Approved by ${r.by || '(name not recorded)'} on ${longDate(r.date)}${r.evidence ? ' (' + r.evidence + ')' : ''}.` : `  [ ] ${a.what}. Approver: ${a.who}. Approved by: ____________  Date: ________`);
   });
+  if ((ev.checks || []).length) { lines.push('  Within that approval, BD Operations gets or confirms:'); for (const c of ev.checks) lines.push(`    - ${c.what}: ${c.who}${c.have ? ' (named: ' + c.have + ')' : ''}`); }
   lines.push('');
   lines.push(recs.length >= ev.approvals.length ? 'All approvals above were recorded in the US Quote Desk against this exact version. Save the approving emails in this folder.' : 'This record is not evidence of approval until every line above is completed. Save the approving emails in this folder.');
   lines.push(`Any change to the quote after approval creates a new package version and needs approval again. This record is for version ${version}.`);
@@ -102,7 +103,7 @@ export function filingInstructions(q, ev, names, version, extra) {
     steps.push(`In 06 Proposal or Quote, rename the earlier quote files (the .docx, .pdf and price calculator) by putting "NOT CURRENT - " at the front of each name. Do not delete them.`);
     steps.push('Upload each file below into the numbered folder shown. Everything is also in the ZIP under the same folder names.');
   } else if (f.newCustomer) {
-    steps.push(`This is a new customer. Drag the folder "SharePoint/${custF}" from the ZIP into Bids (deal files). It already holds the division "${divF}", the request "${reqF}", all nine numbered folders and every file in place. Filing is then done.`);
+    steps.push(`${custF} has no folder in Bids yet. Drag the folder "SharePoint/${custF}" from the ZIP into Bids (deal files). It already holds the division "${divF}", the request "${reqF}", all nine numbered folders and every file in place. Filing is then done.`);
   } else {
     steps.push(`Open the customer folder "${custF}".`);
     steps.push(`If the division folder "${divF}" is there, open it and drag "SharePoint/${custF}/${divF}/${reqF}" from the ZIP into it. If there is no "${divF}" folder yet, drag "SharePoint/${custF}/${divF}" into "${custF}" instead.`);
@@ -116,6 +117,7 @@ export function filingInstructions(q, ev, names, version, extra) {
   if (extra.pdf) files.push(['06 Proposal or Quote', names.quotePdf, 'The quote (PDF)']);
   if (extra.salesforce) files.push(['06 Proposal or Quote', names.salesforce, 'Salesforce quote (internal record, never sent to the customer)']);
   for (const d of extra.customerDocs || []) files.push(['03 Customer Request (Gate 3 trigger)', safe(d.name), 'Received from the customer']);
+  for (const d of extra.correspondence || []) files.push(['09 Correspondence', safe(d.name), 'Email kept for the record']);
   files.push(['07 Gate 4 Record and Submission', names.gate4, ev.path === 'quick' ? 'Gate 4 record with the quick-turn waiver of Gates 1 to 3' : 'Gate record for the full bid']);
   if (q.terms === 'customer') files.push(['05 Compliance Matrix and Exceptions', names.terms, 'Terms check request for Leah Hess and Alli Martin (save their reply here too)']);
   if (ev.path === 'full') {
@@ -190,7 +192,7 @@ export function startHereHtml(q, ev, filing, emails) {
 <div class="sub">${q.sfQuote ? 'Salesforce quote ' + escH(q.sfQuote) : 'Quote ' + escH(quoteRef(q))} &middot; ${escH(longDate(q.quoteDate))} &middot; Total ${money(c.total)} &middot; Package ${escH(filing.version)}</div>
 ${ev.ready ? '<p class="ok">All calculator checks pass. This package is ready for BD Operations review.</p>' : `<div class="warn"><b>Before the review goes out:</b><ul>${ev.blockers.map((b) => `<li>${escH(b.text)}</li>`).join('')}</ul></div>`}
 <h2>1. Send for approval</h2>
-<p>Open <code>Emails/${escH(emails[0])}</code>. It opens in Outlook as a new message to sales@adnav.us with the quote and calculator attached. Check it and press Send.</p>
+<p>Open <code>Emails/${escH(emails[0])}</code>. It opens in Outlook as a new message to ${REVIEW_TO} with the quote and calculator attached. Check it and press Send.</p>
 ${emails.slice(1).filter((e) => !/customer/i.test(e)).map((e) => `<p>Also send <code>Emails/${escH(e)}</code>.</p>`).join('')}
 <h2>2. File it in SharePoint</h2>
 <p>Destination: <b>${escH(filing.path)}</b></p>
@@ -198,7 +200,7 @@ ${emails.slice(1).filter((e) => !/customer/i.test(e)).map((e) => `<p>Also send <
 <table><tr><th>Folder</th><th>File</th><th>What it is</th></tr>${filing.files.map(([f, n, w]) => `<tr><td>${escH(f)}</td><td>${escH(n)}</td><td>${escH(w)}</td></tr>`).join('')}</table>
 <h2>3. After approval</h2>
 <ol><li>Save the approval email in 07 and fill in the Gate 4 record.</li><li>Export the approved Word quote to PDF (File &gt; Save as &gt; PDF). The bank letter is already in it as Attachment A.</li><li>Open <code>Emails/${escH(emails.find((e) => /customer/i.test(e)) || '')}</code>, attach the PDF and send it to the customer.</li><li>Save the PDF, its attachments and the sent email in 07 Gate 4 Record and Submission.</li><li>Match the Salesforce quote prices by hand to the Word quote.</li></ol>
-<h2>Approvals this quote needs</h2><ul>${ev.approvals.map((a) => `<li>${escH(a.what)}: ${escH(a.who)}</li>`).join('')}</ul>
+<h2>Approval this quote needs</h2><ul>${ev.approvals.map((a) => `<li>${escH(a.what)}: ${escH(a.who)}</li>`).join('')}</ul>${(ev.checks || []).length ? `<p>BD Operations also gets or confirms:</p><ul>${ev.checks.map((a) => `<li>${escH(a.what)}: ${escH(a.who)}</li>`).join('')}</ul>` : ''}
 </body></html>`;
 }
 
@@ -248,7 +250,7 @@ export async function buildPackage(q, env, attachments = {}) {
   const reviewAtt = [att(names.quoteDocx, quoteDocx, MIME.docx), att(names.calc, calcXlsx, MIME.xlsx)];
   if (quotePdf) reviewAtt.push(att(names.quotePdf, quotePdf, MIME.pdf));
   for (const d of attachments.customerDocs || []) reviewAtt.push(att(d.name, d.bytes, d.mime || 'application/octet-stream'));
-  emails.push({ file: `1 Review request to sales@adnav.us - ${sfShort}.eml`, ...rv, attachments: reviewAtt });
+  emails.push({ file: `1 Review request to ${REVIEW_TO} - ${sfShort}.eml`, ...rv, attachments: reviewAtt });
   const approved = isApproved(q, ev, version);
   const custAtt = [];
   if (quotePdf) custAtt.push(att(names.quotePdf, quotePdf, MIME.pdf));
@@ -258,7 +260,7 @@ export async function buildPackage(q, env, attachments = {}) {
   const emlFiles = emails.map((e) => ({ name: e.file, bytes: buildEml(e) }));
 
   const gate4 = gate4Record(q, ev, version, names);
-  const filing = filingInstructions(q, ev, names, version, { pdf: !!quotePdf, salesforce: !!attachments.salesforcePdf, customerDocs: attachments.customerDocs, sent: approved && !!quotePdf, bankLetter: !!env.bankLetter });
+  const filing = filingInstructions(q, ev, names, version, { pdf: !!quotePdf, salesforce: !!attachments.salesforcePdf, customerDocs: attachments.customerDocs, correspondence: attachments.correspondence, sent: approved && !!quotePdf, bankLetter: !!env.bankLetter });
 
   // ZIP
   const z = new JSZip();
@@ -272,6 +274,7 @@ export async function buildPackage(q, env, attachments = {}) {
   if (quotePdf) f['06'].file(names.quotePdf, quotePdf);
   if (attachments.salesforcePdf) f['06'].file(names.salesforce, attachments.salesforcePdf.bytes);
   for (const d of attachments.customerDocs || []) f['03'].file(safe(d.name), d.bytes);
+  for (const d of attachments.correspondence || []) f['09'].file(safe(d.name), d.bytes);
   f['07'].file(names.gate4, gate4.replace(/\n/g, '\r\n'));
   if (approved && quotePdf) {
     // Copies of exactly what goes to the customer (filing guide step 8).

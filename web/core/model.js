@@ -55,6 +55,7 @@ export function newQuote(settings = {}) {
     terms: '',                   // 'standard' | 'agreed' | 'customer': always chosen, never assumed
     standardTermsReason: '',     // why their terms named in the request do not apply
     shipCost: '',                // what the shipment costs us, when the FedEx account rate is not available (CA, IL, MA, MI)
+    taxOnQuote: 'yes',           // 'no': no tax line; the template's "prices exclude any applicable ... sales or use tax" sentence instead (Sean, 30 Nov 2026 feedback item 13)
     taxExempt: 'no',             // 'yes' only when the customer tells us they are exempt (Sean, 30 Nov 2026)
     evidence: {},                // what their documents say, by source (evidence.js)
     answered: {},
@@ -63,7 +64,7 @@ export function newQuote(settings = {}) {
     exceptions: [],              // [{clause, change, reason}]
     flowdowns: '',               // '' = none
     prototype: false, prototypeProduct: '',
-    budgetary: false, budgetaryText: '',
+    budgetary: true, budgetaryText: '', // section 1.2 on by default, template wording only (Sean, 30 Nov 2026 feedback item 9)
     acceptanceBlock: false,
     nonCatalog: false,           // development, services, data deliverable, new certification, RFP...
     nonCatalogReason: '',
@@ -87,11 +88,15 @@ export function fromSalesforce(fields, fileName, settings = {}) {
   q.contact.name = fields.contactName || '';
   const bill = fields.billTo || {};
   const ship = fields.shipTo || {};
-  const billBody = (bill.body || []).slice();
-  if (q.contact.name && billBody[0] === q.contact.name) billBody.shift();
-  q.billTo = { company: billBody[0] || q.customer, street: billBody.slice(1), city: bill.city || '', state: bill.state || '', zip: bill.zip || '', country: bill.country || 'United States', phone: '' };
-  const shipBody = (ship.body || []).slice();
-  q.shipTo = { company: shipBody[0] || q.customer, street: shipBody.slice(1), city: ship.city || '', state: ship.state || '', zip: ship.zip || '', country: ship.country || 'United States', phone: '' };
+  // The street is what follows the company line on each block (the contact and legal name lines come off).
+  const after = (body, name) => { const b = (body || []).slice(); const i = b.indexOf(name); return i >= 0 ? b.slice(i + 1) : b.slice(1); };
+  const billCo = fields.billCompany || q.customer; const shipCo = fields.shipCompany || q.customer;
+  const billAt = Math.max((bill.body || []).indexOf(billCo), (bill.body || []).indexOf(shipCo));
+  const billStreet = billAt >= 0 ? bill.body.slice(billAt + 1) : (bill.body || []).slice(1);
+  q.billTo = { company: billCo, street: billStreet, city: bill.city || '', state: bill.state || '', zip: bill.zip || '', country: bill.country || 'United States', phone: bill.phone || '' };
+  q.shipTo = { company: shipCo, street: after(ship.body, shipCo), city: ship.city || '', state: ship.state || '', zip: ship.zip || '', country: ship.country || 'United States', phone: ship.phone || '' };
+  if (fields.shipContactName && fields.shipContactName !== q.contact.name) q.shipContact = { ...(q.shipContact || {}), name: fields.shipContactName, phone: ship.phone || '' };
+  else if (fields.shipContactName && ship.phone) q.contact.phone = q.contact.phone || ship.phone;
   q.deliveryTerm = normalizeDelivery(fields.shippingTermsRaw) || '';
   q.deliveryTermSource = q.deliveryTerm ? `Salesforce quote: "${fields.shippingTermsRaw}"` : '';
   q.shipVia = fields.shippingVia || '';
@@ -141,7 +146,8 @@ export function deriveNames(q) {
   // Filing Guide step 3: the division or site folder sits inside the customer folder, e.g.
   // "L3Harris ForceX" > "L3Harris ForceX Nashville". Without a site in the name, use the ship-to city
   // so the path never repeats the customer folder.
-  if (!q.division && q.customer) {
+  // A division that only repeats the customer folder (set before the ship-to city was known) is worked out again.
+  if (q.customer && (!q.division || (city && q.division === (q.customerFolder || q.customer) && q.division === q.customer))) {
     const town = city ? city.toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase()) : '';
     q.division = q.customer !== (q.customerFolder || q.customer) || !town ? q.customer : `${q.customer} ${town}`;
   }

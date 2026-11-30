@@ -6,5 +6,12 @@ const files = {
   'node_modules/pdfjs-dist/build/pdf.min.js': 'web/vendor/pdf.min.js',
   'node_modules/pdfjs-dist/build/pdf.worker.min.js': 'web/vendor/pdf.worker.min.js',
   'node_modules/docx-preview/dist/docx-preview.min.js': 'web/vendor/docx-preview.min.js',
+  // Text recognition for Salesforce quotes printed through Adobe PDF (no readable text), loaded only when needed.
+  'node_modules/tesseract.js/dist/tesseract.min.js': 'web/vendor/tesseract/tesseract.min.js',
+  'node_modules/tesseract.js/dist/worker.min.js': 'web/vendor/tesseract/worker.min.js',
+  'node_modules/tesseract.js-core/tesseract-core-lstm.wasm.js': 'web/vendor/tesseract/tesseract-core-lstm.wasm.js',
+  'node_modules/tesseract.js-core/tesseract-core-simd-lstm.wasm.js': 'web/vendor/tesseract/tesseract-core-simd-lstm.wasm.js',
+  'node_modules/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz': 'web/vendor/tesseract/eng.traineddata.gz',
 };
+fs.mkdirSync('web/vendor/tesseract', { recursive: true });
 for (const [from, to] of Object.entries(files)) { fs.copyFileSync(from, to); console.log(to); }

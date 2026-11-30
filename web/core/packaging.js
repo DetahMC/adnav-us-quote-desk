@@ -62,12 +62,18 @@ export function packOrder(lines) {
   const byGroup = {};
   const unknown = [];
   const assumed = []; // physical parts the guide does not name: packed by the desk's assumption, shown to the salesperson
+  // Sean (30 Nov 2026, feedback item 2): a GNSS Compass evaluation kit and its cables all fit in its
+  // Compass Box. The cable boxes on the Accessories sheet are only for Compass cables ordered without a kit,
+  // so Compass cables on an order with Compass kits travel inside the kit boxes.
+  const hasCompassKit = lines.some((l) => Number(l.qty) > 0 && groupFor(l.part) === 'compass-ek');
+  let withKit = 0;
   for (const l of lines) {
     const qty = Number(l.qty) || 0;
     if (!Number.isInteger(qty) || qty <= 0) continue; // the quantity check on the line reports it
     const g = groupFor(l.part);
     if (!g) { unknown.push(l.part); continue; }
     if (g === 'none') continue;
+    if (hasCompassKit && g === 'large-cables' && /^GC/i.test(String(l.part))) { withKit += qty; continue; }
     if (!OVR[String(l.part).toUpperCase()] && !inGuide(l.part)) assumed.push({ part: String(l.part).toUpperCase(), packedAs: groupLabel(g) });
     byGroup[g] = (byGroup[g] || 0) + qty;
     // A group whose boxes also add boxes of another group (none in the guide today).
@@ -75,6 +81,7 @@ export function packOrder(lines) {
     if (grp && grp.adds) for (const [g2, k] of Object.entries(grp.adds)) byGroup[g2] = (byGroup[g2] || 0) + k * qty;
   }
   const notes = [...new Set(Object.keys(byGroup).map((g) => PK.groups[g] && PK.groups[g].note).filter(Boolean))];
+  if (withKit) notes.push(`${withKit} GNSS Compass cable${withKit > 1 ? 's' : ''} packed inside the Compass kit box${byGroup['compass-ek'] > 1 ? 'es' : ''}: a kit and its cables fit in one Compass Box.`);
   const totals = {};
   for (const [g, n] of Object.entries(byGroup)) for (const [b, k] of Object.entries(boxesFor(g, n))) totals[b] = (totals[b] || 0) + k;
   const boxes = Object.entries(totals).map(([box, count]) => ({ box, count, dims: PK.boxes[box].dims.join(' x '), dimsCm: PK.boxes[box].dims, weight: PK.boxes[box].weight }));

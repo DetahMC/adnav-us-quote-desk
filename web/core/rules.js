@@ -7,6 +7,8 @@ import { packOrder, quotePacking, boxesText } from './packaging.js';
 import { zipState, validZip } from './zipstate.js';
 import { stateName } from './model.js';
 
+// BD Operations review mailbox (Sean, 30 Nov 2026 feedback item 12).
+export const REVIEW_TO = 'usasales@adnav.us';
 export const GATE4_QUICK = ['Dominic Day', 'Carlos Aguirre', 'Ted Evans', 'Mike Cohen'];
 export const EARLIER_PRICE_GROUP = 'Mike Cohen, Dominic Day, Troy Spier and Chuck Matheny';
 
@@ -76,7 +78,7 @@ export function evaluate(q0) {
     if (!answered.flowdownsOn) blockers.push({ field: 'flowdownsOn', text: 'Prime contract flowdowns: keep or remove' });
     if (!answered.dutyFree) blockers.push({ field: 'dutyFree', text: 'Duty-free entry under DFARS 252.225-7013: yes or no' });
   }
-  for (const [k, kind, text] of [['acceptanceBlock', 'signature', 'Their documents mention a signed acceptance: keep or remove the signature block'], ['budgetary', 'budgetary', 'Their documents mention budgetary pricing: keep or remove the budgetary section'], ['prototype', 'prototype', 'Prototype units are mentioned or quoted: keep or remove the prototype terms']]) {
+  for (const [k, kind, text] of [['acceptanceBlock', 'signature', 'Their documents mention a signed acceptance: keep or remove the signature block'], ['prototype', 'prototype', 'Prototype units are mentioned or quoted: keep or remove the prototype terms']]) {
     if (!answered[k] && said(kind).length) blockers.push({ field: k, text });
   }
   if (!q.customer) blockers.push({ field: 'customer', text: 'Customer legal name' });
@@ -123,12 +125,13 @@ export function evaluate(q0) {
   if (tx.status === 'calculated' && !tx.noTax && tx.shippingCite && !tx.shippingNeed) info.push(`Shipping and sales tax in ${stateName(q.shipTo.state)}: ${tx.shippingRule} Rule: ${tx.shippingCite}.`);
   if (tx.status === 'calculated') info.push(`Sales tax ${money(calc.taxConfirmed)}: ${(tx.rate * 100).toFixed(3).replace(/0+$/, '').replace(/\.$/, '')}% for ${tx.jurisdiction || 'the ship-to address'} (${tx.source}), on ${money(calc.taxBase)} of taxable charges.`);
   else if (tx.status === 'exempt') info.push(`No sales tax charged: ${q.customer || 'the customer'} is exempt${tx.note ? ' (' + tx.note + ')' : ''}. File the exemption certificate in the customer's SharePoint folder before shipment.`);
+  else if (tx.status === 'excluded') info.push('Sales tax left off the quote by choice: no tax line; the quote says prices exclude any applicable sales or use tax, added at invoice where it applies (template wording).');
   else if (tx.status === 'not-collected') info.push(`No sales tax line: ${tx.note || 'Advanced Navigation Corp. does not collect sales tax in the ship-to state'}. The quote uses the standard tax wording.`);
   else if (tx.status === 'unresolved' && q.shipTo && q.shipTo.state) blockers.push({ field: 'tax', text: tx.pending ? 'Sales tax: still looking up the rate' : `Sales tax rate not confirmed: ${tx.note || 'enter it from the state lookup'}` });
   if ((Number(q.rates && q.rates.validityDays) || 30) > 30) approvals.push({ who: 'Finance', what: `Price validity of ${q.rates.validityDays} days (longer than the standard 30)` });
   if (q.terms === 'agreed' && !q.agreedTerms) blockers.push({ field: 'agreedTerms', text: 'Name, revision and date of the agreed terms (Leah Hess confirms)' });
   if (q.terms === 'customer') {
-    // Filing Guide step 5: the terms check goes to sales@adnav.us. The review email
+    // Filing Guide step 5: the terms check goes to BD Operations (usasales@adnav.us since 30 Nov 2026). The review email
     // asks for it, so it needs no separate step. Exceptions, when they come back,
     // go in the quote; a half-typed exception never does.
     const ex = (q.exceptions || []).filter((e) => e.clause || e.change || e.reason);
@@ -145,15 +148,23 @@ export function evaluate(q0) {
 
   const fullReasons = isFullPath(q, calc);
   const path = fullReasons.length ? 'full' : 'quick';
-  approvals.unshift({ who: 'BD Operations (sales@adnav.us)', what: 'Review and approval of every quote before it is sent', always: true });
-  if (path === 'quick') approvals.splice(1, 0, { who: GATE4_QUICK.join(', ').replace(/, ([^,]*)$/, ' or $1'), what: 'Gate 4 sign-off (quick-turn: Gates 1 to 3 waived)', always: true });
-  else approvals.splice(1, 0, { who: 'US President or delegate (Mike Cohen)', what: `Gates 3 and 4 (full bid path: ${fullReasons.join('; ')})`, always: true });
+  // Sean, 30 Nov 2026 (feedback item 8): one approval gate on the site. BD Operations
+  // (usasales@adnav.us) approves every quote, with one of the Gate 4 approvers signing
+  // off inside BD Operations. What BD Operations must check or get signed off is listed
+  // for them in the review email and the 07 record, not as separate gates.
+  if (path === 'quick') approvals.unshift({ who: GATE4_QUICK.join(', ').replace(/, ([^,]*)$/, ' or $1'), what: 'Gate 4 sign-off (quick-turn: Gates 1 to 3 waived)' });
+  else approvals.unshift({ who: 'US President or delegate (Mike Cohen)', what: `Gates 3 and 4 (full bid path: ${fullReasons.join('; ')})` });
   if (calc.over1M) approvals.push({ who: 'US President', what: 'Gate 4 approval for a quote over about US$1 million (the US board also approves above a higher amount that is not set yet)' });
+  const checks = approvals.splice(0);
+  approvals.push({ who: `BD Operations (${REVIEW_TO}): ${GATE4_QUICK.join(', ').replace(/, ([^,]*)$/, ' or $1')}`, what: 'BD Operations approval before the quote goes to the customer', always: true });
+  // Feedback item 7: any terms other than our standard terms are always reviewed, flagged at the top.
+  if (q.terms && q.terms !== 'standard') info.unshift(`Not our standard terms (${q.terms === 'agreed' ? 'terms already agreed' : "the customer's own terms"}): BD Operations must review and approve this quote before it goes to the customer, without exception.`);
 
   const overrides = [];
   if (q.dealType === 'commercial' && hard('defense').length && String(q0.commercialReason || '').trim()) overrides.push(`Quoted as COMMERCIAL although the request has defense contract wording (${labels(hard('defense'))}). Reason given: ${q0.commercialReason.trim()}. BD Operations confirms in the review.`);
   if (q.terms === 'standard' && hard('terms').length && String(q0.standardTermsReason || '').trim()) overrides.push(`Quoted on OUR STANDARD TERMS although the request refers to their own terms (${labels(hard('terms'))}). Reason given: ${q0.standardTermsReason.trim()}. BD Operations confirms in the review.`);
-  return { calc, blockers, questions, approvals, info, path, fullReasons, evidence: evd, overrides, ready: blockers.length === 0 };
+  if (q.terms && q.terms !== 'standard') overrides.unshift(`NOT OUR STANDARD TERMS (${q.terms === 'agreed' ? 'terms already agreed: ' + (q.agreedTerms || 'named in the quote') : "the customer's own terms"}). This quote must be reviewed and approved by BD Operations before it goes to the customer, without exception.`);
+  return { calc, blockers, questions, approvals, checks, info, path, fullReasons, evidence: evd, overrides, ready: blockers.length === 0 };
 }
 
 // Stable fingerprint of everything that changes the quote content.

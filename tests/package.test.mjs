@@ -61,10 +61,10 @@ test('Leidos package: totals match the output example, everything consistent', a
   const docxInZip = await z.file(root + '06 Proposal or Quote/' + out.names.quoteDocx).async('uint8array');
   assert.deepEqual(Buffer.from(docxInZip), Buffer.from(out.quoteDocx));
   // Review email carries the same files as the ZIP
-  assert.deepEqual(out.emails.map((e) => e.file.split(' - ')[0]), ['1 Review request to sales@adnav.us', '2 Quote to customer']);
+  assert.deepEqual(out.emails.map((e) => e.file.split(' - ')[0]), ['1 Review request to usasales@adnav.us', '2 Quote to customer']);
   assert.ok(!out.emails.some((e) => /Beth|Troy/.test(e.text)), 'no Beth or Troy steps for freight, duties or tax');
   const rev = emlAttachments(out.emlFiles[0].bytes);
-  assert.match(rev.text, /^To: sales@adnav\.us/m);
+  assert.match(rev.text, /^To: usasales@adnav\.us/m);
   assert.match(rev.text, /X-Unsent: 1/);
   assert.deepEqual(rev.attachments[out.names.quoteDocx], Buffer.from(out.quoteDocx));
   assert.deepEqual(rev.attachments[out.names.calc], Buffer.from(out.calcXlsx));
@@ -214,7 +214,7 @@ test('Approved quote: 07 holds what went to the customer, bank letter named per 
   const z = await JSZip.loadAsync(out.zipBytes);
   const s7 = 'SharePoint/Leidos/Leidos Long Beach/Q-030347 GC-POE-CABLE-20M 1 unit/07 Gate 4 Record and Submission/';
   for (const n of [out.names.quotePdf, out.names.bankLetter, out.names.sentEmail, out.names.gate4]) assert.ok(z.file(s7 + n), n);
-  assert.match(out.gate4, /\[x\] Review and approval of every quote before it is sent\. Approved by Dominic Day on 26 November 2026/);
+  assert.match(out.gate4, /\[x\] BD Operations approval before the quote goes to the customer\. Approved by Dominic Day on 26 November 2026/);
   const cust = emlAttachments(out.emlFiles[1].bytes);
   assert.ok(cust.attachments[out.names.bankLetter], 'customer email carries the bank letter');
   assert.ok(cust.attachments[out.names.quotePdf], 'customer email carries the PDF');
@@ -224,7 +224,7 @@ test('Filing: new customer, existing customer and revision of a filed request', 
   const q = base();
   q.filing = { newCustomer: true };
   let out = await buildPackage(q, env);
-  assert.match(out.filing.steps.join(' '), /new customer\. Drag the folder "SharePoint\/Leidos"/);
+  assert.match(out.filing.steps.join(' '), /Leidos has no folder in Bids yet\. Drag the folder "SharePoint\/Leidos"/);
   q.filing = { revision: true };
   out = await buildPackage(q, env);
   assert.match(out.filing.steps.join(' '), /"NOT CURRENT - " at the front/);
@@ -273,4 +273,14 @@ test('[Filing step 3] the division folder never repeats the customer folder', as
   const l = { customer: 'Leidos Long Beach', shipTo: { city: 'Long Beach', state: 'MS' }, lines: [], contact: {} };
   deriveNames(l);
   assert.deepEqual([l.customerFolder, l.division], ['Leidos', 'Leidos Long Beach']);
+});
+
+test('Emails kept for the record go in 09 Correspondence, not the review email (feedback item 10)', async () => {
+  const q = base();
+  const mail = { name: 'Call notes from Dom.eml', bytes: new TextEncoder().encode('Subject: notes\r\n\r\nhello'), mime: 'message/rfc822' };
+  const out = await buildPackage(q, env, { correspondence: [mail] });
+  const z = await JSZip.loadAsync(out.zipBytes);
+  assert.ok(Object.keys(z.files).some((k) => /09 Correspondence\/Call notes from Dom\.eml$/.test(k)));
+  assert.ok(out.filing.files.some(([f, n]) => f === '09 Correspondence' && n === 'Call notes from Dom.eml'));
+  assert.ok(!emlAttachments(out.emlFiles[0].bytes).attachments['Call notes from Dom.eml']);
 });

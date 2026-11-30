@@ -152,7 +152,7 @@ test('[Policy §7, §12.9] Real Issued and Valid Until dates, 30 days', async ()
   assert.match(text, /Issued: \| 30 November 2026/); assert.match(text, /Valid Until: \| 30 December 2026 \(30 days/);
 });
 test('[Policy §7] Longer validity than 30 days needs Finance approval', () => {
-  assert.ok(evaluate(quote({ rates: { ...newQuote().rates, validityDays: 60 } })).approvals.some((a) => a.who === 'Finance'));
+  assert.ok(evaluate(quote({ rates: { ...newQuote().rates, validityDays: 60 } })).checks.some((a) => a.who === 'Finance'));
 });
 test('[Policy §7] Every quote uses the standard opening paragraph of the US Bid Template', async () => {
   const { text } = await build('defense');
@@ -162,9 +162,15 @@ test('[Policy §7, §12.10] Budgetary pricing is labeled planning only, not an o
   const { text } = await build('budgetary', { budgetary: true, budgetaryText: '50 units in 2027 at about $80,000 each' });
   assert.match(text, /BUDGETARY PRICING FOR PLANNING PURPOSES ONLY\. This section is not an offer, and an award cannot be made from it\./);
 });
+test('Budgetary section 1.2 is on by default with the template wording only (Sean, 30 Nov 2026)', async () => {
+  const { text } = await build('defense');
+  assert.match(text, /1\.2 Budgetary quantity pricing/);
+  assert.match(text, /BUDGETARY PRICING FOR PLANNING PURPOSES ONLY\. This section is not an offer, and an award cannot be made from it\./);
+  assert.doesNotMatch(text, /Budgetary quantities and prices\. Volume pricing applies/);
+});
 test('[Policy §7, §11] An earlier price older than a month needs the named approvers', () => {
   const ev = evaluate(quote({ earlierPrice: true, earlierPriceDate: '2026-04-01' }));
-  assert.ok(ev.approvals.some((a) => /Mike Cohen/.test(a.who) && /earlier price/i.test(a.what)));
+  assert.ok(ev.checks.some((a) => /Mike Cohen/.test(a.who) && /earlier price/i.test(a.what)));
 });
 
 // ---------------------------------------------------------------- Policy §8: prototypes
@@ -232,9 +238,9 @@ test('[Policy §10] Defense quotes state the Commercial Item Determination; comm
 });
 
 // ---------------------------------------------------------------- Policy §9, §11, §12.12: review and approvals
-test('[Policy §9, §12.12] The review request goes to sales@adnav.us with every item the policy lists', async () => {
+test('[Policy §9, §12.12] The review request goes to BD Operations (usasales@adnav.us, Sean 30 Nov 2026) with every item the policy lists', async () => {
   const { review, out } = await build('defense');
-  assert.equal(out.emails[0].to, 'sales@adnav.us');
+  assert.equal(out.emails[0].to, 'usasales@adnav.us');
   for (const [what, re] of [
     ['customer, division and contact', /customer: Acme Robotics Inc\.[^\n]*Contact: Jamie Lee/],
     ['Salesforce quote number', /Salesforce quote Q-031122/],
@@ -248,8 +254,10 @@ test('[Policy §9, §12.12] The review request goes to sales@adnav.us with every
   ]) assert.match(review, re, what);
 });
 test('[Policy §11] Every approval in the table is asked for when it applies', () => {
-  const who = (over) => evaluate(quote(over)).approvals.map((a) => `${a.what} | ${a.who}`).join('\n');
-  assert.match(who({}), /Review and approval of every quote before it is sent \| BD Operations \(sales@adnav\.us\)/);
+  const who = (over) => { const ev = evaluate(quote(over)); return [...ev.approvals, ...ev.checks].map((a) => `${a.what} | ${a.who}`).join('\n'); };
+  // One approval gate on the site (Sean, 30 Nov 2026): BD Operations; the rest is what BD Operations gets or confirms.
+  assert.equal(evaluate(quote({})).approvals.length, 1);
+  assert.match(who({}), /BD Operations approval before the quote goes to the customer \| BD Operations \(usasales@adnav\.us\)/);
   assert.match(who({ lines: [{ part: 'BOREAS-D90', qty: 1, specialPrice: '80000', approver: 'Mike Cohen' }] }), /Special price/);
   assert.match(who({ paymentTerms: 'Net 60', paymentApprover: 'Troy Spier' }), /Payment terms of Net 60/);
   assert.match(who({ prototype: true, prototypeProduct: 'X' }), /Prototype unit price \| Australia/);
@@ -348,7 +356,7 @@ test('[Shipping guide] Every quantity 1 to 30 of every item group packs exactly 
     for (let i = 1; i <= 6; i++) assert.equal(b[head[i]] || 0, r[i], `${r[0]} ${head[i]}`);
   }
   for (const r of g.Accessories.slice(1)) {
-    const part = r[0] === 'Small cables' ? 'CABLE-CM-UNT-3M' : 'GC-POE-CABLE-20M';
+    const part = /^(Small cables|Cables for Motus)/.test(r[0]) ? 'CABLE-CM-UNT-3M' : 'GC-POE-CABLE-20M';
     for (const qty of [r[2], r[3]]) {
       const b = Object.fromEntries(packOrder([{ part, qty }]).boxes.map((x) => [x.box, x.count]));
       assert.deepEqual([b.Small || 0, b.Medium || 0, b.Large || 0], [r[4], r[5], r[6]], `${r[0]} x ${qty}`);

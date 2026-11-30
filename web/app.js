@@ -4,10 +4,11 @@
 // time, packing) and hands the finished files out.
 import { loadPriceList, allParts, normalizePart, productName, isAccessory, money, longDate, PAYMENT_TERMS, APPROVERS_PRICE, FEE_SETTERS, pct } from './core/pricing.js';
 import { parseSalesforceItems, US_STATES } from './core/salesforce.js';
+import { looksGarbled, ocrLinesToItems } from './core/ocr-items.js';
 import { newQuote, fromSalesforce, fromEmail, deriveNames, todayISO, stateName, quoteRef, destination } from './core/model.js';
 import { parseRequestEmail } from './core/intake.js';
 import { zipState } from './core/zipstate.js';
-import { evaluate, contentHash, DEAL_TYPES, dealEvidence } from './core/rules.js';
+import { evaluate, contentHash, DEAL_TYPES, dealEvidence, REVIEW_TO } from './core/rules.js';
 import { scanText, scanFileName } from './core/evidence.js';
 import { buildPackage, sharepointPath, approvalKey, isApproved, safe, NUMBERED_FOLDERS } from './core/package.js';
 window.NUMBERED_FOLDERS = NUMBERED_FOLDERS;
@@ -210,6 +211,23 @@ function pageTexts(items) {
   }
   return pages.map((pg) => [...(pg || new Map()).entries()].sort((a, b) => b[0] - a[0]).map(([, row]) => row.sort((a, b) => a.x - b.x).map((r) => r.str).join(' ').replace(/\s+/g, ' ').trim()).join('\n'));
 }
+// Text recognition for PDFs with no readable text, loaded only when one turns up.
+let OCR_WORKER = null;
+async function ocrPdf(doc) {
+  if (!window.Tesseract) await new Promise((ok, bad) => { const sc = document.createElement('script'); sc.src = 'vendor/tesseract/tesseract.min.js'; sc.onload = ok; sc.onerror = () => bad(new Error('the text reader could not be loaded')); document.head.appendChild(sc); });
+  OCR_WORKER ||= await window.Tesseract.createWorker('eng', 1, { workerPath: 'vendor/tesseract/worker.min.js', corePath: 'vendor/tesseract/', langPath: 'vendor/tesseract/', gzip: true });
+  const out = []; const scale = 300 / 72;
+  for (let p = 1; p <= doc.numPages; p++) {
+    const page = await doc.getPage(p); const vp = page.getViewport({ scale });
+    const canvas = document.createElement('canvas'); canvas.width = Math.ceil(vp.width); canvas.height = Math.ceil(vp.height);
+    const ctx = canvas.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    await page.render({ canvasContext: ctx, viewport: vp }).promise;
+    const { data } = await OCR_WORKER.recognize(canvas, {}, { blocks: true });
+    const lines = (data.blocks || []).flatMap((b) => b.paragraphs.flatMap((pp) => pp.lines));
+    out.push(...ocrLinesToItems(lines, { scale, pageHeight: page.getViewport({ scale: 1 }).height, page: p }));
+  }
+  return out;
+}
 async function importSalesforce(file) {
   if (/\.(eml|txt)$/i.test(file.name) || file.type === 'message/rfc822') return renderIntake(await file.text(), file.name);
   if (/\.msg$/i.test(file.name)) return toast('Outlook .msg files cannot be read in the browser. In Outlook, select the email text and paste it instead, or use File > Save As > .eml.', 8000);
@@ -221,8 +239,15 @@ async function importSalesforce(file) {
     const doc = await window.pdfjsLib.getDocument({ data: bytes.slice() }).promise;
     const items = [];
     for (let p = 1; p <= doc.numPages; p++) { const tc = await (await doc.getPage(p)).getTextContent(); for (const it of tc.items) items.push({ page: p, x: it.transform[4], y: it.transform[5], str: it.str }); }
+    let ocr = false;
+    if (looksGarbled(items)) {
+      // Printed through Adobe PDF: the text is only drawn, so read the page images (Q-030362).
+      const note = $('.loading-card .small'); if (note) note.textContent = 'This PDF has no readable text (it was printed to PDF), so the desk is reading the page itself. This takes about 10 seconds.';
+      items.length = 0; items.push(...(await ocrPdf(doc))); ocr = true;
+    }
     parsed = parseSalesforceItems(items);
     parsed.pages = pageTexts(items);
+    if (ocr) parsed.warnings.unshift('This PDF was printed to PDF, so its text was read from the page image. Check the part numbers, quantities and addresses against the PDF.');
   } catch (e) {
     renderHome(); return homeError(`This PDF could not be read (${e.message}). It may be a scanned image. Start the quote with "Type it in" instead.`);
   }
@@ -283,6 +308,9 @@ async function startFromIntake() {
 function homeError(msg) { const d = document.createElement('div'); d.className = 'note bad'; d.innerHTML = `<span class="note-ico">${ICON.bad}</span><div>${esc(msg)}</div>`; $('.home').prepend(d); }
 
 /** Fill everything a new quote can take from settings and from earlier quotes. */
+// "Billing address is the shipping address" copies the address only: the Bill To company is the
+// customer's legal name (Q-030362: Board of Regents of the University of Oklahoma), kept as read.
+function billFromShip() { return { ...clone(Q.shipTo), company: (Q.billTo && Q.billTo.company) || Q.customer, phone: (Q.billTo && Q.billTo.phone) || '' }; }
 function initQuote(q) {
   q.ownerId = ''; // always chosen by the salesperson: no default
   q.rates = { ...q.rates, ...CFG.rates };
@@ -290,11 +318,15 @@ function initQuote(q) {
   q.billSame = JSON.stringify(q.billTo.street) === JSON.stringify(q.shipTo.street) && q.billTo.zip === q.shipTo.zip;
   const known = customerMemory(q.customer);
   if (known) {
-    q.customerFolder = known.customerFolder || q.customerFolder; q.division = known.division || q.division;
+    // A division remembered from before 30 Nov repeats the customer folder name ("X" inside "X"); the filing guide
+    // names the division after the site ("L3Harris ForceX Nashville"), so such a name is not reused.
+    q.customerFolder = known.customerFolder || q.customerFolder; if (known.division && known.division !== (known.customerFolder || q.customerFolder)) q.division = known.division;
     if (known.taxExempt) { q.taxExempt = known.taxExempt; q.taxExemptNote = known.taxExemptNote || ''; q.taxExemptSource = `Your answer on ${known.lastQuote || 'the last quote'} for this customer`; }
     if (!q.contact.email && known.contact && known.contact.name === q.contact.name) q.contact = { ...q.contact, ...known.contact };
   }
-  q.shipContact = { ...q.contact };
+  // A shipping contact read from the Salesforce Ship To block stays; otherwise it is the quote's contact.
+  if (!(q.shipContact && q.shipContact.name) || q.shipContact.name === q.contact.name) q.shipContact = { ...q.contact, phone: q.contact.phone || (q.shipContact && q.shipContact.phone) || '' };
+  else if (q.contact.name) q.contactSame = false;
   for (const l of q.lines) if (l.part && !l.desc) l.desc = catalogDesc(l.part);
   deriveNames(q);
   return q;
@@ -380,7 +412,7 @@ function useSuggestion(pre, i) {
   const x = (SUGG[pre] || [])[i]; if (!x) return;
   const a = Q[pre]; const rest = (a.street || []).slice(1);
   Object.assign(a, { street: [x.street, ...rest], city: x.city, state: x.state, zip: x.zip });
-  if (pre === 'shipTo' && Q.billSame !== false) Q.billTo = clone(Q.shipTo);
+  if (pre === 'shipTo' && Q.billSame !== false) Q.billTo = billFromShip();
   SUGG[pre] = []; rememberCustomer(); save(); rerenderStep(); if (pre === 'shipTo') autoLookups(0);
 }
 function autoLookups(delay = 0) {
@@ -467,7 +499,7 @@ function gateFor(id, ev) {
   if (id === 'approval' && !ev.ready) return `Finish the quote first: ${ev.blockers.length} thing${ev.blockers.length > 1 ? 's' : ''} still open`;
   if (id === 'send') {
     const t = finishTasks(ev).find((x) => x.stage === 'approval' && !x.done);
-    if (t) return { folders: 'First put the files in SharePoint (step 1 above)', review: 'First download the review email and send it (step 2 above)', approvals: 'First record every approval (step 3 above)' }[t.id];
+    if (t) return { folders: 'First put the files in SharePoint (step 1 above)', review: 'First download the review email and send it (step 2 above)', approvals: 'First record BD Operations\' approval (step 3 above)' }[t.id];
   }
   return '';
 }
@@ -766,6 +798,9 @@ function taxHtml(ev) {
     ${Q.taxExemptSource && Q.taxExempt === 'yes' ? `<p class="small muted">${esc(Q.taxExemptSource)}. Change it if that has changed.</p>` : ''}
     ${evidenceList(['taxExempt'])}
     ${Q.taxExempt === 'yes' ? `<div class="grid">${field('taxExemptNote', 'Which certificate?', { cls: 'c12', ph: 'For example: Mississippi resale certificate on file, or "certificate to follow"' })}</div>` : ''}`;
+  const onQ = `<div class="q-row plain"><div class="q-text"><b>Show sales tax on the quote?</b><span>Yes works out the tax and shows it as its own line. No leaves tax off: the quote says prices exclude any applicable sales or use tax, added at invoice where it applies.</span></div>
+    <div class="seg"><button class="${Q.taxOnQuote !== 'no' ? 'on' : ''}" data-action="tax-on" data-v="yes">Yes</button><button class="${Q.taxOnQuote === 'no' ? 'on' : ''}" data-action="tax-on" data-v="no">No</button></div></div>`;
+  if (Q.taxOnQuote === 'no') return onQ + note('ok', 'No sales tax line on this quote. The quote keeps the template sentence: "Sales and use tax: prices exclude any applicable state or local sales or use tax. Tax will be added at invoice where it applies unless the customer provides a valid exemption certificate."');
   let body = '';
   if (Q.taxManual && Q.taxManual.on) {
     body = `<p class="small muted">Enter the combined rate for the delivery address from the state's own rate lookup (the desk works out the amount), or a tax amount Finance gave you. Say where it came from: it goes to BD Operations in the review email.</p>
@@ -792,7 +827,7 @@ function taxHtml(ev) {
   }
   if (!(Q.taxManual && Q.taxManual.on) && t.status !== 'exempt') body += ' <button class="btn link" data-action="tax-manual">Enter the rate yourself</button>';
   if (st) body += stateTaxHtml(st);
-  return exemptQ + `<div class="tax-body">${body}</div>`;
+  return onQ + exemptQ + `<div class="tax-body">${body}</div>`;
 }
 
 // ---- step 4: quote wording
@@ -845,7 +880,7 @@ function stepQuestions(ev) {
     ${Q.dealType === 'commercial' ? '' : keepRow('flowdownsOn', !!Q.flowdownsOn, 'Prime contract flowdowns', 'Lists the FAR or DFARS clauses from their government contract. Removed, the quote says the request had none.', 'This request did not include prime contract flowdowns. <i>(or the clauses listed)</i>', field('flowdowns', 'What the quote says about them', { cls: 'c12', area: true, ph: 'For example: Flowdowns FAR 52.204-21 and DFARS 252.204-7012 noted; no exceptions.' }), undefined, { ask: true, evidence: evidenceList(['defense'], { hardOnly: true, none: 'No FAR or DFARS clauses or flowdowns found in their documents.' }) })}
     ${Q.dealType === 'commercial' ? '' : keepRow('dutyFree', !!Q.dutyFree, 'Duty-free entry instead of duties', 'Their purchase order flows down DFARS 252.225-7013, so the duties line comes off. BD Operations confirms it in the review.', `Duty-free entry under DFARS 252.225-7013: duties and tariffs are not charged on this quotation because ${cust}'s prime contract includes DFARS 252.225-7013, flowed down into the purchase order…`, '', ['No', 'Yes'], { ask: true, evidence: evidenceList(['dutyFree'], { none: 'DFARS 252.225-7013 is not in their documents.' }) })}
     ${keepRow('acceptanceBlock', !!Q.acceptanceBlock, 'Signature block for the customer', 'Only when they ask for a signed acceptance. We never add our own signature.', `Accepted for and on behalf of ${cust} · Signature · Name and title · Date`, '', undefined, { ask: evd('signature'), evidence: evidenceList(['signature']) })}
-    ${keepRow('budgetary', !!Q.budgetary, 'Budgetary prices for planning', 'A section 1.2 marked "for planning only, not an offer".', `BUDGETARY PRICING FOR PLANNING PURPOSES ONLY. This section is not an offer, and an award cannot be made from it.`, field('budgetaryText', 'Quantities and prices for planning', { cls: 'c12', area: true, need: true, ph: 'For example: 50 units in 2027: $X per unit' }), undefined, { ask: evd('budgetary'), evidence: evidenceList(['budgetary']) })}
+    ${keepRow('budgetary', !!Q.budgetary, 'Budgetary prices for planning', 'A section 1.2 marked "for planning only, not an offer".', `BUDGETARY PRICING FOR PLANNING PURPOSES ONLY. This section is not an offer, and an award cannot be made from it.`, field('budgetaryText', 'Planning quantities and prices (optional)', { cls: 'c12', area: true, ph: 'Only if the customer asked for planning figures, for example: 50 units in 2027: $X per unit. Leave empty to keep just the statement.' }), undefined, { evidence: evidenceList(['budgetary']) })}
     ${keepRow('prototype', !!Q.prototype, 'Prototype unit terms', 'For development or prototype units: sold as-is, no warranty, limited liability. Makes it a full bid.', 'The units are engineering units built to a prototype specification… sold as-is… liability limited to the price paid for the unit…', field('prototypeProduct', 'Which product is the prototype?', { cls: 'c8', need: true, ph: 'For example: Chimera Air Release 2' }), undefined, { ask: evd('prototype'), evidence: evidenceList(['prototype']) })}
   `, { lead: 'Anything with legal effect, or that their documents mention, waits for your answer. Sections nobody asked for stay out, as the template says.' })}
   ${card('Set for you', `<details class="breakdown"><summary>${(autos.match(/<li/g) || []).length} parts of the quote follow the numbers and your answers. Nothing to do. Show them</summary><ul class="auto-list">${autos}</ul></details>`)}
@@ -893,7 +928,7 @@ function finishTasks(ev) {
   return [
     { id: 'folders', stage: 'approval', title: 'Put the files in SharePoint', done: d.folders === h && d.foldersZip === h, summary: sharepointPath(Q) },
     { id: 'review', stage: 'approval', title: 'Send it to BD Operations for review', done: Q.submittedHash === h, summary: 'Review email downloaded for this version' },
-    { id: 'approvals', stage: 'approval', title: 'Record the approvals', done: approved, summary: `${ev.approvals.length} approval${ev.approvals.length > 1 ? 's' : ''} recorded` },
+    { id: 'approvals', stage: 'approval', title: 'Record BD Operations\' approval', done: approved, summary: (() => { const r = (Q.approvals || []).find((a) => a.hash === h); return r ? `Approved by ${r.by} on ${longDate(r.date)}` : 'Waiting for BD Operations'; })() },
     { id: 'customer', stage: 'send', title: 'Email the quote to the customer', done: d.customer === h, summary: `To ${Q.contact.email || 'the customer'}` },
     { id: 'folder07', stage: 'send', title: 'Save what you sent in folder 07', done: d.folder07 === h, summary: '07 Gate 4 Record and Submission' },
     { id: 'wrap', stage: 'send', title: 'Finish up', done: !!Q.issuedAt, summary: Q.issuedAt ? `Sent on ${longDate(Q.issuedAt.slice(0, 10))}` : '' },
@@ -917,16 +952,16 @@ function stepApproval(ev) {
   // An unfinished quote is never filed or sent for review: the folders and emails would carry blanks.
   if (!ev.ready) return card('Finish the quote first', `${note('warn', `Filing and review open once ${ev.blockers.length > 1 ? `these ${ev.blockers.length} things are` : 'this is'} done.`)}<ul class="todo">${ev.blockers.map((b) => `<li><span class="dot bad"></span><span class="grow">${esc(b.text)}</span><a class="btn small" href="#/q/${Q.id}/${stepOf(b.field)}">Fix</a></li>`).join('')}</ul>`);
   const f = Q.filing || {};
-  const known = !!customerMemory(Q.customer);
   const h = contentHash(Q);
   const recs = (Q.approvals || []).filter((a) => a.hash === h);
   const stale = (Q.approvals || []).filter((a) => a.hash !== h).length;
   const bodies = {
     folders: () => `
-      <div class="q-row plain"><div class="q-text"><b>Does ${esc(Q.customerFolder || Q.customer)} have a folder in Bids (deal files) yet?</b><span>${known ? 'You filed a quote for them with this desk before, so it should be there.' : 'Look in Bids (deal files). If there is no folder for them, choose No and the download makes it.'}</span></div>
+      <div class="q-row plain"><div class="q-text"><b>Does ${esc(Q.customerFolder || Q.customer)} already have a folder in Bids (deal files)?</b><span>Look in Bids (deal files). If there is no folder for them, choose No and the download includes it.</span></div>
         <div class="seg"><button class="${f.newCustomer === false ? 'on' : ''}" data-action="filing" data-k="newCustomer" data-v="false">Yes</button><button class="${f.newCustomer === true ? 'on' : ''}" data-action="filing" data-k="newCustomer" data-v="true">No</button></div></div>
       <div class="q-row plain"><div class="q-text"><b>Is this a new version of a quote already filed?</b><span>For example, the customer changed the quantity.</span></div>
         <div class="seg"><button class="${!f.revision ? 'on' : ''}" data-action="filing" data-k="revision" data-v="false">No</button><button class="${f.revision ? 'on' : ''}" data-action="filing" data-k="revision" data-v="true">Yes</button></div></div>
+      ${mailRow()}
       <ol class="do">
         <li class="${(Q.done || {}).foldersZip === h ? 'did' : ''}"><b>Download the folders.</b> Every folder below is already made, named and filled.<div class="row-btns"><button class="btn ${(Q.done || {}).foldersZip === h ? '' : 'primary'}" data-action="download-zip" data-task="foldersZip" ${f.newCustomer == null && !f.revision ? 'disabled title="Answer the folder question first"' : ''}>${ICON.download} ${(Q.done || {}).foldersZip === h ? 'Download again' : 'Download the folders (.zip)'}</button></div></li>
         <li><b>Unzip it and drag the folders into SharePoint</b> at <span class="mono">${esc(sharepointPath(Q))}</span>. The map below shows what lands where.</li>
@@ -934,12 +969,12 @@ function stepApproval(ev) {
       <div class="sub-head">What lands where</div>
       <div id="filing-steps"><div class="loading-line"><span class="spinner sm"></span> Preparing the steps…</div></div>
       <details class="breakdown"><summary>Change the folder names</summary><div class="grid">${field('customerFolder', 'Customer folder', { cls: 'c4', hint: 'Legal name as on their POs' })}${field('division', 'Division or site folder', { cls: 'c4' })}${field('requestFolder', 'Request folder', { cls: 'c4', hint: 'Request number and title' })}</div></details>`,
-    review: () => `<p>One email to ${esc(CFG.directory.salesReview || 'sales@adnav.us')} with everything BD Operations needs: the quote, the price calculator${SERVER.pdf ? ', the PDF' : ''}, the customer's documents and a summary. Open it in Outlook and press Send.</p>
+    review: () => `<p>One email to ${esc(REVIEW_TO)} with everything BD Operations needs: the quote, the price calculator${SERVER.pdf ? ', the PDF' : ''}, the customer's documents and a summary. Open it in Outlook and press Send.</p>
       ${ev.path === 'full' ? note('info', `Full bid (${esc(ev.fullReasons.join('; '))}). Before sending, fill in the opportunity overview in folder 04 and the compliance matrix in folder 05 with the opportunity owner: both are in the download, already started.`) : ''}
       <div class="row-btns"><button class="btn primary" data-action="dl" data-what="review">${ICON.mail} Download the review email</button></div>
       ${Q.submittedHash && Q.submittedHash !== h ? note('warn', 'The quote changed after you sent it for review. Send this version instead.') : ''}`,
-    approvals: () => `${stale ? note('warn', `${stale} earlier approval${stale > 1 ? 's were' : ' was'} for a version that has since changed, so ${stale > 1 ? 'they no longer count' : 'it no longer counts'}.`) : ''}
-      <p class="small muted">${ev.path === 'quick' ? 'Quick-turn quote.' : 'Full bid.'} Record each approval when its email arrives.</p><ul class="approvals">${ev.approvals.map((a, i) => {
+    approvals: () => `${Q.terms && Q.terms !== 'standard' ? note('warn', '<b>Not our standard terms.</b> BD Operations must approve this quote before it goes to the customer, without exception.') : ''}${stale ? note('warn', `${stale} earlier approval${stale > 1 ? 's were' : ' was'} for a version that has since changed, so ${stale > 1 ? 'they no longer count' : 'it no longer counts'}.`) : ''}
+      <p class="small muted">Sending the review email is not approval. The quote waits here until BD Operations replies with approval; then record who approved it. ${(ev.checks || []).length ? `BD Operations also gets or confirms: ${esc(ev.checks.map((a) => a.what).join('; '))}.` : ''}</p><ul class="approvals">${ev.approvals.map((a, i) => {
         const key = approvalKey(a, i);
         const rec = recs.find((x) => x.key === key);
         const who = a.who.split(/, | or | and |\(|\)/).map((x) => x.trim()).filter((x) => /^[A-Z][a-z]+ [A-Z]/.test(x));
@@ -950,6 +985,15 @@ function stepApproval(ev) {
       }).join('')}</ul>`,
   };
   return taskList(ev, 'approval', bodies);
+}
+// Optional emails for the SharePoint record (Sean, 30 Nov 2026 feedback item 10). The filing guide
+// files the customer's own request emails in 03 (Documents from the customer, on the Wording step)
+// and "other emails and notes" in 09 Correspondence: these go in 09.
+function mailRow() {
+  const mails = Object.entries(FILES).filter(([k]) => k.startsWith('mail:'));
+  return `<div class="q-row plain"><div class="q-text"><b>Emails to keep with this quote <span class="muted small">optional</span></b><span>Drop in any other emails worth keeping (saved from Outlook as .msg or .eml). They go in 09 Correspondence. The customer's request emails belong under Documents from the customer instead.</span>
+    ${mails.length ? `<ul class="files">${mails.map(([k, f]) => `<li>${ICON.file}<span class="grow">${esc(f.name)}</span><button class="btn link small" data-action="del-doc" data-k="${esc(k)}">Remove</button></li>`).join('')}</ul>` : ''}</div>
+    <label class="btn">${ICON.plus} Add emails<input type="file" multiple hidden accept=".msg,.eml,.pdf,.txt,.htm,.html" data-action="add-mail"></label></div>`;
 }
 // What goes in each numbered folder (Pricing and Bid Policy section 20).
 const FOLDER_USE = {
@@ -967,10 +1011,10 @@ async function renderFilingSteps() {
     const gateNote = (k) => {
       if (ev.path === 'quick' && ['01', '02', '04'].includes(k)) return 'Stays empty: quick-turn quote, Gates 1 to 3 waived (the reason is in the 07 record)';
       if (ev.path === 'full' && ['01', '02'].includes(k)) return 'Full bid: BD Operations tells you if this bid also runs Gates 1 and 2; the records go here';
-      if (k === '07') return `Approvals recorded here: ${ev.approvals.map((a) => a.who.replace(/\s*\(.*?\)/g, '')).join('; ')}`;
+      if (k === '07') return 'BD Operations approval recorded here';
       if (k === '08') return 'Empty until they send the purchase order';
       if (k === '05' && !byFolder['05']) return 'Empty: no customer terms or matrix needed';
-      if (k === '09') return 'Empty for now';
+      if (k === '09' && !byFolder['09']) return 'Empty for now: add emails above if any are worth keeping';
       return '';
     };
     const parts = fs.path.split(' > ');
@@ -1048,7 +1092,7 @@ function dealCard() {
   const conflict = d === 'commercial' && hard.length;
   return card('Is this a defense or a commercial deal?', `
     <div class="deals">${opt('defense', 'Defense')}${opt('commercial', 'Commercial')}</div>
-    ${!d ? `<p class="small muted">Nothing is picked for you: this decides which legal wording the quote carries. Not sure? Ask BD Operations at sales@adnav.us before you choose.</p>` : ''}
+    ${!d ? `<p class="small muted">Nothing is picked for you: this decides which legal wording the quote carries. Not sure? Ask BD Operations at ${REVIEW_TO} before you choose.</p>` : ''}
     ${evidenceList(['defense'], { title: ev.length ? `What the request says (${hard.length ? 'defense contract wording found' : 'hints only, no contract wording'})` : '', none: Q.source === 'manual' ? 'Typed in by hand, so there is no request document to check. Add their documents on the Wording step and they are checked too.' : 'No DPAS rating, FAR or DFARS clauses, flowdowns, government contract or defense customer found in the request.', cls: conflict ? 'bad' : '' })}
     ${conflict ? `<div class="note bad"><span class="note-ico">${ICON.bad}</span><div><b>Blocked: the request has defense contract wording, but Commercial is chosen.</b> A commercial quote leaves all of it out. Choose Defense, or, if this wording really does not apply to this order, say why below. BD Operations sees your reason at the top of the review email.
       <div class="grid" style="margin-top:8px">${field('commercialReason', 'Why this wording does not apply', { cls: 'c12', area: true, need: !String(Q.commercialReason || '').trim(), ph: 'For example: the DFARS clauses are in their standard email footer; this order is for a mining customer with no government contract.' })}</div>
@@ -1068,7 +1112,7 @@ function oppName() {
 // ---- side panel
 function sideHtml(ev) {
   const c = ev.calc;
-  const taxCell = Q.tax.status === 'calculated' || Q.tax.status === 'confirmed' ? money(c.tax) : Q.tax.status === 'exempt' ? '<span class="muted">exempt</span>' : Q.tax.status === 'not-collected' ? '<span class="muted">not collected</span>' : Q.tax.pending ? '<span class="spinner sm"></span>' : '<span class="pill warn">needed</span>';
+  const taxCell = Q.tax.status === 'calculated' || Q.tax.status === 'confirmed' ? money(c.tax) : Q.tax.status === 'exempt' ? '<span class="muted">exempt</span>' : Q.tax.status === 'not-collected' ? '<span class="muted">not collected</span>' : Q.tax.status === 'excluded' ? '<span class="muted">not on quote</span>' : Q.tax.pending ? '<span class="spinner sm"></span>' : '<span class="pill warn">needed</span>';
   const shipCell = Q.deliveryTerm === 'FCA' ? '<span class="muted">they collect</span>' : Q.shipping.status === 'confirmed' ? money(c.shippingQuoted) : Q.shipping.pending ? '<span class="spinner sm"></span>' : '<span class="pill warn">needed</span>';
   const [label, kind] = stage(Q, ev);
   return `<section class="card total">
@@ -1183,11 +1227,12 @@ function onInput(e) {
 function onChange(e) {
   const el = e.target;
   if (el.dataset.action === 'add-docs') return addDocs(el.files);
+  if (el.dataset.action === 'add-mail') return addMails(el.files);
   if (el.dataset.action === 'set-restore' && el.files[0]) return restoreSettings(el.files[0]);
   if (el.dataset.action === 'set-quotes-restore' && el.files[0]) return restoreQuotes(el.files[0]);
   if (!Q) return;
   if (el.dataset.action === 'contact-same') { Q.contactSame = el.checked; Q.contact = el.checked ? clone(Q.shipContact) : { name: '', title: '', email: '', phone: '' }; save(); return rerenderStep(); }
-  if (el.dataset.action === 'bill-same') { Q.billSame = el.checked; Q.billTo = el.checked ? clone(Q.shipTo) : { company: Q.customer, street: [], city: '', state: '', zip: '', country: 'United States', phone: '' }; save(); return rerenderStep(); }
+  if (el.dataset.action === 'bill-same') { Q.billSame = el.checked; Q.billTo = el.checked ? billFromShip() : { company: Q.customer, street: [], city: '', state: '', zip: '', country: 'United States', phone: '' }; save(); return rerenderStep(); }
   if (el.dataset.action === 'set-terms') { Q.terms = el.value; (Q.answered ||= {}).terms = true; save(); return rerenderStep(); }
   if (el.dataset.boxI != null) { Q.boxesManual[Number(el.dataset.boxI)].box = el.value; save(); rerenderStep(); return autoLookups(0); }
   if (el.dataset.boxnI != null) { Q.boxesManual[Number(el.dataset.boxnI)].count = el.value === '' ? '' : Number(el.value); save(); rerenderStep(); return autoLookups(0); }
@@ -1214,7 +1259,7 @@ function apply(path, v) {
   set(Q, path, v);
   if (path === 'request') Q.requestEdited = true;
   if (/^(customerFolder|division|requestFolder)$/.test(path)) Q.namesEdited = true;
-  if (Q.billSame !== false && path.startsWith('shipTo.')) Q.billTo = clone(Q.shipTo);
+  if (Q.billSame !== false && path.startsWith('shipTo.')) Q.billTo = billFromShip();
   if (Q.contactSame !== false && path.startsWith('shipContact.')) Q.contact = clone(Q.shipContact);
   if (/^(customer|sfQuote|customerRef|lines\.0\.part|lines\.\d+\.qty|shipTo\.city)$/.test(path)) autoNames();
 }
@@ -1264,7 +1309,7 @@ async function onClick(e) {
     case 'lead-manual': Q.leadTimeAuto = false; save(); rerenderStep(); document.getElementById('f_leadTime')?.focus(); break;
     case 'lead-auto': Q.leadTimeAuto = true; save(); rerenderStep(); break;
     case 'use-addr': useSuggestion(b.dataset.pre, Number(b.dataset.i)); break;
-    case 'use-zip': Q.shipTo.zip = b.dataset.zip; if (Q.billSame !== false) Q.billTo = clone(Q.shipTo); rememberCustomer(); save(); rerenderStep(); autoLookups(0); break;
+    case 'use-zip': Q.shipTo.zip = b.dataset.zip; if (Q.billSame !== false) Q.billTo = billFromShip(); rememberCustomer(); save(); rerenderStep(); autoLookups(0); break;
     case 'resi': Q.residential = b.dataset.v; save(); rerenderStep(); autoLookups(0); break;
     case 'ship-manual': Q.shippingManual = { on: true, amount: '', source: '' }; save(); rerenderStep(); document.getElementById('f_shippingManual_amount')?.focus(); break;
     case 'ship-auto': Q.shippingManual = null; save(); rerenderStep(); autoLookups(0); break;
@@ -1272,6 +1317,7 @@ async function onClick(e) {
     case 'tax-manual': Q.taxManual = { on: true, rate: '', amount: '', source: '' }; save(); rerenderStep(); document.getElementById('f_taxManual_rate')?.focus(); break;
     case 'tax-auto': Q.taxManual = null; save(); rerenderStep(); autoLookups(0); break;
     case 'tax-retry': runTax(true); break;
+    case 'tax-on': Q.taxOnQuote = b.dataset.v; save(); rerenderStep(); if (b.dataset.v === 'yes') runTax(true); break;
     case 'exempt': Q.taxExempt = b.dataset.v; Q.taxExemptSource = ''; save(); rememberCustomer(); rerenderStep(); break;
     case 'filing': Q.filing = { ...(Q.filing || {}), [b.dataset.k]: b.dataset.v === 'true' }; save(); rerenderStep(); break;
     case 'save-owner': return saveOwnerProfile();
@@ -1288,7 +1334,7 @@ async function onClick(e) {
       if (b.dataset.task) { (Q.done ||= {})[b.dataset.task] = contentHash(Q); save(); rerenderStep(); toast('Downloaded. Unzip it, drag the folders into SharePoint, then confirm.', 6000); }
       break;
     case 'placed': if ((Q.done || {}).foldersZip !== contentHash(Q)) { toast('Download the folders first.'); break; } markDone('folders'); break;
-    case 'use-street': { const st = Q.shipTo.street || []; const i = Math.max(0, st.findIndex((x) => /^\d/.test(String(x || '').trim()))); st[i] = b.dataset.street; Q.shipTo.street = st; if (b.dataset.city) Q.shipTo.city = b.dataset.city; if (b.dataset.zip) Q.shipTo.zip = b.dataset.zip; if (Q.billSame !== false) Q.billTo = clone(Q.shipTo); save(); sync(); refresh(); runTax(true); break; }
+    case 'use-street': { const st = Q.shipTo.street || []; const i = Math.max(0, st.findIndex((x) => /^\d/.test(String(x || '').trim()))); st[i] = b.dataset.street; Q.shipTo.street = st; if (b.dataset.city) Q.shipTo.city = b.dataset.city; if (b.dataset.zip) Q.shipTo.zip = b.dataset.zip; if (Q.billSame !== false) Q.billTo = billFromShip(); save(); sync(); refresh(); runTax(true); break; }
     case 'task-open': Q._open = b.getAttribute('aria-expanded') === 'true' ? 'none' : b.dataset.id; rerenderStep(); break;
     case 'dl': if (['review', 'customer', 'folder07'].includes(b.dataset.what) && !evaluate(Q).ready) { toast('Finish the quote first: the Review step lists what is open.'); break; }
       if (b.dataset.what === 'review' && !finishTasks(evaluate(Q))[0].done) { toast('Put the files in SharePoint first (step 1).'); break; }
@@ -1356,6 +1402,10 @@ function recordApproval(key) {
   save(); rerenderStep();
   if (isApproved(Q, evaluate(Q), contentHash(Q))) toast('All approvals recorded. Continue to Send.');
 }
+async function addMails(list) {
+  for (const f of list) { const k = 'mail:' + Date.now() + ':' + f.name; FILES[k] = { name: f.name, bytes: new Uint8Array(await f.arrayBuffer()), mime: f.type || 'application/octet-stream' }; await store.putFile(Q.id, k, FILES[k]); }
+  save(); rerenderStep();
+}
 async function addDocs(list) {
   for (const f of list) {
     const k = 'doc:' + Date.now() + ':' + f.name; FILES[k] = { name: f.name, bytes: new Uint8Array(await f.arrayBuffer()), mime: f.type || 'application/octet-stream' }; await store.putFile(Q.id, k, FILES[k]);
@@ -1394,7 +1444,7 @@ async function build() {
   const h = contentHash(Q) + ':' + JSON.stringify(Q.approvals || []) + JSON.stringify(Q.filing || {}) + ':' + Object.keys(FILES).join(',');
   if (BUILD.hash === h && (BUILD.out || BUILD.job)) return BUILD.out || BUILD.job;
   const env = { JSZip: window.JSZip, DOMParser, XMLSerializer, bidTemplate: TEMPLATES.bid, calcTemplate: TEMPLATES.calc, bankLetter: TEMPLATES.bank, directory: CFG.directory || {}, toPdf: SERVER.pdf ? serverPdf : null };
-  const attachments = { salesforcePdf: FILES.salesforce || null, customerDocs: Object.entries(FILES).filter(([k]) => k.startsWith('doc:')).map(([, f]) => f) };
+  const attachments = { salesforcePdf: FILES.salesforce || null, customerDocs: Object.entries(FILES).filter(([k]) => k.startsWith('doc:')).map(([, f]) => f), correspondence: Object.entries(FILES).filter(([k]) => k.startsWith('mail:')).map(([, f]) => f) };
   BUILD.hash = h; BUILD.out = null;
   const job = buildPackage(clone(Q), env, attachments).then((out) => { if (out.leftovers.length) console.warn('Template text not resolved:', out.leftovers); if (BUILD.hash === h) BUILD.out = out; return out; });
   BUILD.job = job; job.catch(() => { if (BUILD.job === job) { BUILD.hash = null; BUILD.job = null; } });

@@ -299,11 +299,13 @@ export function fillTemplate(doc, header, q, ev, opts = {}) {
   const b12 = findPara(blocks, /^1\.2 Budgetary/);
   if (b12) {
     const bBody = b12.nextSibling; const bInstr = bBody && bBody.nextSibling;
-    if (q.budgetary && q.budgetaryText) {
+    if (q.budgetary) {
+      // On by default (Sean, 30 Nov 2026): the template's heading and statement. The red
+      // instruction paragraph becomes the salesperson's planning figures, or goes when there are none.
       resolveRed(b12, () => undefined);
       resolveRed(bBody, generic);
-      setText(runs(bInstr)[0], q.budgetaryText); unred(runs(bInstr)[0]);
-      for (const r of runs(bInstr).slice(1)) remove(r);
+      if (q.budgetaryText) { setText(runs(bInstr)[0], q.budgetaryText); unred(runs(bInstr)[0]); for (const r of runs(bInstr).slice(1)) remove(r); }
+      else remove(bInstr);
     } else { remove(b12); remove(bBody); remove(bInstr); }
   }
 
