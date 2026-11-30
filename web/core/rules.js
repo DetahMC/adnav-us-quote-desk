@@ -39,8 +39,8 @@ export function isFullPath(q, calc) {
 // a Commercial quote is blocked while the request carries defense contract
 // wording, until they pick Defense or write down why it does not apply.
 export const DEAL_TYPES = {
-  defense: 'The order is for a defense or government program, or comes under a government prime contract (our Defense lane: Fires, UAS, counter-UAS, Land, NGC2, Maritime). The quote carries the DPAS rating, FAR and DFARS flowdowns and duty-free entry where the request has them.',
-  commercial: 'The order is for civil use with no government contract behind it (our Commercial lane: Mining, Energy, Rail, Marine, Aero, Comms). The quote carries no DPAS, FAR or DFARS wording.',
+  defense: 'A defense or government program, or a government prime contract behind it. Fires, UAS, counter-UAS, Land, NGC2, Maritime.',
+  commercial: 'Civil use with no government contract behind it. Mining, Energy, Rail, Marine, Aero, Comms. No DPAS, FAR or DFARS wording.',
 };
 export function dealEvidence(q) { return evidenceFor(q, (p) => warrantyFamily(p) === 'prototype'); }
 const uniq = (a) => [...new Set(a)];

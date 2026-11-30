@@ -578,7 +578,9 @@ a { color: var(--brand); }
 .stepper-mobile .bar i { background: var(--grad); }
 
 .layout { margin-top: 22px; }
-.card, .task { border-radius: var(--r); box-shadow: none; border-color: var(--line); }
+.card, .task { border-radius: 10px; box-shadow: 0 1px 2px rgba(14, 26, 42, .06), 0 8px 24px rgba(14, 26, 42, .07); border-color: #c3ccd7; }
+.card-hd h2 { font-size: 18px; }
+.card .lead, .q-text span, .choice span, .deal span:last-child { color: #56606f; }
 .card-hd { padding: 18px 22px 0; }
 .card-bd { padding: 14px 22px 22px; }
 .card .lead { padding: 4px 22px 0; }
