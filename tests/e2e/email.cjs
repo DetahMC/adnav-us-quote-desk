@@ -37,7 +37,7 @@ const { chromium } = require('playwright'); const path = require('path'); const 
   if (await page.$('label.choice.on input[data-path="deliveryTerm"]')) errors.push('a delivery term was picked for the salesperson');
   await page.click('label.choice:has(input[data-path="deliveryTerm"][value="DAP"])'); await page.waitForTimeout(500);
   await page.click('[data-action="resi"][data-v="no"]'); await page.waitForTimeout(300);
-  await page.click('[data-action="exempt"][data-v="no"]'); await page.waitForTimeout(9000); await page.screenshot({ path: `${out}/3-delivery.png`, fullPage: true });
+  await page.waitForTimeout(9000); await page.screenshot({ path: `${out}/3-delivery.png`, fullPage: true });
   console.log('TAX', (await page.$eval('#step', (e) => e.innerText)).replace(/\s+/g, ' ').match(/Sales tax.{0,220}/)?.[0]);
   await go('questions'); await page.screenshot({ path: `${out}/4-questions.png`, fullPage: true });
   if (await page.$('label.choice.on input[data-action="set-terms"]')) errors.push('governing terms were picked for the salesperson');

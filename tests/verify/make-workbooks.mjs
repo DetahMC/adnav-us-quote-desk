@@ -23,7 +23,7 @@ for (const sc of scenarios) {
   for (let b = 0; b < parts.length; b += 15) {
     const chunk = parts.slice(b, b + 15);
     const base = newQuote();
-    const q = Object.assign(base, { customer: 'Verify Co', sfQuote: 'Q-TEST', quoteDate: '2026-11-25' }, sc.q, { rates: { ...base.rates, ...(sc.q.rates || {}) } });
+    const q = Object.assign(base, { customer: 'Verify Co', sfQuote: 'Q-TEST', quoteDate: '2026-11-25', deliveryTerm: 'CPT', taxExempt: 'no' }, sc.q, { rates: { ...base.rates, ...(sc.q.rates || {}) } });
     q.shipTo = { company: 'Verify Co', street: ['1 Test St'], city: 'Austin', state: 'TX', zip: '78701', country: 'United States', phone: '' };
     q.lines = chunk.map((p, i) => ({ part: p, qty: sc.qty(i), desc: '', ...(sc.line ? sc.line(i, p) : {}) }));
     const ev = evaluate(q);

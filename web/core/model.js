@@ -52,7 +52,7 @@ export function newQuote(settings = {}) {
     leadTime: '',                // never stated on a quote: lead times change
     terms: '',                   // 'standard' | 'agreed' | 'customer': always chosen, never assumed
     standardTermsReason: '',     // why their terms named in the request do not apply
-    taxExempt: '',               // 'yes' | 'no': always answered (or carried from this customer's last quote)
+    taxExempt: 'no',             // 'yes' only when the customer tells us they are exempt (Sean, 30 Nov 2026)
     evidence: {},                // what their documents say, by source (evidence.js)
     answered: {},
     agreedTerms: '', agreedTermsDate: '',

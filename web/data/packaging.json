@@ -222,9 +222,12 @@
   "compass-ek": {
    "label": "GNSS Compass evaluation kit",
    "perUnit": {
-    "Compass Box": 1,
-    "Medium": 1
-   }
+    "Compass Box": 1
+   },
+   "adds": {
+    "large-cables": 1
+   },
+   "note": "The packaging guide has no row for GNSS Compass evaluation kits. Each kit ships its compass in a Compass Box, and the kit cables are packed with any other Compass cables using the guide's Large cables rule (1 to 4 cables in one Medium box)."
   },
   "small-accessories": {
    "label": "Small accessories (packed like small cables)",
@@ -373,5 +376,5 @@
   "^POC-"
  ],
  "_noShip": "Services, warranties, licences and certificates: nothing to ship.",
- "_mapped": "Parts the guide does not name are packed by family: GNSS Compass in the Compass Box (evaluation kits add a Medium box for the accessories), cases in the box they match, Subsonus units in a Large box, Chimera like the other units, and small accessories (antennas, chargers, power supplies, mounts, connectors, spares) like small cables. POC- lines are proof-of-concept work with nothing to ship. Admins can change any part in Settings > Shipping and packing."
+ "_mapped": "Parts the guide does not name are packed by family: GNSS Compass in the Compass Box (evaluation kits: the compass in a Compass Box, the kit cables packed with any other Compass cables by the Large cables rule), cases in the box they match, Subsonus units in a Large box, Chimera like the other units, and small accessories (antennas, chargers, power supplies, mounts, connectors, spares) like small cables. POC- lines are proof-of-concept work with nothing to ship. Admins can change any part in Settings > Shipping and packing."
 }

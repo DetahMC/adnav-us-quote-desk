@@ -135,8 +135,13 @@ test('[Policy §6] A confirmed tax amount is its own line on the Word quote', as
   const { text, ev } = await build('tax', { tax: { status: 'confirmed', amount: '77.10', source: 'entered by hand' } });
   assert.equal(ev.calc.taxConfirmed, 77.1); assert.match(text, /Sales (and|or) [Uu]se [Tt]ax.*\$77\.10/);
 });
+test('[Policy §6, Sean 30 Nov] Sales tax is on by default; exempt only when the customer tells us', () => {
+  assert.equal(newQuote().taxExempt, 'no');
+  const t = { status: 'calculated', rate: 0.0825, jurisdiction: 'Austin, Texas', source: 'test', parts: [] };
+  assert.ok(calculate(quote({ tax: t })).taxConfirmed > 0);
+  assert.ok(!evaluate(quote({ taxExempt: 'no' })).blockers.some((b) => b.field === 'taxExempt'));
+});
 test('[Policy §6] Exempt customers: the exemption is asked, never assumed, and the certificate goes in SharePoint', async () => {
-  assert.ok(evaluate(quote({ taxExempt: '' })).blockers.some((b) => b.field === 'taxExempt'));
   const { out } = await build('exempt', { taxExempt: 'yes', tax: { status: 'exempt', note: 'Texas resale certificate' } });
   assert.match(JSON.stringify(out.filing), /exemption certificate/i);
 });

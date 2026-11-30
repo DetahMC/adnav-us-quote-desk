@@ -61,11 +61,15 @@ export function packOrder(lines) {
     if (!g) { unknown.push(l.part); continue; }
     if (g === 'none') continue;
     byGroup[g] = (byGroup[g] || 0) + qty;
+    // A kit whose cables pack with other cables (GNSS Compass evaluation kit).
+    const grp = PK.groups[g];
+    if (grp && grp.adds) for (const [g2, k] of Object.entries(grp.adds)) byGroup[g2] = (byGroup[g2] || 0) + k * qty;
   }
+  const notes = [...new Set(Object.keys(byGroup).map((g) => PK.groups[g] && PK.groups[g].note).filter(Boolean))];
   const totals = {};
   for (const [g, n] of Object.entries(byGroup)) for (const [b, k] of Object.entries(boxesFor(g, n))) totals[b] = (totals[b] || 0) + k;
   const boxes = Object.entries(totals).map(([box, count]) => ({ box, count, dims: PK.boxes[box].dims.join(' x '), dimsCm: PK.boxes[box].dims, weight: PK.boxes[box].weight }));
   const totalBoxes = boxes.reduce((s, b) => s + b.count, 0);
   const totalWeight = Math.round(boxes.reduce((s, b) => s + b.count * b.weight, 0) * 10) / 10;
-  return { boxes, totalBoxes, totalWeight, unknown, complete: unknown.length === 0 && totalBoxes > 0 };
+  return { boxes, totalBoxes, totalWeight, unknown, notes, complete: unknown.length === 0 && totalBoxes > 0 };
 }

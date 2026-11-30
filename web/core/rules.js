@@ -72,7 +72,6 @@ export function evaluate(q0) {
   else if (q.terms === 'standard' && hard('terms').length && !String(q0.standardTermsReason || '').trim()) blockers.push({ field: 'terms', text: `Our standard terms were chosen, but the request refers to their own terms: ${labels(hard('terms'))}. Choose "Their own terms", or write down why they do not apply.` });
   if (!q.deliveryTerm) blockers.push({ field: 'deliveryTerm', text: 'Delivery term: FCA, CPT or DAP' });
   else if (q.deliveryTerm !== 'FCA' && !q.residential) blockers.push({ field: 'residential', text: 'Is the delivery address a business or a home? (FedEx charges more for homes)' });
-  if (!q.taxExempt) blockers.push({ field: 'taxExempt', text: `Is ${q.customer || 'the customer'} exempt from sales tax on this order? Answer yes or no.` });
   if (q.dealType === 'defense') {
     if (!answered.flowdownsOn) blockers.push({ field: 'flowdownsOn', text: 'Prime contract flowdowns: keep or remove' });
     if (!answered.dutyFree) blockers.push({ field: 'dutyFree', text: 'Duty-free entry under DFARS 252.225-7013: yes or no' });

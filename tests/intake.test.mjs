@@ -86,7 +86,7 @@ Buyer, Orbital Test Co`;
   const r = parseRequestEmail(raw, parts, { today });
   const q = fromEmail(r.fields, {});
   // Nothing answered for them.
-  assert.equal(q.dealType, ''); assert.equal(q.terms, ''); assert.equal(q.deliveryTerm, ''); assert.equal(q.taxExempt, '');
+  assert.equal(q.dealType, ''); assert.equal(q.terms, ''); assert.equal(q.deliveryTerm, ''); assert.equal(q.taxExempt, 'no', 'tax stays on until the salesperson says the customer told us they are exempt');
   assert.equal(!!q.flowdownsOn, false); assert.equal(!!q.dutyFree, false); assert.equal(!!q.acceptanceBlock, false);
   // The wording is ready if they keep the section.
   assert.match(q.flowdowns, /DFARS 252\.225-7013, DFARS 252\.204-7012, FAR 52\.204-21/);
@@ -101,7 +101,7 @@ Buyer, Orbital Test Co`;
   assert.ok(has('taxExempt', 'tax exempt'));
   // Each of those questions blocks until answered.
   const fields = evaluate(q).blockers.map((b) => b.field);
-  for (const f of ['dealType', 'terms', 'deliveryTerm', 'taxExempt', 'acceptanceBlock']) assert.ok(fields.includes(f), f);
+  for (const f of ['dealType', 'terms', 'deliveryTerm', 'acceptanceBlock']) assert.ok(fields.includes(f), f);
 });
 
 test('Commercial is blocked while the request has defense contract wording, until Defense is chosen or a reason is given', () => {

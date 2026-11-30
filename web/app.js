@@ -567,7 +567,7 @@ function leadPackHtml(ev) {
   const packHtml = (pack.unknown.length ? pack.unknown.map((p) => `<div class="unknown-part">${note('warn', `How does <b>${esc(p)}</b> ship? It is not in the packaging guide yet. Choose once and it is remembered for everyone.`)}
       <div class="grid tight"><div class="f c8"><label for="pk_${esc(p)}">Packing for ${esc(p)}</label><select id="pk_${esc(p)}" data-pack-part="${esc(p)}">${packOptions('')}</select></div>
       <div class="c4 end"><button class="btn" data-action="save-pack" data-part="${esc(p)}">Save</button></div></div></div>`).join('') : '')
-    + (pack.boxes.length ? `<div class="boxes">${pack.boxes.map((b) => `<div class="box-chip"><b>${b.count} × ${esc(boxName(b.box))}</b><span>${b.dims} cm · ${b.weight} kg each</span></div>`).join('')}</div><p class="small muted">From the shipping packaging guide. About ${pack.totalWeight} kg in total.</p>` : (!pack.unknown.length ? '<p class="small muted">Nothing to ship for these lines.</p>' : ''));
+    + (pack.boxes.length ? `<div class="boxes">${pack.boxes.map((b) => `<div class="box-chip"><b>${b.count} × ${esc(boxName(b.box))}</b><span>${b.dims} cm · ${b.weight} kg each</span></div>`).join('')}</div><p class="small muted">From the shipping packaging guide. About ${pack.totalWeight} kg in total.</p>${(pack.notes || []).map((n) => note('info', esc(n))).join('')}` : (!pack.unknown.length ? '<p class="small muted">Nothing to ship for these lines.</p>' : ''));
   return { lead, packHtml };
 }
 const boxName = (b) => (/\b(box|case)$/i.test(b) ? b : `${b} box`);
@@ -639,9 +639,9 @@ function stepDelivery(ev) {
 function taxHtml(ev) {
   const t = Q.tax; const c = ev.calc; const st = Q.shipTo.state;
   const r = (Q._taxLookup || {}).result;
-  const exemptQ = `<div class="q-row plain"><div class="q-text"><b>Is ${esc(Q.customer || 'the customer')} exempt from sales tax on this order?</b><span>For example a resale certificate or a government exemption. The answer is remembered for this customer.</span></div>
-    <div class="seg"><button class="${Q.taxExempt === 'no' ? 'on' : ''}" data-action="exempt" data-v="no">No</button><button class="${Q.taxExempt === 'yes' ? 'on' : ''}" data-action="exempt" data-v="yes">Yes</button></div></div>
-    ${!Q.taxExempt ? '<p class="small muted">Nothing is picked for you. Answer Yes only if they have, or will send, an exemption certificate.</p>' : Q.taxExemptSource ? `<p class="small muted">${esc(Q.taxExemptSource)}. Change it if that has changed.</p>` : ''}
+  const exemptQ = `<div class="q-row plain"><div class="q-text"><b>Did ${esc(Q.customer || 'the customer')} tell us they are exempt from sales tax?</b><span>Sales tax is on by default. Answer Yes only when the customer tells us they are exempt, for example with a resale or government exemption certificate.</span></div>
+    <div class="seg"><button class="${Q.taxExempt !== 'yes' ? 'on' : ''}" data-action="exempt" data-v="no">No</button><button class="${Q.taxExempt === 'yes' ? 'on' : ''}" data-action="exempt" data-v="yes">Yes</button></div></div>
+    ${Q.taxExemptSource && Q.taxExempt === 'yes' ? `<p class="small muted">${esc(Q.taxExemptSource)}. Change it if that has changed.</p>` : ''}
     ${evidenceList(['taxExempt'])}
     ${Q.taxExempt === 'yes' ? `<div class="grid">${field('taxExemptNote', 'Which certificate?', { cls: 'c12', ph: 'For example: Mississippi resale certificate on file, or "certificate to follow"' })}</div>` : ''}`;
   let body = '';
@@ -943,7 +943,7 @@ function sideHtml(ev) {
     <div class="small muted">Quote total</div><div class="amt">${money(c.total)}</div>
     <table class="sum">
       <tr><td>Equipment</td><td>${money(c.subtotal)}</td></tr>
-      <tr><td>${Q.dutyFree ? 'Duties (duty-free)' : `Duties and tariffs ${pct(c.dutyRate)}`}</td><td>${money(c.duties)}</td></tr>
+      <tr><td>${Q.dutyFree ? 'Duties (duty-free)' : `Duties and tariffs ${pct(c.dutyRate)}<small class="muted" style="display:block">${pct(c.rates.dutyRegular)} duty + ${pct(c.rates.duty301)} Section 301 (policy section 4)</small>`}</td><td>${money(c.duties)}</td></tr>
       <tr><td>Shipping</td><td>${shipCell}</td></tr>
       <tr><td>Sales tax</td><td>${taxCell}</td></tr>
       ${c.costOfMoney > 0 ? `<tr><td>Cost of money</td><td>${money(c.costOfMoney)}</td></tr>` : ''}

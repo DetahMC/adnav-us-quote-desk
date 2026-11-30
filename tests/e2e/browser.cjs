@@ -26,7 +26,7 @@ const { chromium } = require('playwright'); const path = require('path'); const 
   await go('delivery');
   // CPT comes from the Salesforce quote, and says so.
   if (!/Salesforce quote: "CPT/.test(await page.$eval('#step', (e) => e.innerText))) errors.push('delivery term source not shown');
-  await page.click('[data-action="resi"][data-v="no"]'); await page.click('[data-action="exempt"][data-v="no"]'); await page.waitForTimeout(6000);
+  await page.click('[data-action="resi"][data-v="no"]'); await page.waitForTimeout(6000);
   await go('questions');
   await page.click('label.choice:has(input[data-action="set-terms"][value="standard"])'); await page.waitForTimeout(300);
   for (const k of ['flowdownsOn', 'dutyFree']) { await page.click(`[data-action="yn"][data-k="${k}"][data-v="no"]`); await page.waitForTimeout(300); }
