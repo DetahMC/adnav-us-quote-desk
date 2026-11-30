@@ -27,6 +27,7 @@ import { sstRate, SST_LOCAL, SOURCE as SST_SOURCE } from './sst.js';
 import { localTable } from './local-tables.js';
 import { texasRate, TX_SOURCE } from './texas.js';
 import { alabamaRate, AL_SOURCE, AL_LOOKUP, alabamaMonth } from './alabama.js';
+import { missouriRate, MO_SOURCE, MO_LOOKUP } from './missouri.js';
 import { illinoisRate, IL_SOURCE } from './illinois.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -340,6 +341,14 @@ async function resolve(addr, date) {
       if (r.rate != null) found.push({ rate: r.rate, precision: 'address', jurisdiction: [geo.place, geo.county, 'Texas'].filter(Boolean).join(', '), parts: r.parts, source: `${TX_SOURCE}, ${r.file}, matched by ${r.how}`, official: true });
       else notes.push(`Texas Comptroller's address file: ${r.ambiguous || r.none}.`);
     } catch (e) { notes.push(`The Texas Comptroller's address file could not be read (${e.message}).`); }
+  }
+  if (addr.state === 'MO' && geo?.found) {
+    try {
+      const r = missouriRate(geo.matched, geo.zip || addr.zip, addr.line1);
+      tried.push(MO_SOURCE);
+      if (r.rate != null) found.push({ rate: r.rate, precision: 'address', jurisdiction: [geo.place, geo.county, 'Missouri'].filter(Boolean).join(', ') + ` (jurisdiction ${r.code})`, parts: [{ kind: 'state', name: 'Missouri use tax', rate: 0.04225 }, { kind: 'local', name: `Local use taxes (${r.code})`, rate: +(r.rate - 0.04225).toFixed(6) }], source: `${r.file}, use tax rate (we ship from outside Missouri)${r.salesRate !== r.rate ? `; the sales tax rate there is ${(r.salesRate * 100).toFixed(3)}%` : ''}`, official: true });
+      else { base.officialLookup = MO_LOOKUP; notes.push(`Missouri's rate and boundary file: ${r.ambiguous || r.none}.`); }
+    } catch (e) { notes.push(`Missouri's rate and boundary file could not be read (${e.message}).`); }
   }
   let alUninc = false;
   if (addr.state === 'AL' && geo?.found && geo.countyFips?.startsWith('01')) {

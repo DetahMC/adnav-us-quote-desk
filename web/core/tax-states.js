@@ -43,7 +43,7 @@ export const TAX_STATES = {
   MI: S('Michigan', 0.06, 'none', AUTO, 'one statewide rate'),
   MN: S('Minnesota', 0.06875, 'county, city and special districts', AUTO, 'Streamlined Sales Tax official rate and boundary files'),
   MS: S('Mississippi', 0.07, 'a few cities (tourism and economic development taxes)', PARTLY, 'Mississippi DOR', { gaps: 'Jackson and Tupelo, which add their own tax.' }),
-  MO: S('Missouri', 0.04225, 'county, city and special districts', MANUAL, '', { lookup: 'https://mytax.mo.gov/rptp/portal/home/business/customer-service-center/sales-use-tax-rate-lookup' }),
+  MO: S('Missouri', 0.04225, 'county, city and special districts', PARTLY, 'Missouri DOR rate and boundary databases (quarterly), use tax rate', { gaps: 'Addresses the state file does not list, in ZIP codes split between tax areas.', lookup: 'https://dor.mo.gov/taxation/business/tax-types/sales-use/rate-map.html', special: ['We ship from outside Missouri, so Missouri use tax applies (state and local use taxes). It is often lower than the local sales tax rate, and the quote charges the use tax rate.'] }),
   MT: S('Montana', 0, 'resort taxes only on sales by businesses inside the resort area', NONE, 'no sales tax on goods shipped from Alabama (MCA 7-6-1503)'),
   NE: S('Nebraska', 0.055, 'city and county', AUTO, 'Streamlined Sales Tax official rate and boundary files'),
   NV: S('Nevada', 0.0685, 'county', AUTO, 'Streamlined Sales Tax official rate and boundary files'),
