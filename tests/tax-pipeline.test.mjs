@@ -45,8 +45,8 @@ test('Lincoln St is not Lincoln Ave, and another town or ZIP is another address'
   assert.equal(r.confirmed, false); assert.equal(r.suggested.zip, '99836');
 });
 test('ZIP-level answer is not confirmed', async () => {
-  reset(); answers['geocoding.geo.census.gov'] = census('CO', '80202', '08031', 'Denver County'); answers['tax.geoverio.com'] = gv(0.0915, 'resolved', 'zip-level');
-  const r = await taxRate(addr('CO', '80202', 'Denver'));
+  reset(); answers['geocoding.geo.census.gov'] = census('LA', '70802', '22033', 'East Baton Rouge Parish'); answers['tax.geoverio.com'] = gv(0.0915, 'resolved', 'zip-level');
+  const r = await taxRate(addr('LA', '70802', 'Baton Rouge'));
   assert.equal(r.confirmed, false); assert.match(r.reason, /ZIP code/);
 });
 test('manual_lookup jurisdiction (e.g. a Louisiana parish) is not confirmed and points to the official page', async () => {

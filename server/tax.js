@@ -29,6 +29,7 @@ import { texasRate, TX_SOURCE } from './texas.js';
 import { alabamaRate, AL_SOURCE, AL_LOOKUP, alabamaMonth } from './alabama.js';
 import { missouriRate, MO_SOURCE, MO_LOOKUP } from './missouri.js';
 import { alaskaRate, AK_LOOKUP, akSource } from './alaska.js';
+import { coloradoRate, CO_LOOKUP, coSource } from './colorado.js';
 import { illinoisRate, IL_SOURCE } from './illinois.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -372,6 +373,30 @@ async function resolve(addr, date) {
       else { base.officialLookup = AL_LOOKUP; notes.push(`Alabama's local rate file: ${r.block || r.none}.`); }
     } catch (e) { notes.push(`Alabama's local rate file could not be read (${e.message}).`); }
   }
+  let coBlock = '';
+  if (addr.state === 'CO' && geo?.found && geo.countyFips?.startsWith('08')) {
+    try {
+      const r = coloradoRate(geo, String(date || '').slice(0, 10));
+      tried.push('Colorado Department of Revenue jurisdiction codes and rates');
+      base.officialLookup = CO_LOOKUP;
+      if (r.rate == null) coBlock = r.block;
+      else {
+        // The rate list has no map, so city limits are checked twice: the Census Bureau and the state's
+        // own municipal boundary map (Department of Local Affairs) must agree for about 50 m around
+        // the address, or the quote stops.
+        const d = 0.0005; const [x, y] = [Number(geo.x), Number(geo.y)];
+        const sq = `POLYGON((${x - d} ${y - d},${x + d} ${y - d},${x + d} ${y + d},${x - d} ${y + d},${x - d} ${y - d}))`;
+        const m = await get('https://data.colorado.gov/resource/w6jq-7em5.json?' + new URLSearchParams({ $select: 'city,first_city', $where: `intersects(the_geom,'${sq}')` }), { timeout: 15000 });
+        const cities = m.ok && Array.isArray(m.body) ? [...new Map(m.body.map((c) => [c.city, c.first_city])).entries()] : null;
+        const incorporated = geo.place && !/ CDP$/i.test(geo.place);
+        if (!cities) coBlock = 'the state\'s municipal boundary map could not be reached to check city limits';
+        else if (incorporated && !(cities.length === 1 && cities[0][0] === geo.placeFips)) coBlock = cities.length ? `the Census Bureau places the address in ${geo.place.replace(/ (city|town)$/i, '')}, but the state's municipal boundary map shows ${cities.map((c) => c[1]).join(' and ')} within 50 m` : `the Census Bureau places the address in ${geo.place.replace(/ (city|town)$/i, '')}, but the state's municipal boundary map does not`;
+        else if (!incorporated && cities.length) coBlock = `the Census Bureau places the address outside city limits, but the state's municipal boundary map shows ${cities.map((c) => c[1]).join(' and ')} within 50 m`;
+        else found.push({ rate: r.rate, precision: 'address', jurisdiction: r.jurisdiction, parts: r.parts, source: `${coSource()}; city limits checked on the Census Bureau and Colorado Department of Local Affairs maps`, official: true });
+      }
+      if (coBlock) notes.push(`Colorado's rate list: ${coBlock}.`);
+    } catch (e) { coBlock = `the state's rate list could not be read (${e.message})`; }
+  }
   let tableBlock = null;
   if (geo?.found && geo.countyFips?.startsWith(STATE_FIPS[addr.state])) {
     const t = localTable(addr.state, geo, addr);
@@ -390,6 +415,7 @@ async function resolve(addr, date) {
   else found.push({ ...gv, precision: 'address' });
   if (gv.sourceUrl && !base.officialLookup) base.officialLookup = gv.sourceUrl;
 
+  if (coBlock) return notConfirmed(`${coBlock[0].toUpperCase()}${coBlock.slice(1)}. Look the address up on the state's lookup and enter the rate.`);
   if (tableBlock) return notConfirmed(`${tableBlock}. Enter the rate from the state's own source.`, { ...(gv.rate != null && gv.status === 'resolved' ? { candidates: [{ rate: gv.rate, source: 'Geoverio (a lead only; check it with the city or state)' }] } : {}) });
   if (!found.length) return notConfirmed(`No official source confirmed the full rate for this street address: ${gvWhy || 'no source covers it'}.`, { ...(gv.retryAfter ? { retryAfter: gv.retryAfter } : {}), ...(lead ? { candidates: [{ rate: lead.rate, source: 'Geoverio (a lead only; check it on the state site)' }] } : {}) });
   // Official sources outrank Geoverio: when the state's own data answers, a different Geoverio

@@ -23,7 +23,7 @@ export const TAX_STATES = {
   AZ: S('Arizona', 0.056, 'county and city', PARTLY, 'Arizona DOR transaction privilege tax rate table', { gaps: 'Addresses on Indian reservations (their own tax codes).', special: ['Some cities tax only part of a single expensive item at the full city rate (applied automatically).'] }),
   AR: S('Arkansas', 0.065, 'county and city', AUTO, 'Streamlined Sales Tax official rate and boundary files'),
   CA: S('California', 0.0725, 'district taxes (county, city and special districts)', AUTO, 'CDTFA address lookup (official)'),
-  CO: S('Colorado', 0.029, 'county, city and special districts; home-rule cities run their own tax', MANUAL, '', { lookup: 'https://salestaxlookup.colorado.gov/', special: ['Home-rule cities (Denver, Aurora, Boulder and others) set their own rules and rates.'] }),
+  CO: S('Colorado', 0.029, 'county, city and special districts; home-rule cities run their own tax', PARTLY, 'Colorado Department of Revenue jurisdiction codes and rates (twice a year), with city limits checked on the Census Bureau and state municipal boundary maps', { gaps: 'Cities the state splits into more than one rate area (for example Aurora, Colorado Springs, Lakewood, Littleton, Broomfield), unincorporated areas of counties with special districts, and addresses within about 50 m of city limits.', lookup: 'https://salestaxlookup.colorado.gov/', special: ['Home-rule cities (Denver, Aurora, Boulder and others) set their own rules and collect their own tax; the rate on the quote includes their tax.'] }),
   CT: S('Connecticut', 0.0635, 'none', AUTO, 'one statewide rate'),
   DE: S('Delaware', 0, 'none', NONE, 'no sales tax'),
   DC: S('District of Columbia', 0.06, 'none', AUTO, 'one rate for the District'),
@@ -80,7 +80,7 @@ export const TAX_GENERAL = [
   'An automatic rate is for the street address, found by the US Census Bureau. If the Census cannot find the street, or finds a different one, the quote stops and shows the address it found.',
   'Duties and tariffs on the quote are taxed as part of the price (Settings > Sales tax).',
   'Under FCA the rate follows the ship-to address on the quote. If the customer picks the goods up in person in Huntsville, the ship-to address is Huntsville and Alabama tax applies.',
-  'Local taxes follow the state\'s rule for shipping, except where cities or parishes run their own tax (Alabama, Colorado home-rule cities, Louisiana parishes, Alaska towns). Those places are entered by hand from the official lookup, so their own rules are checked there.',
+  'Local taxes follow the state\'s rule for shipping, except where cities or parishes run their own tax (Alabama, Colorado home-rule cities, Louisiana parishes, Alaska towns). Where those places block, the rate is entered by hand from the official lookup, so their own rules are checked there.',
 ];
 
 /** Everything the quote needs to say about one state, for display. */

@@ -1,0 +1,9903 @@
+{
+"source": "Colorado Department of Revenue jurisdiction codes and rates (July-December 2026)",
+"validFrom": "2026-07-01",
+"validThrough": "2026-12-31",
+"rows": [
+{
+"name": "AGUILAR",
+"code": "050003",
+"county": "LAS ANIMAS",
+"homeRule": false,
+"rate": 0.074,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.015
+},
+{
+"type": "City",
+"rate": 0.03
+}
+]
+},
+{
+"name": "AKRON",
+"code": "270001",
+"county": "WASHINGTON",
+"homeRule": false,
+"rate": 0.069,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.015
+},
+{
+"type": "City",
+"rate": 0.025
+}
+]
+},
+{
+"name": "ALAMOSA",
+"code": "300001",
+"county": "ALAMOSA",
+"homeRule": false,
+"rate": 0.084,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.03
+},
+{
+"type": "City",
+"rate": 0.025
+}
+]
+},
+{
+"name": "ALMA(IN HEALTH SERVICES DISTRICT)",
+"code": "540001",
+"county": "PARK",
+"homeRule": false,
+"rate": 0.079,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.03
+},
+{
+"type": "HSD",
+"rate": 0.01
+}
+]
+},
+{
+"name": "ANTONITO",
+"code": "250001",
+"county": "CONEJOS",
+"homeRule": false,
+"rate": 0.089,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.02
+},
+{
+"type": "City",
+"rate": 0.04
+}
+]
+},
+{
+"name": "ARRIBA",
+"code": "330001",
+"county": "LINCOLN",
+"homeRule": false,
+"rate": 0.069,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.02
+},
+{
+"type": "City",
+"rate": 0.02
+}
+]
+},
+{
+"name": "ARROWHEAD METROPOLITAN DISTRICT",
+"code": "440069",
+"county": "EAGLE",
+"homeRule": false,
+"rate": 0.1069,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "MTS",
+"rate": 0.005
+},
+{
+"type": "MDT",
+"rate": 0.05
+},
+{
+"type": "RTA",
+"rate": 0.005
+},
+{
+"type": "FPD",
+"rate": 0.0079
+}
+]
+},
+{
+"name": "ARVADA",
+"code": "120058",
+"county": "ADAMS",
+"homeRule": true,
+"rate": 0.0821,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0075
+},
+{
+"type": "City",
+"rate": 0.0346
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "ARVADA JEFFERSON",
+"code": "110004",
+"county": "JEFFERSON",
+"homeRule": true,
+"rate": 0.0796,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.005
+},
+{
+"type": "City",
+"rate": 0.0346
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "ASPEN",
+"code": "570001",
+"county": "PITKIN",
+"homeRule": false,
+"rate": 0.1035,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.031
+},
+{
+"type": "City",
+"rate": 0.027
+},
+{
+"type": "RTA",
+"rate": 0.004
+},
+{
+"type": "MTS",
+"rate": 0.005
+},
+{
+"type": "FPD",
+"rate": 0.005
+},
+{
+"type": "ECD",
+"rate": 0.0025
+}
+]
+},
+{
+"name": "AULT",
+"code": "030006",
+"county": "WELD",
+"homeRule": false,
+"rate": 0.059,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "City",
+"rate": 0.03
+}
+]
+},
+{
+"name": "AURORA",
+"code": "470030",
+"county": "DOUGLAS",
+"homeRule": true,
+"rate": 0.0875,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.0375
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "AURORA",
+"code": "100001",
+"county": "ARAPAHOE",
+"homeRule": true,
+"rate": 0.08,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0025
+},
+{
+"type": "City",
+"rate": 0.0375
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "AURORA",
+"code": "120003",
+"county": "ADAMS",
+"homeRule": true,
+"rate": 0.085,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0075
+},
+{
+"type": "City",
+"rate": 0.0375
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "AURORA (CD ONLY IN ADAMS)",
+"code": "120062",
+"county": "ADAMS",
+"homeRule": true,
+"rate": 0.075,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0075
+},
+{
+"type": "City",
+"rate": 0.0375
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "AURORA (CD ONLY)",
+"code": "100002",
+"county": "ARAPAHOE",
+"homeRule": true,
+"rate": 0.07,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0025
+},
+{
+"type": "City",
+"rate": 0.0375
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "AVON",
+"code": "440003",
+"county": "EAGLE",
+"homeRule": true,
+"rate": 0.0969,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.04
+},
+{
+"type": "MTS",
+"rate": 0.005
+},
+{
+"type": "RTA",
+"rate": 0.005
+},
+{
+"type": "FPD",
+"rate": 0.0079
+}
+]
+},
+{
+"name": "AVON UNINCORPORATED (BACHELOR GULCH METROPOLITAN DISTRICT)",
+"code": "440064",
+"county": "EAGLE",
+"homeRule": false,
+"rate": 0.0889,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "MTS",
+"rate": 0.005
+},
+{
+"type": "MDT",
+"rate": 0.032
+},
+{
+"type": "RTA",
+"rate": 0.005
+},
+{
+"type": "FPD",
+"rate": 0.0079
+}
+]
+},
+{
+"name": "BAILEY",
+"code": "540004",
+"county": "PARK",
+"homeRule": false,
+"rate": 0.039,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+}
+]
+},
+{
+"name": "BASALT",
+"code": "440005",
+"county": "EAGLE",
+"homeRule": false,
+"rate": 0.0845,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.03
+},
+{
+"type": "RTA",
+"rate": 0.008
+},
+{
+"type": "MTS",
+"rate": 0.005
+},
+{
+"type": "ECD",
+"rate": 0.0025
+}
+]
+},
+{
+"name": "BASALT",
+"code": "570018",
+"county": "PITKIN (in Basalt)",
+"homeRule": false,
+"rate": 0.0955,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.021
+},
+{
+"type": "City",
+"rate": 0.03
+},
+{
+"type": "RTA",
+"rate": 0.008
+},
+{
+"type": "MTS",
+"rate": 0.005
+},
+{
+"type": "ECD",
+"rate": 0.0025
+}
+]
+},
+{
+"name": "BAYFIELD",
+"code": "200003",
+"county": "LA PLATA",
+"homeRule": false,
+"rate": 0.099,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.03
+},
+{
+"type": "City",
+"rate": 0.03
+},
+{
+"type": "FPD",
+"rate": 0.01
+}
+]
+},
+{
+"name": "BENNETT",
+"code": "100042",
+"county": "ARAPAHOE",
+"homeRule": false,
+"rate": 0.0725,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0025
+},
+{
+"type": "City",
+"rate": 0.04
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "BENNETT",
+"code": "120007",
+"county": "ADAMS",
+"homeRule": false,
+"rate": 0.0775,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0075
+},
+{
+"type": "City",
+"rate": 0.04
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "BERTHOUD",
+"code": "030008",
+"county": "WELD",
+"homeRule": false,
+"rate": 0.079,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "City",
+"rate": 0.04
+},
+{
+"type": "FPD",
+"rate": 0.01
+}
+]
+},
+{
+"name": "BERTHOUD",
+"code": "060009",
+"county": "LARIMER",
+"homeRule": false,
+"rate": 0.0895,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0105
+},
+{
+"type": "City",
+"rate": 0.04
+},
+{
+"type": "FPD",
+"rate": 0.01
+}
+]
+},
+{
+"name": "BETHUNE",
+"code": "260001",
+"county": "KIT CARSON",
+"homeRule": false,
+"rate": 0.029,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+}
+]
+},
+{
+"name": "BLACK HAWK",
+"code": "600004",
+"county": "GILPIN",
+"homeRule": true,
+"rate": 0.089,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "City",
+"rate": 0.06
+}
+]
+},
+{
+"name": "BLANCA",
+"code": "380001",
+"county": "COSTILLA",
+"homeRule": false,
+"rate": 0.079,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.02
+},
+{
+"type": "City",
+"rate": 0.03
+}
+]
+},
+{
+"name": "BLUE RIVER (MAIL VIA BRECKENRIDGE)",
+"code": "610022",
+"county": "SUMMIT (BLUE RIVER IGA)",
+"homeRule": false,
+"rate": 0.08875,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.02
+},
+{
+"type": "City",
+"rate": 0.025
+},
+{
+"type": "MTS",
+"rate": 0.0075
+},
+{
+"type": "MHA",
+"rate": 0.00725
+}
+]
+},
+{
+"name": "BONANZA (MAIL VIA VILLA GROVE)",
+"code": "350002",
+"county": "SAGUACHE",
+"homeRule": false,
+"rate": 0.054,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.025
+}
+]
+},
+{
+"name": "BOONE",
+"code": "020006",
+"county": "PUEBLO",
+"homeRule": false,
+"rate": 0.039,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+}
+]
+},
+{
+"name": "BOULDER",
+"code": "070003",
+"county": "BOULDER",
+"homeRule": true,
+"rate": 0.09195,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01335
+},
+{
+"type": "City",
+"rate": 0.0386
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "BOW MAR (MAIL VIA LITTLETON)",
+"code": "100037",
+"county": "ARAPAHOE",
+"homeRule": false,
+"rate": 0.0425,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0025
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "BOW MAR (MAIL VIA LITTLETON)",
+"code": "110141",
+"county": "JEFFERSON",
+"homeRule": false,
+"rate": 0.045,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.005
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "BRANSON",
+"code": "050017",
+"county": "LAS ANIMAS",
+"homeRule": false,
+"rate": 0.044,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.015
+}
+]
+},
+{
+"name": "BRECKENRIDGE",
+"code": "610001",
+"county": "SUMMIT (BRECKENRIDGE IGA)",
+"homeRule": true,
+"rate": 0.08875,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.02
+},
+{
+"type": "City",
+"rate": 0.025
+},
+{
+"type": "MTS",
+"rate": 0.0075
+},
+{
+"type": "MHA",
+"rate": 0.00725
+}
+]
+},
+{
+"name": "BRIGHTON",
+"code": "030151",
+"county": "WELD",
+"homeRule": true,
+"rate": 0.0665,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "City",
+"rate": 0.0375
+}
+]
+},
+{
+"name": "BRIGHTON",
+"code": "120008",
+"county": "ADAMS",
+"homeRule": true,
+"rate": 0.085,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0075
+},
+{
+"type": "City",
+"rate": 0.0375
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "BRIGHTON (IN RTD)",
+"code": "030157",
+"county": "WELD",
+"homeRule": true,
+"rate": 0.0765,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "City",
+"rate": 0.0375
+},
+{
+"type": "RTD",
+"rate": 0.01
+}
+]
+},
+{
+"name": "BROOKSIDE",
+"code": "140052",
+"county": "FREMONT",
+"homeRule": false,
+"rate": 0.054,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.025
+}
+]
+},
+{
+"name": "BROOMFIELD (CD ONLY)",
+"code": "640005",
+"county": "BROOMFIELD",
+"homeRule": true,
+"rate": 0.0715,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "City",
+"rate": 0.0415
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "BROOMFIELD (RTD AND CD)",
+"code": "640001",
+"county": "BROOMFIELD",
+"homeRule": true,
+"rate": 0.0815,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "City",
+"rate": 0.0415
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "BROOMFIELD ARISTA LID",
+"code": "640006",
+"county": "BROOMFIELD",
+"homeRule": true,
+"rate": 0.0835,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "City",
+"rate": 0.0415
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+},
+{
+"type": "LID",
+"rate": 0.002
+}
+]
+},
+{
+"name": "BROOMFIELD FLATIRON LID",
+"code": "640007",
+"county": "BROOMFIELD",
+"homeRule": true,
+"rate": 0.0816,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "City",
+"rate": 0.0415
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+},
+{
+"type": "LID",
+"rate": 0.0001
+}
+]
+},
+{
+"name": "BRUSH",
+"code": "150004",
+"county": "MORGAN",
+"homeRule": false,
+"rate": 0.069,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "City",
+"rate": 0.04
+}
+]
+},
+{
+"name": "BUENA VISTA",
+"code": "310008",
+"county": "CHAFFEE",
+"homeRule": false,
+"rate": 0.0815,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0275
+},
+{
+"type": "City",
+"rate": 0.025
+}
+]
+},
+{
+"name": "BURLINGTON",
+"code": "260002",
+"county": "KIT CARSON",
+"homeRule": false,
+"rate": 0.059,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "City",
+"rate": 0.03
+}
+]
+},
+{
+"name": "CALHAN",
+"code": "040009",
+"county": "EL PASO",
+"homeRule": false,
+"rate": 0.0813,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0123
+},
+{
+"type": "City",
+"rate": 0.03
+},
+{
+"type": "RTA",
+"rate": 0.01
+}
+]
+},
+{
+"name": "CALHAN (IN PPRTA)",
+"code": "040098",
+"county": "EL PASO",
+"homeRule": false,
+"rate": 0.0813,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0123
+},
+{
+"type": "City",
+"rate": 0.03
+},
+{
+"type": "RTA",
+"rate": 0.01
+}
+]
+},
+{
+"name": "CANON CITY",
+"code": "140008",
+"county": "FREMONT",
+"homeRule": false,
+"rate": 0.087,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.025
+},
+{
+"type": "City",
+"rate": 0.033
+}
+]
+},
+{
+"name": "CARBONDALE",
+"code": "240007",
+"county": "GARFIELD",
+"homeRule": false,
+"rate": 0.1015,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.035
+},
+{
+"type": "RTA",
+"rate": 0.01
+},
+{
+"type": "ECD",
+"rate": 0.0025
+},
+{
+"type": "FPD",
+"rate": 0.015
+}
+]
+},
+{
+"name": "CASTLE PINES",
+"code": "470043",
+"county": "DOUGLAS",
+"homeRule": true,
+"rate": 0.0775,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.0375
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "CASTLE ROCK",
+"code": "470002",
+"county": "DOUGLAS",
+"homeRule": true,
+"rate": 0.081,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.042
+}
+]
+},
+{
+"name": "CEDAREDGE",
+"code": "180006",
+"county": "DELTA",
+"homeRule": false,
+"rate": 0.085,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.02
+},
+{
+"type": "City",
+"rate": 0.02
+},
+{
+"type": "PSI",
+"rate": 0.008
+},
+{
+"type": "HSD",
+"rate": 0.008
+}
+]
+},
+{
+"name": "CENTENNIAL",
+"code": "100040",
+"county": "ARAPAHOE",
+"homeRule": true,
+"rate": 0.0675,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0025
+},
+{
+"type": "City",
+"rate": 0.025
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "CENTER",
+"code": "230035",
+"county": "RIO GRANDE",
+"homeRule": false,
+"rate": 0.095,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.026
+},
+{
+"type": "City",
+"rate": 0.04
+}
+]
+},
+{
+"name": "CENTER",
+"code": "350004",
+"county": "SAGUACHE",
+"homeRule": false,
+"rate": 0.094,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.025
+},
+{
+"type": "City",
+"rate": 0.04
+}
+]
+},
+{
+"name": "CENTRAL CITY",
+"code": "600005",
+"county": "GILPIN",
+"homeRule": true,
+"rate": 0.089,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "City",
+"rate": 0.06
+}
+]
+},
+{
+"name": "CHERAW",
+"code": "090007",
+"county": "OTERO",
+"homeRule": false,
+"rate": 0.039,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+}
+]
+},
+{
+"name": "CHERRY HILLS VLG (MAIL VIA ENGLEWOOD)",
+"code": "100031",
+"county": "ARAPAHOE",
+"homeRule": true,
+"rate": 0.0775,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0025
+},
+{
+"type": "City",
+"rate": 0.035
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "CHEYENNE WELLS",
+"code": "460006",
+"county": "CHEYENNE",
+"homeRule": false,
+"rate": 0.049,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "City",
+"rate": 0.02
+}
+]
+},
+{
+"name": "CLIFTON",
+"code": "080007",
+"county": "MESA",
+"homeRule": false,
+"rate": 0.0527,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.02
+},
+{
+"type": "PSI",
+"rate": 0.0037
+}
+]
+},
+{
+"name": "COAL CREEK",
+"code": "140010",
+"county": "FREMONT",
+"homeRule": false,
+"rate": 0.054,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.025
+}
+]
+},
+{
+"name": "COKEDALE",
+"code": "050019",
+"county": "LAS ANIMAS",
+"homeRule": false,
+"rate": 0.054,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.015
+},
+{
+"type": "City",
+"rate": 0.01
+}
+]
+},
+{
+"name": "COLLBRAN",
+"code": "080008",
+"county": "MESA",
+"homeRule": false,
+"rate": 0.0727,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.02
+},
+{
+"type": "City",
+"rate": 0.02
+},
+{
+"type": "PSI",
+"rate": 0.0037
+}
+]
+},
+{
+"name": "COLORADO SPRINGS",
+"code": "040017",
+"county": "EL PASO",
+"homeRule": true,
+"rate": 0.082,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0123
+},
+{
+"type": "City",
+"rate": 0.0307
+},
+{
+"type": "RTA",
+"rate": 0.01
+}
+]
+},
+{
+"name": "COLORADO SPRINGS (COMMERCIAL AERONAUTICAL ZONE)",
+"code": "040001",
+"county": "EL PASO",
+"homeRule": true,
+"rate": 0.072,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0123
+},
+{
+"type": "City",
+"rate": 0.0307
+}
+]
+},
+{
+"name": "COLUMBINE VALLEY (MAIL VIA LITTLETON)",
+"code": "100032",
+"county": "ARAPAHOE",
+"homeRule": false,
+"rate": 0.0725,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0025
+},
+{
+"type": "City",
+"rate": 0.03
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "COMMERCE CITY",
+"code": "120055",
+"county": "ADAMS",
+"homeRule": true,
+"rate": 0.0975,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0075
+},
+{
+"type": "City",
+"rate": 0.045
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+},
+{
+"type": "FPD",
+"rate": 0.005
+}
+]
+},
+{
+"name": "COMO(IN HEALTH SERVICES DISTRICT)",
+"code": "540005",
+"county": "PARK",
+"homeRule": false,
+"rate": 0.049,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "HSD",
+"rate": 0.01
+}
+]
+},
+{
+"name": "CONIFER METROPOLITAN DISTRICT",
+"code": "110157",
+"county": "JEFFERSON",
+"homeRule": false,
+"rate": 0.0525,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.005
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+},
+{
+"type": "MDT",
+"rate": 0.0075
+}
+]
+},
+{
+"name": "CONIFER UNINCORPORATED (ASPEN PARK METROPOLITAN DISTRICT)",
+"code": "110150",
+"county": "JEFFERSON",
+"homeRule": false,
+"rate": 0.05,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.005
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+},
+{
+"type": "MDT",
+"rate": 0.005
+}
+]
+},
+{
+"name": "COPPER MOUNTAIN (MAIL VIA FRISCO)",
+"code": "610023",
+"county": "SUMMIT",
+"homeRule": false,
+"rate": 0.06375,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.02
+},
+{
+"type": "MTS",
+"rate": 0.0075
+},
+{
+"type": "MHA",
+"rate": 0.00725
+}
+]
+},
+{
+"name": "CORTEZ",
+"code": "320005",
+"county": "MONTEZUMA",
+"homeRule": true,
+"rate": 0.0769,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "City",
+"rate": 0.0385
+},
+{
+"type": "HSD",
+"rate": 0.004
+},
+{
+"type": "FPD",
+"rate": 0.0054
+}
+]
+},
+{
+"name": "CRAIG",
+"code": "420004",
+"county": "MOFFAT (CRAIG IGA)",
+"homeRule": true,
+"rate": 0.089,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.02
+},
+{
+"type": "City",
+"rate": 0.04
+}
+]
+},
+{
+"name": "CRAWFORD",
+"code": "180010",
+"county": "DELTA",
+"homeRule": false,
+"rate": 0.085,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.02
+},
+{
+"type": "City",
+"rate": 0.02
+},
+{
+"type": "PSI",
+"rate": 0.008
+},
+{
+"type": "HSD",
+"rate": 0.008
+}
+]
+},
+{
+"name": "CREEDE",
+"code": "620002",
+"county": "MINERAL",
+"homeRule": false,
+"rate": 0.095,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.026
+},
+{
+"type": "City",
+"rate": 0.04
+}
+]
+},
+{
+"name": "CRESTED BUTTE",
+"code": "400017",
+"county": "GUNNISON",
+"homeRule": true,
+"rate": 0.094,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.045
+},
+{
+"type": "RTA",
+"rate": 0.01
+}
+]
+},
+{
+"name": "CRESTED BUTTE",
+"code": "400018",
+"county": "GUNNISON",
+"homeRule": true,
+"rate": 0.084,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.045
+}
+]
+},
+{
+"name": "CRESTONE",
+"code": "350007",
+"county": "SAGUACHE",
+"homeRule": false,
+"rate": 0.089,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.025
+},
+{
+"type": "City",
+"rate": 0.035
+}
+]
+},
+{
+"name": "CRIPPLE CREEK",
+"code": "430006",
+"county": "TELLER",
+"homeRule": false,
+"rate": 0.072,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.033
+}
+]
+},
+{
+"name": "CROOK",
+"code": "130006",
+"county": "LOGAN",
+"homeRule": false,
+"rate": 0.064,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.025
+}
+]
+},
+{
+"name": "CROWLEY",
+"code": "360001",
+"county": "CROWLEY",
+"homeRule": false,
+"rate": 0.049,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.02
+}
+]
+},
+{
+"name": "DACONO",
+"code": "030028",
+"county": "WELD",
+"homeRule": true,
+"rate": 0.059,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "City",
+"rate": 0.03
+}
+]
+},
+{
+"name": "DE BEQUE",
+"code": "080009",
+"county": "MESA",
+"homeRule": false,
+"rate": 0.0727,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.02
+},
+{
+"type": "City",
+"rate": 0.02
+},
+{
+"type": "PSI",
+"rate": 0.0037
+}
+]
+},
+{
+"name": "DEER TRAIL",
+"code": "100005",
+"county": "ARAPAHOE",
+"homeRule": false,
+"rate": 0.05,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0025
+},
+{
+"type": "CD",
+"rate": 0.001
+},
+{
+"type": "City",
+"rate": 0.0175
+}
+]
+},
+{
+"name": "DEL NORTE",
+"code": "230002",
+"county": "RIO GRANDE",
+"homeRule": false,
+"rate": 0.075,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.026
+},
+{
+"type": "City",
+"rate": 0.02
+}
+]
+},
+{
+"name": "DELTA",
+"code": "180011",
+"county": "DELTA",
+"homeRule": true,
+"rate": 0.095,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.02
+},
+{
+"type": "City",
+"rate": 0.03
+},
+{
+"type": "PSI",
+"rate": 0.008
+},
+{
+"type": "HSD",
+"rate": 0.008
+}
+]
+},
+{
+"name": "DENVER",
+"code": "010006",
+"county": "DENVER",
+"homeRule": true,
+"rate": 0.0915,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "City",
+"rate": 0.0515
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "DILLON",
+"code": "610005",
+"county": "SUMMIT (DILLON IGA)",
+"homeRule": false,
+"rate": 0.08875,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.02
+},
+{
+"type": "City",
+"rate": 0.025
+},
+{
+"type": "MTS",
+"rate": 0.0075
+},
+{
+"type": "MHA",
+"rate": 0.00725
+}
+]
+},
+{
+"name": "DINOSAUR",
+"code": "420001",
+"county": "MOFFAT (DINOSAUR IGA)",
+"homeRule": false,
+"rate": 0.07,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.02
+},
+{
+"type": "City",
+"rate": 0.021
+}
+]
+},
+{
+"name": "DIVIDE",
+"code": "430007",
+"county": "TELLER",
+"homeRule": false,
+"rate": 0.054,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "HSD",
+"rate": 0.015
+}
+]
+},
+{
+"name": "DOLORES",
+"code": "320006",
+"county": "MONTEZUMA",
+"homeRule": false,
+"rate": 0.073,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "City",
+"rate": 0.04
+},
+{
+"type": "HSD",
+"rate": 0.004
+}
+]
+},
+{
+"name": "DOVE CREEK",
+"code": "580004",
+"county": "DOLORES",
+"homeRule": false,
+"rate": 0.08,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "City",
+"rate": 0.031
+},
+{
+"type": "AD",
+"rate": 0.02
+}
+]
+},
+{
+"name": "DRAKE",
+"code": "060025",
+"county": "LARIMER",
+"homeRule": false,
+"rate": 0.0395,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0105
+}
+]
+},
+{
+"name": "DURANGO",
+"code": "200014",
+"county": "LA PLATA",
+"homeRule": true,
+"rate": 0.094,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.03
+},
+{
+"type": "City",
+"rate": 0.035
+}
+]
+},
+{
+"name": "EADS",
+"code": "450006",
+"county": "KIOWA",
+"homeRule": false,
+"rate": 0.049,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "City",
+"rate": 0.02
+}
+]
+},
+{
+"name": "EAGLE",
+"code": "440022",
+"county": "EAGLE",
+"homeRule": false,
+"rate": 0.094,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.045
+},
+{
+"type": "MTS",
+"rate": 0.005
+},
+{
+"type": "RTA",
+"rate": 0.005
+}
+]
+},
+{
+"name": "EAGLE-VAIL METROPOLITAN DISTRICT",
+"code": "440068",
+"county": "EAGLE",
+"homeRule": false,
+"rate": 0.0669,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "MTS",
+"rate": 0.005
+},
+{
+"type": "MDT",
+"rate": 0.01
+},
+{
+"type": "RTA",
+"rate": 0.005
+},
+{
+"type": "FPD",
+"rate": 0.0079
+}
+]
+},
+{
+"name": "EATON",
+"code": "030036",
+"county": "WELD",
+"homeRule": false,
+"rate": 0.069,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "City",
+"rate": 0.04
+}
+]
+},
+{
+"name": "ECKLEY",
+"code": "190005",
+"county": "YUMA",
+"homeRule": false,
+"rate": 0.05,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "City",
+"rate": 0.021
+}
+]
+},
+{
+"name": "EDGEWATER",
+"code": "110032",
+"county": "JEFFERSON",
+"homeRule": false,
+"rate": 0.08,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.005
+},
+{
+"type": "City",
+"rate": 0.035
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "EDWARDS METROPOLITAN DISTRICT",
+"code": "440066",
+"county": "EAGLE",
+"homeRule": false,
+"rate": 0.0669,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "MTS",
+"rate": 0.005
+},
+{
+"type": "MDT",
+"rate": 0.01
+},
+{
+"type": "RTA",
+"rate": 0.005
+},
+{
+"type": "FPD",
+"rate": 0.0079
+}
+]
+},
+{
+"name": "ELIZABETH",
+"code": "340006",
+"county": "ELBERT",
+"homeRule": false,
+"rate": 0.079,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.04
+}
+]
+},
+{
+"name": "EMPIRE",
+"code": "510007",
+"county": "CLEAR CREEK",
+"homeRule": false,
+"rate": 0.1055,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0265
+},
+{
+"type": "City",
+"rate": 0.05
+}
+]
+},
+{
+"name": "ENGLEWOOD",
+"code": "100006",
+"county": "ARAPAHOE",
+"homeRule": true,
+"rate": 0.0805,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0025
+},
+{
+"type": "City",
+"rate": 0.038
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "ERIE",
+"code": "070081",
+"county": "BOULDER",
+"homeRule": false,
+"rate": 0.08835,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01335
+},
+{
+"type": "City",
+"rate": 0.035
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "ERIE",
+"code": "030039",
+"county": "WELD",
+"homeRule": false,
+"rate": 0.064,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "City",
+"rate": 0.035
+}
+]
+},
+{
+"name": "ERIE (RTD ONLY)",
+"code": "030082",
+"county": "WELD",
+"homeRule": false,
+"rate": 0.074,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "City",
+"rate": 0.035
+},
+{
+"type": "RTD",
+"rate": 0.01
+}
+]
+},
+{
+"name": "ESTES PARK",
+"code": "060027",
+"county": "LARIMER",
+"homeRule": false,
+"rate": 0.0895,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0105
+},
+{
+"type": "City",
+"rate": 0.05
+}
+]
+},
+{
+"name": "EVANS",
+"code": "030041",
+"county": "WELD",
+"homeRule": true,
+"rate": 0.084,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "City",
+"rate": 0.045
+},
+{
+"type": "FPD",
+"rate": 0.01
+}
+]
+},
+{
+"name": "FAIRPLAY(IN HEALTH SERVICES DISTRICT)",
+"code": "540007",
+"county": "PARK",
+"homeRule": false,
+"rate": 0.089,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.04
+},
+{
+"type": "HSD",
+"rate": 0.01
+}
+]
+},
+{
+"name": "FEDERAL HEIGHTS",
+"code": "120016",
+"county": "ADAMS",
+"homeRule": true,
+"rate": 0.0875,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0075
+},
+{
+"type": "City",
+"rate": 0.04
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "FIRESTONE",
+"code": "030043",
+"county": "WELD",
+"homeRule": false,
+"rate": 0.07,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "City",
+"rate": 0.036
+},
+{
+"type": "FPD",
+"rate": 0.005
+}
+]
+},
+{
+"name": "FIRESTONE (1ST PIF)",
+"code": "030154",
+"county": "WELD",
+"homeRule": false,
+"rate": 0.0575,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "City",
+"rate": 0.0235
+},
+{
+"type": "FPD",
+"rate": 0.005
+}
+]
+},
+{
+"name": "FIRESTONE (2ND PIF)",
+"code": "030155",
+"county": "WELD",
+"homeRule": false,
+"rate": 0.055,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "City",
+"rate": 0.021
+},
+{
+"type": "FPD",
+"rate": 0.005
+}
+]
+},
+{
+"name": "FLAGLER",
+"code": "260004",
+"county": "KIT CARSON",
+"homeRule": false,
+"rate": 0.049,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "City",
+"rate": 0.02
+}
+]
+},
+{
+"name": "FLEMING",
+"code": "130008",
+"county": "LOGAN",
+"homeRule": false,
+"rate": 0.059,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.02
+}
+]
+},
+{
+"name": "FLORENCE",
+"code": "140022",
+"county": "FREMONT",
+"homeRule": false,
+"rate": 0.079,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.025
+},
+{
+"type": "City",
+"rate": 0.025
+}
+]
+},
+{
+"name": "FLORISSANT",
+"code": "430011",
+"county": "TELLER",
+"homeRule": false,
+"rate": 0.054,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "HSD",
+"rate": 0.015
+}
+]
+},
+{
+"name": "FLORISSANT",
+"code": "540027",
+"county": "PARK",
+"homeRule": false,
+"rate": 0.054,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "HSD",
+"rate": 0.015
+}
+]
+},
+{
+"name": "FORT COLLINS",
+"code": "060031",
+"county": "LARIMER",
+"homeRule": true,
+"rate": 0.083,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0105
+},
+{
+"type": "City",
+"rate": 0.0435
+}
+]
+},
+{
+"name": "FORT LUPTON",
+"code": "030044",
+"county": "WELD",
+"homeRule": false,
+"rate": 0.069,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "City",
+"rate": 0.04
+}
+]
+},
+{
+"name": "FORT MORGAN",
+"code": "150008",
+"county": "MORGAN",
+"homeRule": false,
+"rate": 0.079,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "City",
+"rate": 0.05
+}
+]
+},
+{
+"name": "FOUNTAIN",
+"code": "040031",
+"county": "EL PASO",
+"homeRule": false,
+"rate": 0.0753,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0123
+},
+{
+"type": "City",
+"rate": 0.034
+}
+]
+},
+{
+"name": "FOUNTAIN (IN PPRTA)",
+"code": "040099",
+"county": "EL PASO",
+"homeRule": false,
+"rate": 0.0853,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0123
+},
+{
+"type": "City",
+"rate": 0.034
+},
+{
+"type": "RTA",
+"rate": 0.01
+}
+]
+},
+{
+"name": "FOWLER",
+"code": "090011",
+"county": "OTERO",
+"homeRule": false,
+"rate": 0.069,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.03
+}
+]
+},
+{
+"name": "FOXFIELD",
+"code": "100009",
+"county": "ARAPAHOE",
+"homeRule": false,
+"rate": 0.08,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0025
+},
+{
+"type": "City",
+"rate": 0.0375
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "FRANKTOWN (CD ONLY UNINCORPORATED)",
+"code": "470006",
+"county": "DOUGLAS",
+"homeRule": false,
+"rate": 0.04,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "FRANKTOWN (RTD)",
+"code": "470007",
+"county": "DOUGLAS",
+"homeRule": false,
+"rate": 0.05,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "FRASER",
+"code": "530007",
+"county": "GRAND",
+"homeRule": false,
+"rate": 0.092,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.013
+},
+{
+"type": "City",
+"rate": 0.05
+}
+]
+},
+{
+"name": "FREDERICK",
+"code": "030046",
+"county": "WELD",
+"homeRule": false,
+"rate": 0.069,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "City",
+"rate": 0.035
+},
+{
+"type": "FPD",
+"rate": 0.005
+}
+]
+},
+{
+"name": "FRISCO",
+"code": "610007",
+"county": "SUMMIT (FRISCO IGA)",
+"homeRule": true,
+"rate": 0.08375,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.02
+},
+{
+"type": "City",
+"rate": 0.02
+},
+{
+"type": "MTS",
+"rate": 0.0075
+},
+{
+"type": "MHA",
+"rate": 0.00725
+}
+]
+},
+{
+"name": "FRUITA",
+"code": "080014",
+"county": "MESA",
+"homeRule": false,
+"rate": 0.0827,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.02
+},
+{
+"type": "City",
+"rate": 0.03
+},
+{
+"type": "PSI",
+"rate": 0.0037
+}
+]
+},
+{
+"name": "GARDEN CITY (MAIL VIA GREELEY)",
+"code": "030050",
+"county": "WELD",
+"homeRule": false,
+"rate": 0.069,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "City",
+"rate": 0.04
+}
+]
+},
+{
+"name": "GATEWAY (LID)",
+"code": "080045",
+"county": "MESA",
+"homeRule": false,
+"rate": 0.0627,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.02
+},
+{
+"type": "LID",
+"rate": 0.01
+},
+{
+"type": "PSI",
+"rate": 0.0037
+}
+]
+},
+{
+"name": "GENOA",
+"code": "330009",
+"county": "LINCOLN",
+"homeRule": false,
+"rate": 0.049,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.02
+}
+]
+},
+{
+"name": "GEORGETOWN",
+"code": "510010",
+"county": "CLEAR CREEK",
+"homeRule": false,
+"rate": 0.1005,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0265
+},
+{
+"type": "City",
+"rate": 0.045
+}
+]
+},
+{
+"name": "GILCREST",
+"code": "030052",
+"county": "WELD",
+"homeRule": false,
+"rate": 0.069,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "City",
+"rate": 0.04
+}
+]
+},
+{
+"name": "GLEN HAVEN",
+"code": "060034",
+"county": "LARIMER",
+"homeRule": false,
+"rate": 0.0395,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0105
+}
+]
+},
+{
+"name": "GLENDALE",
+"code": "100033",
+"county": "ARAPAHOE",
+"homeRule": true,
+"rate": 0.08,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0025
+},
+{
+"type": "City",
+"rate": 0.0375
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "GLENWOOD SPRINGS",
+"code": "240016",
+"county": "GARFIELD",
+"homeRule": true,
+"rate": 0.0935,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.042
+},
+{
+"type": "RTA",
+"rate": 0.01
+},
+{
+"type": "ECD",
+"rate": 0.0025
+}
+]
+},
+{
+"name": "GOLDEN",
+"code": "110042",
+"county": "JEFFERSON",
+"homeRule": true,
+"rate": 0.075,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.005
+},
+{
+"type": "City",
+"rate": 0.03
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "GRANADA",
+"code": "170010",
+"county": "PROWERS",
+"homeRule": false,
+"rate": 0.059,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.02
+}
+]
+},
+{
+"name": "GRANBY",
+"code": "530009",
+"county": "GRAND",
+"homeRule": false,
+"rate": 0.082,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.013
+},
+{
+"type": "City",
+"rate": 0.04
+}
+]
+},
+{
+"name": "GRAND JUNCTION",
+"code": "080018",
+"county": "MESA",
+"homeRule": true,
+"rate": 0.0866,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.02
+},
+{
+"type": "City",
+"rate": 0.0339
+},
+{
+"type": "PSI",
+"rate": 0.0037
+}
+]
+},
+{
+"name": "GRAND LAKE",
+"code": "530010",
+"county": "GRAND",
+"homeRule": false,
+"rate": 0.092,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.013
+},
+{
+"type": "City",
+"rate": 0.05
+}
+]
+},
+{
+"name": "GREELEY",
+"code": "030057",
+"county": "WELD",
+"homeRule": true,
+"rate": 0.0701,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "City",
+"rate": 0.0411
+}
+]
+},
+{
+"name": "GREEN MTN FALLS",
+"code": "040038",
+"county": "EL PASO",
+"homeRule": false,
+"rate": 0.0813,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0123
+},
+{
+"type": "City",
+"rate": 0.03
+},
+{
+"type": "RTA",
+"rate": 0.01
+}
+]
+},
+{
+"name": "GREEN MTN FALLS",
+"code": "430031",
+"county": "TELLER",
+"homeRule": false,
+"rate": 0.079,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.03
+},
+{
+"type": "RTA",
+"rate": 0.01
+}
+]
+},
+{
+"name": "GREENWOOD VILLAGE (MAIL VIA ENGLEWOOD)",
+"code": "100034",
+"county": "ARAPAHOE",
+"homeRule": true,
+"rate": 0.0725,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0025
+},
+{
+"type": "City",
+"rate": 0.03
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "GROVER",
+"code": "030060",
+"county": "WELD",
+"homeRule": false,
+"rate": 0.039,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "City",
+"rate": 0.01
+}
+]
+},
+{
+"name": "GUNNISON",
+"code": "400027",
+"county": "GUNNISON",
+"homeRule": false,
+"rate": 0.089,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.04
+},
+{
+"type": "RTA",
+"rate": 0.01
+}
+]
+},
+{
+"name": "GYPSUM",
+"code": "440026",
+"county": "EAGLE",
+"homeRule": true,
+"rate": 0.074,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.03
+},
+{
+"type": "MTS",
+"rate": 0.005
+}
+]
+},
+{
+"name": "GYPSUM UNINCORPORATED (TWO RIVERS METROPOLITAN DISTRICT)",
+"code": "440065",
+"county": "EAGLE",
+"homeRule": false,
+"rate": 0.089,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "MTS",
+"rate": 0.005
+},
+{
+"type": "MDT",
+"rate": 0.04
+},
+{
+"type": "RTA",
+"rate": 0.005
+}
+]
+},
+{
+"name": "HARTMAN",
+"code": "170012",
+"county": "PROWERS",
+"homeRule": false,
+"rate": 0.039,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+}
+]
+},
+{
+"name": "HARTSEL(IN HEALTH SERVICES DISTRICT)",
+"code": "540017",
+"county": "PARK",
+"homeRule": false,
+"rate": 0.049,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "HSD",
+"rate": 0.01
+}
+]
+},
+{
+"name": "HASWELL",
+"code": "450009",
+"county": "KIOWA",
+"homeRule": false,
+"rate": 0.029,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+}
+]
+},
+{
+"name": "HAXTUN",
+"code": "370003",
+"county": "PHILLIPS",
+"homeRule": false,
+"rate": 0.074,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.035
+}
+]
+},
+{
+"name": "HAYDEN",
+"code": "280020",
+"county": "ROUTT",
+"homeRule": false,
+"rate": 0.089,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.05
+}
+]
+},
+{
+"name": "HIGHLANDS RANCH",
+"code": "470028",
+"county": "DOUGLAS",
+"homeRule": false,
+"rate": 0.05,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "HIGHLANDS RANCH (CD ONLY)",
+"code": "470029",
+"county": "DOUGLAS",
+"homeRule": false,
+"rate": 0.04,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "HILLROSE",
+"code": "150013",
+"county": "MORGAN",
+"homeRule": false,
+"rate": 0.029,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+}
+]
+},
+{
+"name": "HOLLY",
+"code": "170013",
+"county": "PROWERS",
+"homeRule": false,
+"rate": 0.079,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.04
+}
+]
+},
+{
+"name": "HOLYOKE",
+"code": "370004",
+"county": "PHILLIPS",
+"homeRule": false,
+"rate": 0.054,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.015
+}
+]
+},
+{
+"name": "HOOPER",
+"code": "300010",
+"county": "ALAMOSA",
+"homeRule": false,
+"rate": 0.079,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.03
+},
+{
+"type": "City",
+"rate": 0.02
+}
+]
+},
+{
+"name": "HOT SULPHUR SPRINGS",
+"code": "530017",
+"county": "GRAND",
+"homeRule": false,
+"rate": 0.082,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.013
+},
+{
+"type": "City",
+"rate": 0.04
+}
+]
+},
+{
+"name": "HOTCHKISS",
+"code": "180018",
+"county": "DELTA",
+"homeRule": false,
+"rate": 0.085,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.02
+},
+{
+"type": "City",
+"rate": 0.02
+},
+{
+"type": "PSI",
+"rate": 0.008
+},
+{
+"type": "HSD",
+"rate": 0.008
+}
+]
+},
+{
+"name": "HUDSON",
+"code": "030070",
+"county": "WELD",
+"homeRule": false,
+"rate": 0.069,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "City",
+"rate": 0.04
+}
+]
+},
+{
+"name": "HUGO",
+"code": "330012",
+"county": "LINCOLN",
+"homeRule": false,
+"rate": 0.079,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.02
+},
+{
+"type": "City",
+"rate": 0.03
+}
+]
+},
+{
+"name": "IDAHO SPRINGS",
+"code": "510011",
+"county": "CLEAR CREEK",
+"homeRule": false,
+"rate": 0.1055,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0265
+},
+{
+"type": "City",
+"rate": 0.05
+}
+]
+},
+{
+"name": "IGNACIO",
+"code": "200023",
+"county": "LA PLATA",
+"homeRule": false,
+"rate": 0.089,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.03
+},
+{
+"type": "City",
+"rate": 0.03
+}
+]
+},
+{
+"name": "ILIFF",
+"code": "130014",
+"county": "LOGAN",
+"homeRule": false,
+"rate": 0.039,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+}
+]
+},
+{
+"name": "JAMESTOWN",
+"code": "070033",
+"county": "BOULDER",
+"homeRule": false,
+"rate": 0.05335,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01335
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "JEFFERSON(IN HEALTH SERVICES DISTRICT)",
+"code": "540020",
+"county": "PARK",
+"homeRule": false,
+"rate": 0.049,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "HSD",
+"rate": 0.01
+}
+]
+},
+{
+"name": "JOHNSTOWN",
+"code": "030075",
+"county": "WELD",
+"homeRule": false,
+"rate": 0.064,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "City",
+"rate": 0.035
+}
+]
+},
+{
+"name": "JOHNSTOWN",
+"code": "060086",
+"county": "LARIMER",
+"homeRule": false,
+"rate": 0.0745,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0105
+},
+{
+"type": "City",
+"rate": 0.035
+}
+]
+},
+{
+"name": "JOHNSTOWN IN PIF",
+"code": "060087",
+"county": "LARIMER",
+"homeRule": false,
+"rate": 0.0545,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0105
+},
+{
+"type": "City",
+"rate": 0.015
+}
+]
+},
+{
+"name": "JULESBURG",
+"code": "390004",
+"county": "SEDGWICK",
+"homeRule": false,
+"rate": 0.082,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.03
+},
+{
+"type": "City",
+"rate": 0.023
+}
+]
+},
+{
+"name": "KEENESBURG",
+"code": "030078",
+"county": "WELD",
+"homeRule": false,
+"rate": 0.059,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "City",
+"rate": 0.03
+}
+]
+},
+{
+"name": "KERSEY",
+"code": "030080",
+"county": "WELD",
+"homeRule": false,
+"rate": 0.065,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "City",
+"rate": 0.036
+}
+]
+},
+{
+"name": "KEYSTONE",
+"code": "610024",
+"county": "SUMMIT",
+"homeRule": false,
+"rate": 0.06375,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.02
+},
+{
+"type": "MTS",
+"rate": 0.0075
+},
+{
+"type": "MHA",
+"rate": 0.00725
+}
+]
+},
+{
+"name": "KIM",
+"code": "050053",
+"county": "LAS ANIMAS",
+"homeRule": false,
+"rate": 0.044,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.015
+}
+]
+},
+{
+"name": "KIOWA",
+"code": "340008",
+"county": "ELBERT",
+"homeRule": false,
+"rate": 0.054,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.015
+}
+]
+},
+{
+"name": "KIT CARSON",
+"code": "460009",
+"county": "CHEYENNE",
+"homeRule": false,
+"rate": 0.049,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "City",
+"rate": 0.02
+}
+]
+},
+{
+"name": "KREMMLING",
+"code": "530012",
+"county": "GRAND",
+"homeRule": false,
+"rate": 0.082,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.013
+},
+{
+"type": "City",
+"rate": 0.04
+}
+]
+},
+{
+"name": "LA JARA",
+"code": "250010",
+"county": "CONEJOS",
+"homeRule": false,
+"rate": 0.079,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.02
+},
+{
+"type": "City",
+"rate": 0.03
+}
+]
+},
+{
+"name": "LA JUNTA",
+"code": "090016",
+"county": "OTERO",
+"homeRule": false,
+"rate": 0.089,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.04
+},
+{
+"type": "HSD",
+"rate": 0.01
+}
+]
+},
+{
+"name": "LA SALLE",
+"code": "030085",
+"county": "WELD",
+"homeRule": false,
+"rate": 0.064,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "City",
+"rate": 0.035
+}
+]
+},
+{
+"name": "LA VETA",
+"code": "160031",
+"county": "HUERFANO",
+"homeRule": false,
+"rate": 0.099,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.03
+},
+{
+"type": "City",
+"rate": 0.035
+},
+{
+"type": "FPD",
+"rate": 0.005
+}
+]
+},
+{
+"name": "LAFAYETTE",
+"code": "070034",
+"county": "BOULDER",
+"homeRule": true,
+"rate": 0.09105,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01335
+},
+{
+"type": "City",
+"rate": 0.0377
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "LAKE CITY",
+"code": "630002",
+"county": "HINSDALE",
+"homeRule": false,
+"rate": 0.0915,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.05
+},
+{
+"type": "FPD",
+"rate": 0.0125
+}
+]
+},
+{
+"name": "LAKE GEORGE",
+"code": "540021",
+"county": "PARK",
+"homeRule": false,
+"rate": 0.054,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "HSD",
+"rate": 0.015
+}
+]
+},
+{
+"name": "LAKESIDE",
+"code": "110058",
+"county": "JEFFERSON",
+"homeRule": false,
+"rate": 0.073,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.005
+},
+{
+"type": "City",
+"rate": 0.028
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "LAKESIDE (PIF)",
+"code": "110151",
+"county": "JEFFERSON",
+"homeRule": false,
+"rate": 0.058,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.005
+},
+{
+"type": "City",
+"rate": 0.013
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "LAKEWOOD",
+"code": "110059",
+"county": "JEFFERSON",
+"homeRule": true,
+"rate": 0.075,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.005
+},
+{
+"type": "City",
+"rate": 0.03
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "LAKEWOOD (WITHIN LOCAL IMPROVEMENT DIST)",
+"code": "110060",
+"county": "JEFFERSON",
+"homeRule": false,
+"rate": 0.0793,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.005
+},
+{
+"type": "City",
+"rate": 0.03
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+},
+{
+"type": "LID",
+"rate": 0.0043
+}
+]
+},
+{
+"name": "LAMAR",
+"code": "170017",
+"county": "PROWERS",
+"homeRule": true,
+"rate": 0.069,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.03
+}
+]
+},
+{
+"name": "LARKSPUR",
+"code": "470012",
+"county": "DOUGLAS",
+"homeRule": false,
+"rate": 0.079,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.04
+}
+]
+},
+{
+"name": "LAS ANIMAS",
+"code": "290016",
+"county": "BENT",
+"homeRule": false,
+"rate": 0.079,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.04
+}
+]
+},
+{
+"name": "LEADVILLE",
+"code": "410024",
+"county": "LAKE",
+"homeRule": false,
+"rate": 0.074,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.04
+},
+{
+"type": "City",
+"rate": 0.005
+}
+]
+},
+{
+"name": "LIMON",
+"code": "330016",
+"county": "LINCOLN",
+"homeRule": false,
+"rate": 0.0765,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.02
+},
+{
+"type": "City",
+"rate": 0.0275
+}
+]
+},
+{
+"name": "LITTLETON",
+"code": "100011",
+"county": "ARAPAHOE",
+"homeRule": true,
+"rate": 0.08,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0025
+},
+{
+"type": "City",
+"rate": 0.0375
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "LITTLETON",
+"code": "470027",
+"county": "DOUGLAS",
+"homeRule": true,
+"rate": 0.0875,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.0375
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "LITTLETON (IN SE JEFFERSON LID)",
+"code": "110145",
+"county": "JEFFERSON",
+"homeRule": true,
+"rate": 0.0868,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.005
+},
+{
+"type": "City",
+"rate": 0.0375
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+},
+{
+"type": "LID",
+"rate": 0.0043
+}
+]
+},
+{
+"name": "LITTLETON (LINCOLN STATION LOCAL IMPROVEMENT DISTRICT)",
+"code": "470042",
+"county": "DOUGLAS",
+"homeRule": false,
+"rate": 0.055,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+},
+{
+"type": "LID",
+"rate": 0.005
+}
+]
+},
+{
+"name": "LITTLETON UNINCORPORATED (SOUTHWEST PLAZA METROPOLITAN DISTRICT)",
+"code": "110155",
+"county": "JEFFERSON",
+"homeRule": false,
+"rate": 0.07,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.005
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+},
+{
+"type": "LID",
+"rate": 0.005
+},
+{
+"type": "MDT",
+"rate": 0.02
+}
+]
+},
+{
+"name": "LITTLETON-DOUGLAS (INCORPORATED CD ONLY)",
+"code": "470048",
+"county": "DOUGLAS",
+"homeRule": true,
+"rate": 0.07,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.03
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "LOCHBUIE",
+"code": "030150",
+"county": "WELD",
+"homeRule": false,
+"rate": 0.069,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "City",
+"rate": 0.04
+}
+]
+},
+{
+"name": "LOCHBUIE",
+"code": "120061",
+"county": "ADAMS",
+"homeRule": false,
+"rate": 0.0875,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0075
+},
+{
+"type": "City",
+"rate": 0.04
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "LOG LANE VILLAGE",
+"code": "150038",
+"county": "MORGAN",
+"homeRule": false,
+"rate": 0.059,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "City",
+"rate": 0.03
+}
+]
+},
+{
+"name": "LONE TREE",
+"code": "470031",
+"county": "DOUGLAS",
+"homeRule": true,
+"rate": 0.078125,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.028125
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "LONE TREE (IN LID)",
+"code": "470050",
+"county": "DOUGLAS",
+"homeRule": true,
+"rate": 0.0831,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.0281
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+},
+{
+"type": "LID",
+"rate": 0.005
+}
+]
+},
+{
+"name": "LONGMONT",
+"code": "030156",
+"county": "WELD",
+"homeRule": true,
+"rate": 0.0743,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "City",
+"rate": 0.0353
+},
+{
+"type": "RTD",
+"rate": 0.01
+}
+]
+},
+{
+"name": "LONGMONT",
+"code": "070040",
+"county": "BOULDER",
+"homeRule": true,
+"rate": 0.08865,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01335
+},
+{
+"type": "City",
+"rate": 0.0353
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "LOUISVILLE",
+"code": "070041",
+"county": "BOULDER",
+"homeRule": true,
+"rate": 0.0911,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01335
+},
+{
+"type": "City",
+"rate": 0.03775
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "LOUVIERS",
+"code": "470013",
+"county": "DOUGLAS",
+"homeRule": false,
+"rate": 0.04,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "LOVELAND",
+"code": "060049",
+"county": "LARIMER",
+"homeRule": true,
+"rate": 0.0695,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0105
+},
+{
+"type": "City",
+"rate": 0.03
+}
+]
+},
+{
+"name": "LYONS",
+"code": "070042",
+"county": "BOULDER",
+"homeRule": false,
+"rate": 0.09335,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01335
+},
+{
+"type": "City",
+"rate": 0.04
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "MANASSA",
+"code": "250015",
+"county": "CONEJOS",
+"homeRule": false,
+"rate": 0.059,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.02
+},
+{
+"type": "City",
+"rate": 0.01
+}
+]
+},
+{
+"name": "MANCOS",
+"code": "320017",
+"county": "MONTEZUMA",
+"homeRule": false,
+"rate": 0.073,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "City",
+"rate": 0.04
+},
+{
+"type": "HSD",
+"rate": 0.004
+}
+]
+},
+{
+"name": "MANITOU SPRINGS",
+"code": "040052",
+"county": "EL PASO",
+"homeRule": false,
+"rate": 0.0903,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0123
+},
+{
+"type": "City",
+"rate": 0.039
+},
+{
+"type": "RTA",
+"rate": 0.01
+}
+]
+},
+{
+"name": "MANZANOLA",
+"code": "090017",
+"county": "OTERO",
+"homeRule": false,
+"rate": 0.059,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.02
+}
+]
+},
+{
+"name": "MARBLE (MAIL VIA CARBONDALE)",
+"code": "400042",
+"county": "GUNNISON",
+"homeRule": false,
+"rate": 0.094,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.04
+},
+{
+"type": "FPD",
+"rate": 0.015
+}
+]
+},
+{
+"name": "MEAD",
+"code": "030095",
+"county": "WELD",
+"homeRule": false,
+"rate": 0.059,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "City",
+"rate": 0.03
+}
+]
+},
+{
+"name": "MEEKER",
+"code": "490003",
+"county": "RIO BLANCO (MEEKER IGA)",
+"homeRule": false,
+"rate": 0.065,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.036
+}
+]
+},
+{
+"name": "MERINO",
+"code": "130020",
+"county": "LOGAN",
+"homeRule": false,
+"rate": 0.059,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.02
+}
+]
+},
+{
+"name": "MILLIKEN",
+"code": "030097",
+"county": "WELD",
+"homeRule": false,
+"rate": 0.054,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "City",
+"rate": 0.025
+}
+]
+},
+{
+"name": "MINTURN",
+"code": "440030",
+"county": "EAGLE",
+"homeRule": false,
+"rate": 0.0969,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.04
+},
+{
+"type": "MTS",
+"rate": 0.005
+},
+{
+"type": "RTA",
+"rate": 0.005
+},
+{
+"type": "FPD",
+"rate": 0.0079
+}
+]
+},
+{
+"name": "MOFFAT",
+"code": "350017",
+"county": "SAGUACHE",
+"homeRule": false,
+"rate": 0.074,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.025
+},
+{
+"type": "City",
+"rate": 0.02
+}
+]
+},
+{
+"name": "MONTE VISTA",
+"code": "230018",
+"county": "RIO GRANDE",
+"homeRule": false,
+"rate": 0.085,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.026
+},
+{
+"type": "City",
+"rate": 0.03
+}
+]
+},
+{
+"name": "MONTEZUMA (MAIL VIA DILLON)",
+"code": "610011",
+"county": "SUMMIT (MONTEZUMA IGA)",
+"homeRule": false,
+"rate": 0.08375,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.02
+},
+{
+"type": "City",
+"rate": 0.02
+},
+{
+"type": "MTS",
+"rate": 0.0075
+},
+{
+"type": "MHA",
+"rate": 0.00725
+}
+]
+},
+{
+"name": "MONTROSE",
+"code": "210011",
+"county": "MONTROSE",
+"homeRule": true,
+"rate": 0.0853,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.0388
+},
+{
+"type": "PSI",
+"rate": 0.0075
+}
+]
+},
+{
+"name": "MONUMENT",
+"code": "040057",
+"county": "EL PASO",
+"homeRule": true,
+"rate": 0.0763,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0123
+},
+{
+"type": "City",
+"rate": 0.035
+}
+]
+},
+{
+"name": "MONUMENT (IN PPRTA)",
+"code": "040103",
+"county": "EL PASO",
+"homeRule": true,
+"rate": 0.0863,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0123
+},
+{
+"type": "City",
+"rate": 0.035
+},
+{
+"type": "RTA",
+"rate": 0.01
+}
+]
+},
+{
+"name": "MONUMENT PIF",
+"code": "040100",
+"county": "EL PASO",
+"homeRule": true,
+"rate": 0.0663,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0123
+},
+{
+"type": "City",
+"rate": 0.025
+}
+]
+},
+{
+"name": "MORRISON",
+"code": "110071",
+"county": "JEFFERSON",
+"homeRule": false,
+"rate": 0.0825,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.005
+},
+{
+"type": "City",
+"rate": 0.0375
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "MOUNTAIN VIEW",
+"code": "110074",
+"county": "JEFFERSON",
+"homeRule": false,
+"rate": 0.085,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.005
+},
+{
+"type": "City",
+"rate": 0.04
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "MOUNTAIN VILLAGE",
+"code": "500010",
+"county": "SAN MIGUEL",
+"homeRule": true,
+"rate": 0.0947,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.045
+},
+{
+"type": "RTA",
+"rate": 0.0107
+}
+]
+},
+{
+"name": "MT CRESTED BUTTE",
+"code": "400073",
+"county": "GUNNISON",
+"homeRule": true,
+"rate": 0.099,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.05
+},
+{
+"type": "RTA",
+"rate": 0.01
+}
+]
+},
+{
+"name": "MT VERNON COUNTRY CLUB METROPOLITAN DISTRICT",
+"code": "110156",
+"county": "JEFFERSON",
+"homeRule": false,
+"rate": 0.065,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.005
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+},
+{
+"type": "MDT",
+"rate": 0.02
+}
+]
+},
+{
+"name": "NATURITA",
+"code": "210012",
+"county": "MONTROSE",
+"homeRule": false,
+"rate": 0.0865,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.04
+},
+{
+"type": "PSI",
+"rate": 0.0075
+}
+]
+},
+{
+"name": "NEDERLAND",
+"code": "070049",
+"county": "BOULDER",
+"homeRule": false,
+"rate": 0.09585,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01335
+},
+{
+"type": "City",
+"rate": 0.0425
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "NEW CASTLE",
+"code": "240031",
+"county": "GARFIELD",
+"homeRule": false,
+"rate": 0.0845,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.035
+},
+{
+"type": "RTA",
+"rate": 0.008
+},
+{
+"type": "ECD",
+"rate": 0.0025
+}
+]
+},
+{
+"name": "NIWOT",
+"code": "070050",
+"county": "BOULDER",
+"homeRule": false,
+"rate": 0.06335,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01335
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+},
+{
+"type": "LID",
+"rate": 0.01
+}
+]
+},
+{
+"name": "NORTHGLENN",
+"code": "120054",
+"county": "ADAMS",
+"homeRule": true,
+"rate": 0.0875,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0075
+},
+{
+"type": "City",
+"rate": 0.04
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "NORTHGLENN (WASTEWATER TREATMENT PLANT)",
+"code": "030153",
+"county": "WELD",
+"homeRule": true,
+"rate": 0.069,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "City",
+"rate": 0.04
+}
+]
+},
+{
+"name": "NORWOOD",
+"code": "500017",
+"county": "SAN MIGUEL",
+"homeRule": false,
+"rate": 0.069,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.03
+}
+]
+},
+{
+"name": "NUCLA",
+"code": "210013",
+"county": "MONTROSE",
+"homeRule": false,
+"rate": 0.0865,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.04
+},
+{
+"type": "PSI",
+"rate": 0.0075
+}
+]
+},
+{
+"name": "NUNN",
+"code": "030100",
+"county": "WELD",
+"homeRule": false,
+"rate": 0.049,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "City",
+"rate": 0.02
+}
+]
+},
+{
+"name": "OAK CREEK",
+"code": "280028",
+"county": "ROUTT",
+"homeRule": false,
+"rate": 0.069,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.03
+}
+]
+},
+{
+"name": "OHIO",
+"code": "400045",
+"county": "GUNNISON",
+"homeRule": false,
+"rate": 0.039,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+}
+]
+},
+{
+"name": "OLATHE",
+"code": "210015",
+"county": "MONTROSE",
+"homeRule": false,
+"rate": 0.0865,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.04
+},
+{
+"type": "PSI",
+"rate": 0.0075
+}
+]
+},
+{
+"name": "OLNEY SPRINGS",
+"code": "360005",
+"county": "CROWLEY",
+"homeRule": false,
+"rate": 0.049,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.02
+}
+]
+},
+{
+"name": "OPHIR",
+"code": "500018",
+"county": "SAN MIGUEL",
+"homeRule": false,
+"rate": 0.059,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.02
+}
+]
+},
+{
+"name": "ORCHARD CITY",
+"code": "180042",
+"county": "DELTA",
+"homeRule": false,
+"rate": 0.065,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.02
+},
+{
+"type": "PSI",
+"rate": 0.008
+},
+{
+"type": "HSD",
+"rate": 0.008
+}
+]
+},
+{
+"name": "ORDWAY",
+"code": "360006",
+"county": "CROWLEY",
+"homeRule": false,
+"rate": 0.069,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.02
+},
+{
+"type": "City",
+"rate": 0.02
+}
+]
+},
+{
+"name": "OTIS",
+"code": "270014",
+"county": "WASHINGTON",
+"homeRule": false,
+"rate": 0.064,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.015
+},
+{
+"type": "City",
+"rate": 0.02
+}
+]
+},
+{
+"name": "OURAY",
+"code": "560011",
+"county": "OURAY",
+"homeRule": false,
+"rate": 0.0945,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0255
+},
+{
+"type": "City",
+"rate": 0.04
+}
+]
+},
+{
+"name": "OVID",
+"code": "390005",
+"county": "SEDGWICK",
+"homeRule": false,
+"rate": 0.069,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.03
+},
+{
+"type": "City",
+"rate": 0.01
+}
+]
+},
+{
+"name": "PAGOSA SPRINGS",
+"code": "480012",
+"county": "ARCHULETA",
+"homeRule": false,
+"rate": 0.079,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.04
+},
+{
+"type": "City",
+"rate": 0.01
+}
+]
+},
+{
+"name": "PALISADE",
+"code": "080027",
+"county": "MESA",
+"homeRule": false,
+"rate": 0.0727,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.02
+},
+{
+"type": "City",
+"rate": 0.02
+},
+{
+"type": "PSI",
+"rate": 0.0037
+}
+]
+},
+{
+"name": "PALMER LAKE",
+"code": "040059",
+"county": "EL PASO",
+"homeRule": false,
+"rate": 0.0713,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0123
+},
+{
+"type": "City",
+"rate": 0.03
+}
+]
+},
+{
+"name": "PALMER LAKE (IN PPRTA)",
+"code": "040102",
+"county": "EL PASO",
+"homeRule": false,
+"rate": 0.0813,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0123
+},
+{
+"type": "City",
+"rate": 0.03
+},
+{
+"type": "RTA",
+"rate": 0.01
+}
+]
+},
+{
+"name": "PAOLI",
+"code": "370005",
+"county": "PHILLIPS",
+"homeRule": false,
+"rate": 0.039,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+}
+]
+},
+{
+"name": "PAONIA",
+"code": "180024",
+"county": "DELTA",
+"homeRule": false,
+"rate": 0.095,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.02
+},
+{
+"type": "City",
+"rate": 0.03
+},
+{
+"type": "PSI",
+"rate": 0.008
+},
+{
+"type": "HSD",
+"rate": 0.008
+}
+]
+},
+{
+"name": "PARACHUTE",
+"code": "240018",
+"county": "GARFIELD",
+"homeRule": false,
+"rate": 0.079,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.0375
+},
+{
+"type": "ECD",
+"rate": 0.0025
+}
+]
+},
+{
+"name": "PARKER",
+"code": "470016",
+"county": "DOUGLAS",
+"homeRule": true,
+"rate": 0.08,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.03
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "PARKER (CD ONLY)",
+"code": "470046",
+"county": "DOUGLAS",
+"homeRule": true,
+"rate": 0.07,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.03
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "PEETZ",
+"code": "130022",
+"county": "LOGAN",
+"homeRule": false,
+"rate": 0.039,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+}
+]
+},
+{
+"name": "PIERCE",
+"code": "030106",
+"county": "WELD",
+"homeRule": false,
+"rate": 0.049,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "City",
+"rate": 0.02
+}
+]
+},
+{
+"name": "PITKIN",
+"code": "400049",
+"county": "GUNNISON",
+"homeRule": false,
+"rate": 0.069,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.03
+}
+]
+},
+{
+"name": "PLATTEVILLE",
+"code": "030107",
+"county": "WELD",
+"homeRule": false,
+"rate": 0.059,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "City",
+"rate": 0.03
+}
+]
+},
+{
+"name": "PONCHA SPRINGS",
+"code": "310027",
+"county": "CHAFFEE",
+"homeRule": false,
+"rate": 0.0765,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0275
+},
+{
+"type": "City",
+"rate": 0.02
+}
+]
+},
+{
+"name": "PRITCHETT",
+"code": "220018",
+"county": "BACA",
+"homeRule": false,
+"rate": 0.029,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+}
+]
+},
+{
+"name": "PROSPECT VALLEY (MAIL VIA KEENESBURG)",
+"code": "030111",
+"county": "WELD",
+"homeRule": false,
+"rate": 0.029,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+}
+]
+},
+{
+"name": "PUEBLO",
+"code": "020043",
+"county": "PUEBLO",
+"homeRule": true,
+"rate": 0.076,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.037
+}
+]
+},
+{
+"name": "PUEBLO WEST",
+"code": "020069",
+"county": "PUEBLO",
+"homeRule": false,
+"rate": 0.059,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "MDT",
+"rate": 0.02
+}
+]
+},
+{
+"name": "PURGATORY",
+"code": "200024",
+"county": "LA PLATA",
+"homeRule": false,
+"rate": 0.084,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.03
+},
+{
+"type": "MDT",
+"rate": 0.025
+}
+]
+},
+{
+"name": "RAMAH",
+"code": "040064",
+"county": "EL PASO",
+"homeRule": false,
+"rate": 0.0713,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0123
+},
+{
+"type": "RTA",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.02
+}
+]
+},
+{
+"name": "RANGELY",
+"code": "490006",
+"county": "RIO BLANCO (RANGELY IGA)",
+"homeRule": false,
+"rate": 0.065,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.036
+}
+]
+},
+{
+"name": "RAYMER",
+"code": "030099",
+"county": "WELD",
+"homeRule": false,
+"rate": 0.029,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+}
+]
+},
+{
+"name": "RED CLIFF",
+"code": "440038",
+"county": "EAGLE",
+"homeRule": false,
+"rate": 0.0869,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.03
+},
+{
+"type": "MTS",
+"rate": 0.005
+},
+{
+"type": "RTA",
+"rate": 0.005
+},
+{
+"type": "FPD",
+"rate": 0.0079
+}
+]
+},
+{
+"name": "RED SKY RANCH METROPOLITAN DISTRICT",
+"code": "440067",
+"county": "EAGLE",
+"homeRule": false,
+"rate": 0.1119,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "MTS",
+"rate": 0.005
+},
+{
+"type": "MDT",
+"rate": 0.055
+},
+{
+"type": "RTA",
+"rate": 0.005
+},
+{
+"type": "FPD",
+"rate": 0.0079
+}
+]
+},
+{
+"name": "RICO",
+"code": "580010",
+"county": "DOLORES",
+"homeRule": false,
+"rate": 0.0897,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "City",
+"rate": 0.05
+},
+{
+"type": "RTA",
+"rate": 0.0107
+}
+]
+},
+{
+"name": "RIDGWAY",
+"code": "560017",
+"county": "OURAY",
+"homeRule": true,
+"rate": 0.0905,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0255
+},
+{
+"type": "City",
+"rate": 0.036
+}
+]
+},
+{
+"name": "RIFLE",
+"code": "240035",
+"county": "GARFIELD",
+"homeRule": true,
+"rate": 0.084,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.0425
+},
+{
+"type": "ECD",
+"rate": 0.0025
+}
+]
+},
+{
+"name": "ROCKVALE",
+"code": "140039",
+"county": "FREMONT",
+"homeRule": false,
+"rate": 0.054,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.025
+}
+]
+},
+{
+"name": "ROCKY FORD",
+"code": "090027",
+"county": "OTERO",
+"homeRule": false,
+"rate": 0.079,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.04
+}
+]
+},
+{
+"name": "ROMEO",
+"code": "250021",
+"county": "CONEJOS",
+"homeRule": false,
+"rate": 0.088,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.02
+},
+{
+"type": "City",
+"rate": 0.039
+}
+]
+},
+{
+"name": "RYE",
+"code": "020046",
+"county": "PUEBLO",
+"homeRule": false,
+"rate": 0.039,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+}
+]
+},
+{
+"name": "SAGUACHE",
+"code": "350022",
+"county": "SAGUACHE",
+"homeRule": false,
+"rate": 0.094,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.025
+},
+{
+"type": "City",
+"rate": 0.04
+}
+]
+},
+{
+"name": "SALIDA",
+"code": "310031",
+"county": "CHAFFEE",
+"homeRule": false,
+"rate": 0.0865,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0275
+},
+{
+"type": "City",
+"rate": 0.03
+}
+]
+},
+{
+"name": "SAN LUIS",
+"code": "380019",
+"county": "COSTILLA",
+"homeRule": false,
+"rate": 0.089,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.02
+},
+{
+"type": "City",
+"rate": 0.04
+}
+]
+},
+{
+"name": "SANFORD",
+"code": "250023",
+"county": "CONEJOS",
+"homeRule": false,
+"rate": 0.069,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.02
+},
+{
+"type": "City",
+"rate": 0.02
+}
+]
+},
+{
+"name": "SAWPIT (MAIL VIA PLACERVILLE)",
+"code": "500030",
+"county": "SAN MIGUEL",
+"homeRule": false,
+"rate": 0.069,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.03
+}
+]
+},
+{
+"name": "SEDALIA",
+"code": "470017",
+"county": "DOUGLAS",
+"homeRule": false,
+"rate": 0.04,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "SEDGWICK",
+"code": "390006",
+"county": "SEDGWICK",
+"homeRule": false,
+"rate": 0.069,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.03
+},
+{
+"type": "City",
+"rate": 0.01
+}
+]
+},
+{
+"name": "SEIBERT",
+"code": "260008",
+"county": "KIT CARSON",
+"homeRule": false,
+"rate": 0.049,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "City",
+"rate": 0.02
+}
+]
+},
+{
+"name": "SEVERANCE",
+"code": "030112",
+"county": "WELD",
+"homeRule": false,
+"rate": 0.059,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "City",
+"rate": 0.03
+}
+]
+},
+{
+"name": "SHERIDAN",
+"code": "100020",
+"county": "ARAPAHOE",
+"homeRule": true,
+"rate": 0.0775,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0025
+},
+{
+"type": "City",
+"rate": 0.035
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "SHERIDAN LAKE",
+"code": "450014",
+"county": "KIOWA",
+"homeRule": false,
+"rate": 0.029,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+}
+]
+},
+{
+"name": "SILT",
+"code": "240042",
+"county": "GARFIELD",
+"homeRule": false,
+"rate": 0.0715,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.03
+},
+{
+"type": "ECD",
+"rate": 0.0025
+}
+]
+},
+{
+"name": "SILVER CLIFF",
+"code": "520008",
+"county": "CUSTER",
+"homeRule": false,
+"rate": 0.079,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.02
+},
+{
+"type": "City",
+"rate": 0.03
+}
+]
+},
+{
+"name": "SILVER PLUME",
+"code": "510015",
+"county": "CLEAR CREEK",
+"homeRule": false,
+"rate": 0.0855,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0265
+},
+{
+"type": "City",
+"rate": 0.03
+}
+]
+},
+{
+"name": "SILVERTHORNE",
+"code": "610017",
+"county": "SUMMIT (SILVERTHORNE IGA)",
+"homeRule": true,
+"rate": 0.08375,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.02
+},
+{
+"type": "City",
+"rate": 0.02
+},
+{
+"type": "MTS",
+"rate": 0.0075
+},
+{
+"type": "MHA",
+"rate": 0.00725
+}
+]
+},
+{
+"name": "SILVERTHORNE UNINCORPORATED-SUMMIT (BMMD)",
+"code": "610025",
+"county": "SUMMIT",
+"homeRule": false,
+"rate": 0.10375,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.02
+},
+{
+"type": "MTS",
+"rate": 0.0075
+},
+{
+"type": "MHA",
+"rate": 0.00725
+},
+{
+"type": "MDT",
+"rate": 0.04
+}
+]
+},
+{
+"name": "SILVERTON",
+"code": "550018",
+"county": "SAN JUAN",
+"homeRule": false,
+"rate": 0.104,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.065
+},
+{
+"type": "City",
+"rate": 0.01
+}
+]
+},
+{
+"name": "SIMLA",
+"code": "340014",
+"county": "ELBERT",
+"homeRule": false,
+"rate": 0.079,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.04
+}
+]
+},
+{
+"name": "SNOWMASS VILLAGE (MAIL VIA ASPEN)",
+"code": "570019",
+"county": "PITKIN",
+"homeRule": true,
+"rate": 0.1065,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.031
+},
+{
+"type": "City",
+"rate": 0.035
+},
+{
+"type": "RTA",
+"rate": 0.004
+},
+{
+"type": "MTS",
+"rate": 0.005
+},
+{
+"type": "ECD",
+"rate": 0.0025
+}
+]
+},
+{
+"name": "SOMERSET",
+"code": "400056",
+"county": "GUNNISON",
+"homeRule": false,
+"rate": 0.039,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+}
+]
+},
+{
+"name": "SOUTH FORK",
+"code": "230023",
+"county": "RIO GRANDE",
+"homeRule": false,
+"rate": 0.095,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.026
+},
+{
+"type": "City",
+"rate": 0.04
+}
+]
+},
+{
+"name": "SPRINGFIELD",
+"code": "220022",
+"county": "BACA",
+"homeRule": false,
+"rate": 0.049,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "City",
+"rate": 0.02
+}
+]
+},
+{
+"name": "STARKVILLE",
+"code": "050089",
+"county": "LAS ANIMAS",
+"homeRule": false,
+"rate": 0.044,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.015
+}
+]
+},
+{
+"name": "STEAMBOAT SPRINGS",
+"code": "280049",
+"county": "ROUTT",
+"homeRule": true,
+"rate": 0.084,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.045
+}
+]
+},
+{
+"name": "STEAMBOAT SPRINGS (LOCAL MARKETING DIST)",
+"code": "280041",
+"county": "ROUTT",
+"homeRule": true,
+"rate": 0.084,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.045
+}
+]
+},
+{
+"name": "STERLING",
+"code": "130029",
+"county": "LOGAN",
+"homeRule": true,
+"rate": 0.07,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.03
+},
+{
+"type": "RTA",
+"rate": 0.001
+}
+]
+},
+{
+"name": "STRATTON",
+"code": "260009",
+"county": "KIT CARSON",
+"homeRule": false,
+"rate": 0.049,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "City",
+"rate": 0.02
+}
+]
+},
+{
+"name": "SUGAR CITY",
+"code": "360008",
+"county": "CROWLEY",
+"homeRule": false,
+"rate": 0.049,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.02
+}
+]
+},
+{
+"name": "SUPERIOR (MAIL VIA LOUISVILLE)",
+"code": "070067",
+"county": "BOULDER",
+"homeRule": false,
+"rate": 0.09115,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01335
+},
+{
+"type": "City",
+"rate": 0.03775
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+],
+"partsDisagree": true
+},
+{
+"name": "SUPERIOR (MAIL VIA LOUISVILLE)",
+"code": "110143",
+"county": "JEFFERSON",
+"homeRule": false,
+"rate": 0.08275,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.005
+},
+{
+"type": "City",
+"rate": 0.03775
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "SWINK",
+"code": "090029",
+"county": "OTERO",
+"homeRule": false,
+"rate": 0.039,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+}
+]
+},
+{
+"name": "TELLURIDE",
+"code": "500027",
+"county": "SAN MIGUEL",
+"homeRule": true,
+"rate": 0.0947,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.045
+},
+{
+"type": "RTA",
+"rate": 0.0107
+}
+]
+},
+{
+"name": "THORNTON",
+"code": "120044",
+"county": "ADAMS",
+"homeRule": true,
+"rate": 0.085,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0075
+},
+{
+"type": "City",
+"rate": 0.0375
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "TIMNATH",
+"code": "030158",
+"county": "WELD",
+"homeRule": true,
+"rate": 0.0715,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "City",
+"rate": 0.0425
+}
+]
+},
+{
+"name": "TIMNATH",
+"code": "060077",
+"county": "LARIMER",
+"homeRule": true,
+"rate": 0.082,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0105
+},
+{
+"type": "City",
+"rate": 0.0425
+}
+]
+},
+{
+"name": "TRINIDAD",
+"code": "050102",
+"county": "LAS ANIMAS",
+"homeRule": false,
+"rate": 0.084,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.015
+},
+{
+"type": "City",
+"rate": 0.04
+}
+]
+},
+{
+"name": "TWO BUTTES",
+"code": "220024",
+"county": "BACA",
+"homeRule": false,
+"rate": 0.029,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+}
+]
+},
+{
+"name": "UNINCORPORATED",
+"code": "020206",
+"county": "PUEBLO",
+"homeRule": false,
+"rate": 0.039,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+}
+]
+},
+{
+"name": "UNINCORPORATED",
+"code": "030206",
+"county": "WELD",
+"homeRule": false,
+"rate": 0.029,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+}
+]
+},
+{
+"name": "UNINCORPORATED",
+"code": "040206",
+"county": "EL PASO",
+"homeRule": false,
+"rate": 0.0513,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0123
+},
+{
+"type": "RTA",
+"rate": 0.01
+}
+]
+},
+{
+"name": "UNINCORPORATED",
+"code": "050206",
+"county": "LAS ANIMAS",
+"homeRule": false,
+"rate": 0.044,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.015
+}
+]
+},
+{
+"name": "UNINCORPORATED",
+"code": "060206",
+"county": "LARIMER",
+"homeRule": false,
+"rate": 0.0395,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0105
+}
+]
+},
+{
+"name": "UNINCORPORATED",
+"code": "070206",
+"county": "BOULDER",
+"homeRule": false,
+"rate": 0.05335,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01335
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "UNINCORPORATED",
+"code": "080206",
+"county": "MESA",
+"homeRule": false,
+"rate": 0.0527,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.02
+},
+{
+"type": "PSI",
+"rate": 0.0037
+}
+]
+},
+{
+"name": "UNINCORPORATED",
+"code": "090206",
+"county": "OTERO",
+"homeRule": false,
+"rate": 0.039,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+}
+]
+},
+{
+"name": "UNINCORPORATED",
+"code": "100206",
+"county": "ARAPAHOE",
+"homeRule": false,
+"rate": 0.0425,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0025
+},
+{
+"type": "CD",
+"rate": 0.001
+},
+{
+"type": "RTD",
+"rate": 0.01
+}
+]
+},
+{
+"name": "UNINCORPORATED",
+"code": "110206",
+"county": "JEFFERSON",
+"homeRule": false,
+"rate": 0.045,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.005
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "UNINCORPORATED",
+"code": "120206",
+"county": "ADAMS",
+"homeRule": false,
+"rate": 0.0475,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0075
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "UNINCORPORATED",
+"code": "130206",
+"county": "LOGAN",
+"homeRule": false,
+"rate": 0.039,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+}
+]
+},
+{
+"name": "UNINCORPORATED",
+"code": "140206",
+"county": "FREMONT",
+"homeRule": false,
+"rate": 0.054,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.025
+}
+]
+},
+{
+"name": "UNINCORPORATED",
+"code": "150206",
+"county": "MORGAN",
+"homeRule": false,
+"rate": 0.029,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+}
+]
+},
+{
+"name": "UNINCORPORATED",
+"code": "160206",
+"county": "HUERFANO",
+"homeRule": false,
+"rate": 0.059,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.03
+}
+]
+},
+{
+"name": "UNINCORPORATED",
+"code": "170206",
+"county": "PROWERS",
+"homeRule": false,
+"rate": 0.039,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+}
+]
+},
+{
+"name": "UNINCORPORATED",
+"code": "180206",
+"county": "DELTA",
+"homeRule": false,
+"rate": 0.065,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.02
+},
+{
+"type": "PSI",
+"rate": 0.008
+},
+{
+"type": "HSD",
+"rate": 0.008
+}
+]
+},
+{
+"name": "UNINCORPORATED",
+"code": "190206",
+"county": "YUMA",
+"homeRule": false,
+"rate": 0.029,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+}
+]
+},
+{
+"name": "UNINCORPORATED",
+"code": "200206",
+"county": "LA PLATA",
+"homeRule": false,
+"rate": 0.059,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.03
+}
+]
+},
+{
+"name": "UNINCORPORATED",
+"code": "210206",
+"county": "MONTROSE",
+"homeRule": false,
+"rate": 0.0465,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "PSI",
+"rate": 0.0075
+}
+]
+},
+{
+"name": "UNINCORPORATED",
+"code": "220206",
+"county": "BACA",
+"homeRule": false,
+"rate": 0.029,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+}
+]
+},
+{
+"name": "UNINCORPORATED",
+"code": "230206",
+"county": "RIO GRANDE",
+"homeRule": false,
+"rate": 0.055,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.026
+}
+]
+},
+{
+"name": "UNINCORPORATED",
+"code": "240206",
+"county": "GARFIELD",
+"homeRule": false,
+"rate": 0.0415,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "ECD",
+"rate": 0.0025
+}
+]
+},
+{
+"name": "UNINCORPORATED",
+"code": "250206",
+"county": "CONEJOS",
+"homeRule": false,
+"rate": 0.049,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.02
+}
+]
+},
+{
+"name": "UNINCORPORATED",
+"code": "260206",
+"county": "KIT CARSON",
+"homeRule": false,
+"rate": 0.029,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+}
+]
+},
+{
+"name": "UNINCORPORATED",
+"code": "270206",
+"county": "WASHINGTON",
+"homeRule": false,
+"rate": 0.044,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.015
+}
+]
+},
+{
+"name": "UNINCORPORATED",
+"code": "280206",
+"county": "ROUTT",
+"homeRule": false,
+"rate": 0.039,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+}
+]
+},
+{
+"name": "UNINCORPORATED",
+"code": "290206",
+"county": "BENT",
+"homeRule": false,
+"rate": 0.039,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+}
+]
+},
+{
+"name": "UNINCORPORATED",
+"code": "300206",
+"county": "ALAMOSA",
+"homeRule": false,
+"rate": 0.059,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.03
+}
+]
+},
+{
+"name": "UNINCORPORATED",
+"code": "310206",
+"county": "CHAFFEE",
+"homeRule": false,
+"rate": 0.0565,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0275
+}
+]
+},
+{
+"name": "UNINCORPORATED",
+"code": "330206",
+"county": "LINCOLN",
+"homeRule": false,
+"rate": 0.049,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.02
+}
+]
+},
+{
+"name": "UNINCORPORATED",
+"code": "340206",
+"county": "ELBERT",
+"homeRule": false,
+"rate": 0.039,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+}
+]
+},
+{
+"name": "UNINCORPORATED",
+"code": "350206",
+"county": "SAGUACHE",
+"homeRule": false,
+"rate": 0.054,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.025
+}
+]
+},
+{
+"name": "UNINCORPORATED",
+"code": "360206",
+"county": "CROWLEY",
+"homeRule": false,
+"rate": 0.049,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.02
+}
+]
+},
+{
+"name": "UNINCORPORATED",
+"code": "370206",
+"county": "PHILLIPS",
+"homeRule": false,
+"rate": 0.039,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+}
+]
+},
+{
+"name": "UNINCORPORATED",
+"code": "380206",
+"county": "COSTILLA",
+"homeRule": false,
+"rate": 0.049,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.02
+}
+]
+},
+{
+"name": "UNINCORPORATED",
+"code": "390206",
+"county": "SEDGWICK",
+"homeRule": false,
+"rate": 0.059,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.03
+}
+]
+},
+{
+"name": "UNINCORPORATED",
+"code": "400206",
+"county": "GUNNISON",
+"homeRule": false,
+"rate": 0.049,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "RTA",
+"rate": 0.01
+}
+]
+},
+{
+"name": "UNINCORPORATED",
+"code": "400209",
+"county": "GUNNISON",
+"homeRule": false,
+"rate": 0.054,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "FPD",
+"rate": 0.015
+}
+]
+},
+{
+"name": "UNINCORPORATED",
+"code": "410206",
+"county": "LAKE",
+"homeRule": false,
+"rate": 0.069,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.04
+}
+]
+},
+{
+"name": "UNINCORPORATED",
+"code": "420206",
+"county": "MOFFAT",
+"homeRule": false,
+"rate": 0.049,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.02
+}
+]
+},
+{
+"name": "UNINCORPORATED",
+"code": "430206",
+"county": "TELLER",
+"homeRule": false,
+"rate": 0.039,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+}
+]
+},
+{
+"name": "UNINCORPORATED",
+"code": "440206",
+"county": "EAGLE",
+"homeRule": false,
+"rate": 0.049,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "MTS",
+"rate": 0.005
+},
+{
+"type": "RTA",
+"rate": 0.005
+}
+]
+},
+{
+"name": "UNINCORPORATED",
+"code": "450206",
+"county": "KIOWA",
+"homeRule": false,
+"rate": 0.029,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+}
+]
+},
+{
+"name": "UNINCORPORATED",
+"code": "460206",
+"county": "CHEYENNE",
+"homeRule": false,
+"rate": 0.029,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+}
+]
+},
+{
+"name": "UNINCORPORATED",
+"code": "470206",
+"county": "DOUGLAS",
+"homeRule": false,
+"rate": 0.05,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "UNINCORPORATED",
+"code": "480206",
+"county": "ARCHULETA",
+"homeRule": false,
+"rate": 0.069,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.04
+}
+]
+},
+{
+"name": "UNINCORPORATED",
+"code": "490206",
+"county": "RIO BLANCO",
+"homeRule": false,
+"rate": 0.065,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.036
+}
+]
+},
+{
+"name": "UNINCORPORATED",
+"code": "500206",
+"county": "SAN MIGUEL",
+"homeRule": false,
+"rate": 0.0497,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "RTA",
+"rate": 0.0107
+}
+]
+},
+{
+"name": "UNINCORPORATED",
+"code": "510206",
+"county": "CLEAR CREEK",
+"homeRule": false,
+"rate": 0.0555,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0265
+}
+]
+},
+{
+"name": "UNINCORPORATED",
+"code": "520206",
+"county": "CUSTER",
+"homeRule": false,
+"rate": 0.049,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.02
+}
+]
+},
+{
+"name": "UNINCORPORATED",
+"code": "530206",
+"county": "GRAND",
+"homeRule": false,
+"rate": 0.042,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.013
+}
+]
+},
+{
+"name": "UNINCORPORATED",
+"code": "550206",
+"county": "SAN JUAN",
+"homeRule": false,
+"rate": 0.094,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.065
+}
+]
+},
+{
+"name": "UNINCORPORATED",
+"code": "560206",
+"county": "OURAY",
+"homeRule": false,
+"rate": 0.0545,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0255
+}
+]
+},
+{
+"name": "UNINCORPORATED",
+"code": "570206",
+"county": "PITKIN",
+"homeRule": false,
+"rate": 0.0715,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.031
+},
+{
+"type": "RTA",
+"rate": 0.004
+},
+{
+"type": "MTS",
+"rate": 0.005
+},
+{
+"type": "ECD",
+"rate": 0.0025
+}
+]
+},
+{
+"name": "UNINCORPORATED",
+"code": "580206",
+"county": "DOLORES",
+"homeRule": false,
+"rate": 0.029,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+}
+]
+},
+{
+"name": "UNINCORPORATED",
+"code": "590206",
+"county": "JACKSON",
+"homeRule": false,
+"rate": 0.069,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.04
+}
+]
+},
+{
+"name": "UNINCORPORATED",
+"code": "600206",
+"county": "GILPIN",
+"homeRule": false,
+"rate": 0.029,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+}
+]
+},
+{
+"name": "UNINCORPORATED",
+"code": "610206",
+"county": "SUMMIT",
+"homeRule": false,
+"rate": 0.06375,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.02
+},
+{
+"type": "MTS",
+"rate": 0.0075
+},
+{
+"type": "MHA",
+"rate": 0.00725
+}
+]
+},
+{
+"name": "UNINCORPORATED",
+"code": "620206",
+"county": "MINERAL",
+"homeRule": false,
+"rate": 0.055,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.026
+}
+]
+},
+{
+"name": "UNINCORPORATED",
+"code": "630206",
+"county": "HINSDALE",
+"homeRule": false,
+"rate": 0.079,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.05
+}
+]
+},
+{
+"name": "UNINCORPORATED (BERTHOUD FPD)",
+"code": "030210",
+"county": "WELD",
+"homeRule": false,
+"rate": 0.039,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "FPD",
+"rate": 0.01
+}
+]
+},
+{
+"name": "UNINCORPORATED (BERTHOUD FPD)",
+"code": "060210",
+"county": "LARIMER",
+"homeRule": false,
+"rate": 0.0495,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0105
+},
+{
+"type": "FPD",
+"rate": 0.01
+}
+]
+},
+{
+"name": "UNINCORPORATED (BERTHOUD FPD)",
+"code": "070210",
+"county": "BOULDER",
+"homeRule": false,
+"rate": 0.06335,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01335
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+},
+{
+"type": "FPD",
+"rate": 0.01
+}
+]
+},
+{
+"name": "UNINCORPORATED (CD ONLY)",
+"code": "120208",
+"county": "ADAMS",
+"homeRule": false,
+"rate": 0.0375,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0075
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "UNINCORPORATED (CD ONLY)",
+"code": "470208",
+"county": "DOUGLAS",
+"homeRule": false,
+"rate": 0.04,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "UNINCORPORATED (CIMARRON HILLS FPD)",
+"code": "040208",
+"county": "EL PASO",
+"homeRule": false,
+"rate": 0.0613,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0123
+},
+{
+"type": "RTA",
+"rate": 0.01
+},
+{
+"type": "FPD",
+"rate": 0.01
+}
+]
+},
+{
+"name": "UNINCORPORATED (CLIFTON FPD)",
+"code": "080208",
+"county": "MESA",
+"homeRule": false,
+"rate": 0.0627,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.02
+},
+{
+"type": "PSI",
+"rate": 0.0037
+},
+{
+"type": "FPD",
+"rate": 0.01
+}
+]
+},
+{
+"name": "UNINCORPORATED (DOVE CREEK AD)",
+"code": "580208",
+"county": "DOLORES",
+"homeRule": false,
+"rate": 0.049,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "AD",
+"rate": 0.02
+}
+]
+},
+{
+"name": "UNINCORPORATED (EAGLE RIVER FPD WITHIN EVRTA",
+"code": "440209",
+"county": "EAGLE",
+"homeRule": false,
+"rate": 0.0569,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "MTS",
+"rate": 0.005
+},
+{
+"type": "RTA",
+"rate": 0.005
+},
+{
+"type": "FPD",
+"rate": 0.0079
+}
+]
+},
+{
+"name": "UNINCORPORATED (FREDERICK-FIRESTONE FPD)",
+"code": "030208",
+"county": "WELD",
+"homeRule": false,
+"rate": 0.034,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "FPD",
+"rate": 0.005
+}
+]
+},
+{
+"name": "UNINCORPORATED (IN UTE PASS REGIONAL HSD IN DOUGLAS)",
+"code": "470049",
+"county": "DOUGLAS",
+"homeRule": false,
+"rate": 0.055,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+},
+{
+"type": "HSD",
+"rate": 0.015
+}
+]
+},
+{
+"name": "UNINCORPORATED (IN UTE PASS REGIONAL HSD IN PARK)",
+"code": "540210",
+"county": "PARK",
+"homeRule": false,
+"rate": 0.064,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "HSD",
+"rate": 0.01
+},
+{
+"type": "HSD",
+"rate": 0.015
+}
+]
+},
+{
+"name": "UNINCORPORATED (IN UTE PASS REGIONAL HSD IN TELLER)",
+"code": "430208",
+"county": "TELLER",
+"homeRule": false,
+"rate": 0.054,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "HSD",
+"rate": 0.015
+}
+]
+},
+{
+"name": "UNINCORPORATED (NO RTA)",
+"code": "500209",
+"county": "SAN MIGUEL",
+"homeRule": false,
+"rate": 0.039,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+}
+]
+},
+{
+"name": "UNINCORPORATED (SOUTH ADAMS FPD)",
+"code": "120209",
+"county": "ADAMS",
+"homeRule": false,
+"rate": 0.0525,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0075
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+},
+{
+"type": "FPD",
+"rate": 0.005
+}
+]
+},
+{
+"name": "UNINCORPORATED (WITHIN ASPEN FPD)",
+"code": "570208",
+"county": "PITKIN",
+"homeRule": true,
+"rate": 0.0765,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.031
+},
+{
+"type": "RTA",
+"rate": 0.004
+},
+{
+"type": "MTS",
+"rate": 0.005
+},
+{
+"type": "ECD",
+"rate": 0.0025
+},
+{
+"type": "FPD",
+"rate": 0.005
+}
+]
+},
+{
+"name": "UNINCORPORATED (WITHIN CARBONDALE & RURAL FPD)",
+"code": "570209",
+"county": "PITKIN",
+"homeRule": false,
+"rate": 0.0865,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.031
+},
+{
+"type": "RTA",
+"rate": 0.004
+},
+{
+"type": "MTS",
+"rate": 0.005
+},
+{
+"type": "ECD",
+"rate": 0.0025
+},
+{
+"type": "FPD",
+"rate": 0.015
+}
+]
+},
+{
+"name": "UNINCORPORATED (WITHIN CARBONDALE AND RURAL FPD",
+"code": "240208",
+"county": "GARFIELD",
+"homeRule": false,
+"rate": 0.0565,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "FPD",
+"rate": 0.015
+},
+{
+"type": "ECD",
+"rate": 0.0025
+}
+]
+},
+{
+"name": "UNINCORPORATED (WITHIN LAKE CITY AREA FPD",
+"code": "630208",
+"county": "HINSDALE",
+"homeRule": false,
+"rate": 0.0915,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.05
+},
+{
+"type": "FPD",
+"rate": 0.0125
+}
+]
+},
+{
+"name": "UNINCORPORATED (WTHIN LA VETA FPD)",
+"code": "160208",
+"county": "HUERFANO",
+"homeRule": false,
+"rate": 0.064,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.03
+},
+{
+"type": "FPD",
+"rate": 0.005
+}
+]
+},
+{
+"name": "UNINCORPORATED ARAPAHOE CD ONLY",
+"code": "100208",
+"county": "ARAPAHOE",
+"homeRule": false,
+"rate": 0.0325,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0025
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "UNINCORPORATED EAGLE WITHIN RFRTA",
+"code": "440208",
+"county": "EAGLE",
+"homeRule": false,
+"rate": 0.0525,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "MTS",
+"rate": 0.005
+},
+{
+"type": "RTA",
+"rate": 0.006
+},
+{
+"type": "ECD",
+"rate": 0.0025
+}
+]
+},
+{
+"name": "UNINCORPORATED IN PUEBLO RURAL FPD",
+"code": "020208",
+"county": "PUEBLO",
+"homeRule": false,
+"rate": 0.049,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "FPD",
+"rate": 0.01
+}
+]
+},
+{
+"name": "UNINCORPORATED IN UPPER PINE RIVER FPD",
+"code": "200208",
+"county": "LA PLATA",
+"homeRule": false,
+"rate": 0.069,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.03
+},
+{
+"type": "FPD",
+"rate": 0.01
+}
+]
+},
+{
+"name": "UNINCORPORATED IN UPPER PINE RIVER FPD",
+"code": "480208",
+"county": "ARCHULETA",
+"homeRule": false,
+"rate": 0.079,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.04
+},
+{
+"type": "FPD",
+"rate": 0.01
+}
+]
+},
+{
+"name": "UNINCORPORATED JEFFERSON WITHIN LID",
+"code": "110158",
+"county": "JEFFERSON",
+"homeRule": false,
+"rate": 0.05,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.005
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+},
+{
+"type": "LID",
+"rate": 0.005
+}
+]
+},
+{
+"name": "UNINCORPORATED MONTEZUMA",
+"code": "320206",
+"county": "MONTEZUMA",
+"homeRule": false,
+"rate": 0.033,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "HSD",
+"rate": 0.004
+}
+]
+},
+{
+"name": "UNINCORPORATED UTE AND SOUTH PARK HSD",
+"code": "540209",
+"county": "PARK",
+"homeRule": false,
+"rate": 0.054,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "HSD",
+"rate": 0.015
+}
+]
+},
+{
+"name": "UNINCORPORATED(CORTEZ FPD)",
+"code": "320208",
+"county": "MONTEZUMA",
+"homeRule": false,
+"rate": 0.0384,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "HSD",
+"rate": 0.004
+},
+{
+"type": "FPD",
+"rate": 0.0054
+}
+]
+},
+{
+"name": "UNINCORPORATED(IN HEALTH SERVICES DISTRICT)",
+"code": "540206",
+"county": "PARK",
+"homeRule": false,
+"rate": 0.049,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "HSD",
+"rate": 0.01
+}
+]
+},
+{
+"name": "UNINCORPORATED(OUT OF HEALTH SERVICES DISTRICT)",
+"code": "540208",
+"county": "PARK",
+"homeRule": false,
+"rate": 0.039,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+}
+]
+},
+{
+"name": "VAIL",
+"code": "440060",
+"county": "EAGLE",
+"homeRule": true,
+"rate": 0.094,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.045
+},
+{
+"type": "MTS",
+"rate": 0.005
+},
+{
+"type": "RTA",
+"rate": 0.005
+}
+]
+},
+{
+"name": "VICTOR",
+"code": "430023",
+"county": "TELLER",
+"homeRule": false,
+"rate": 0.069,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.03
+}
+]
+},
+{
+"name": "VILAS",
+"code": "220026",
+"county": "BACA",
+"homeRule": false,
+"rate": 0.029,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+}
+]
+},
+{
+"name": "VONA",
+"code": "260010",
+"county": "KIT CARSON",
+"homeRule": false,
+"rate": 0.029,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+}
+]
+},
+{
+"name": "WALDEN",
+"code": "590018",
+"county": "JACKSON",
+"homeRule": false,
+"rate": 0.079,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.04
+},
+{
+"type": "City",
+"rate": 0.01
+}
+]
+},
+{
+"name": "WALSENBURG",
+"code": "160068",
+"county": "HUERFANO",
+"homeRule": false,
+"rate": 0.089,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.03
+},
+{
+"type": "City",
+"rate": 0.03
+}
+]
+},
+{
+"name": "WALSH",
+"code": "220027",
+"county": "BACA",
+"homeRule": false,
+"rate": 0.059,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "City",
+"rate": 0.03
+}
+]
+},
+{
+"name": "WARD",
+"code": "070073",
+"county": "BOULDER",
+"homeRule": false,
+"rate": 0.07335,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01335
+},
+{
+"type": "City",
+"rate": 0.02
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "WELD/LOCHBUIE RTD ONLY",
+"code": "030159",
+"county": "WELD",
+"homeRule": false,
+"rate": 0.079,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "City",
+"rate": 0.04
+},
+{
+"type": "RTD",
+"rate": 0.01
+}
+]
+},
+{
+"name": "WELLINGTON",
+"code": "060082",
+"county": "LARIMER",
+"homeRule": false,
+"rate": 0.0695,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0105
+},
+{
+"type": "City",
+"rate": 0.03
+}
+]
+},
+{
+"name": "WESTCLIFFE",
+"code": "520009",
+"county": "CUSTER",
+"homeRule": false,
+"rate": 0.079,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.02
+},
+{
+"type": "City",
+"rate": 0.03
+}
+]
+},
+{
+"name": "WESTMINSTER",
+"code": "110142",
+"county": "JEFFERSON",
+"homeRule": true,
+"rate": 0.0875,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.005
+},
+{
+"type": "City",
+"rate": 0.0425
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "WESTMINSTER",
+"code": "120043",
+"county": "ADAMS",
+"homeRule": true,
+"rate": 0.09,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0075
+},
+{
+"type": "City",
+"rate": 0.0425
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "WHEAT RIDGE",
+"code": "110124",
+"county": "JEFFERSON",
+"homeRule": true,
+"rate": 0.08,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.005
+},
+{
+"type": "City",
+"rate": 0.035
+},
+{
+"type": "RTD",
+"rate": 0.01
+},
+{
+"type": "CD",
+"rate": 0.001
+}
+]
+},
+{
+"name": "WHITEWATER (LID)",
+"code": "080044",
+"county": "MESA",
+"homeRule": false,
+"rate": 0.0627,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.02
+},
+{
+"type": "LID",
+"rate": 0.01
+},
+{
+"type": "PSI",
+"rate": 0.0037
+}
+]
+},
+{
+"name": "WIGGINS",
+"code": "150032",
+"county": "MORGAN",
+"homeRule": false,
+"rate": 0.059,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "City",
+"rate": 0.03
+}
+]
+},
+{
+"name": "WILEY",
+"code": "170027",
+"county": "PROWERS",
+"homeRule": false,
+"rate": 0.059,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.02
+}
+]
+},
+{
+"name": "WILLAMSBURG (MAIL VIA FLORENCE)",
+"code": "140050",
+"county": "FREMONT",
+"homeRule": false,
+"rate": 0.054,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.025
+}
+]
+},
+{
+"name": "WINDSOR",
+"code": "030142",
+"county": "WELD",
+"homeRule": true,
+"rate": 0.0655,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "City",
+"rate": 0.0365
+}
+]
+},
+{
+"name": "WINDSOR",
+"code": "060084",
+"county": "LARIMER",
+"homeRule": true,
+"rate": 0.076,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0105
+},
+{
+"type": "City",
+"rate": 0.0365
+}
+]
+},
+{
+"name": "WINTER PARK",
+"code": "530024",
+"county": "GRAND",
+"homeRule": true,
+"rate": 0.112,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.013
+},
+{
+"type": "City",
+"rate": 0.07
+}
+]
+},
+{
+"name": "WOODLAND PARK",
+"code": "040097",
+"county": "EL PASO",
+"homeRule": true,
+"rate": 0.0813,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.0123
+},
+{
+"type": "City",
+"rate": 0.03
+},
+{
+"type": "RTA",
+"rate": 0.01
+}
+]
+},
+{
+"name": "WOODLAND PARK",
+"code": "430026",
+"county": "TELLER",
+"homeRule": true,
+"rate": 0.084,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.03
+},
+{
+"type": "HSD",
+"rate": 0.015
+}
+]
+},
+{
+"name": "WRAY",
+"code": "190017",
+"county": "YUMA",
+"homeRule": false,
+"rate": 0.054,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "City",
+"rate": 0.025
+}
+]
+},
+{
+"name": "YAMPA",
+"code": "280048",
+"county": "ROUTT",
+"homeRule": false,
+"rate": 0.079,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "County",
+"rate": 0.01
+},
+{
+"type": "City",
+"rate": 0.04
+}
+]
+},
+{
+"name": "YUMA",
+"code": "190018",
+"county": "YUMA",
+"homeRule": false,
+"rate": 0.0665,
+"parts": [
+{
+"type": "State",
+"rate": 0.029
+},
+{
+"type": "City",
+"rate": 0.0375
+}
+]
+}
+]
+}
