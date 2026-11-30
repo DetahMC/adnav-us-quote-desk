@@ -1336,7 +1336,7 @@ async function showPreview(out) {
 // ------------------------------------------------------------------ settings (admin)
 const SET_TABS = [['owners', 'Account owners'], ['tax', 'Sales tax'], ['shipping', 'Shipping and packing'], ['company', 'Company and rates'], ['backup', 'Backup']];
 function renderSettings(tab) {
-  const where = SERVER.settings === 'github' ? 'Changes are saved for everyone and kept safely in the GitHub repository.' : SERVER.ok ? 'Changes are saved for everyone on this server. On free hosting, add a GitHub token so they survive restarts (see the README).' : 'This copy of the site has no server, so settings cannot be changed here.';
+  const where = SERVER.settings === 'github' ? 'Changes are saved for everyone and kept safely in the GitHub repository.' : SERVER.ok ? 'Changes are saved for everyone. The free host forgets them when it restarts, so every browser that has used the site keeps a copy and puts them back on its next visit.' : 'This copy of the site has no server, so settings cannot be changed here.';
   app.innerHTML = `<div class="page settings"><div class="qhead"><div class="grow"><div class="eyebrow">Admin</div><h1>Settings</h1></div></div>
     <p class="muted">${esc(where)} They apply to every quote from now on.</p>
     <div class="tabs" role="tablist">${SET_TABS.map(([id, t]) => `<a role="tab" aria-selected="${tab === id}" class="${tab === id ? 'on' : ''}" href="#/settings/${id}">${t}</a>`).join('')}</div>

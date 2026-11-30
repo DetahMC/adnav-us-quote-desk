@@ -1,19 +1,24 @@
 /* US Quote Desk. Calm, dense-enough, easy to scan. One accent colour, plain type,
    generous hit targets for people who do not use computers all day. */
 :root {
-  /* Advanced Navigation brand: navy #101C2E (logo banner and site footer), blue #3E7BF6 (site buttons). */
-  --navy: #101c2e; --navy-2: #1a2a42; --navy-3: #2a3d5c;
-  --ink: #0f1a2a; --ink-2: #435168; --ink-3: #6b7890;
-  --line: #dde3ec; --line-2: #edf1f6; --bg: #f4f6fa; --card: #fff; --tint: #f8fafc;
-  --accent: #3e7bf6; --accent-2: #2559d4; --accent-soft: #ebf2ff; --accent-line: #b8cffc;
-  --ok: #15805a; --ok-soft: #e6f5ee; --ok-line: #b2dec8;
-  --warn: #8f5a00; --warn-soft: #fff5e0; --warn-line: #f0d595;
-  --bad: #c0281f; --bad-soft: #fdeceb; --bad-line: #f2bcb8;
-  --info: #2559d4; --info-soft: #ebf2ff; --info-line: #c4d6fb;
-  --r: 14px; --r-sm: 10px; --pill: 999px;
-  --sh: 0 1px 2px rgba(16, 28, 46, .05), 0 3px 10px rgba(16, 28, 46, .04);
-  --sh-2: 0 12px 36px rgba(16, 28, 46, .14);
-  font: 500 15px/1.5 "Urbanist", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  /* Taken from advancednavigation.com's own stylesheet (adnavrover theme, 30 Nov 2026):
+     --brandColorPrimary #0054A0, --brandColorOceanBlue #3E7BF6, --brandColorSecondary #00B8A1,
+     header navy #101C2E, dark panels #0E1A2A, sand panels #EFEEEB, greys #F6F6F6 / #E5E5E5 / #D7D7D7 / #767676,
+     7px corners, pill buttons, teal-to-blue 125deg gradient on primary buttons, Gilroy type. */
+  --navy: #101c2e; --navy-2: #0e1a2a; --navy-3: #4d576b;
+  --brand: #0054a0; --ocean: #3e7bf6; --teal: #00b8a1; --teal-2: #3c9da2; --sand: #efeeeb;
+  --ink: #0e1a2a; --ink-2: #4d576b; --ink-3: #767676;
+  --line: #e5e5e5; --line-2: #efefef; --bg: #f6f6f6; --card: #fff; --tint: #fafafa;
+  --accent: #0054a0; --accent-2: #003f7a; --accent-soft: #eef4fa; --accent-line: #b7cde3;
+  --ok: #00806f; --ok-soft: #e8f6f3; --ok-line: #a9dcd3;
+  --warn: #8a5a00; --warn-soft: #fdf6e7; --warn-line: #ecd39a;
+  --bad: #b42318; --bad-soft: #fdf0ef; --bad-line: #f0c2bd;
+  --info: #0054a0; --info-soft: #eef4fa; --info-line: #c6d8ea;
+  --grad: linear-gradient(125deg, var(--teal), var(--brand));
+  --r: 7px; --r-sm: 7px; --pill: 500px;
+  --sh: none;
+  --sh-2: 0 18px 40px rgba(14, 26, 42, .16);
+  font: 500 15px/1.55 "Urbanist", "Gilroy", system-ui, "Open Sans", "Helvetica Neue", sans-serif;
   color: var(--ink); -webkit-font-smoothing: antialiased;
 }
 * { box-sizing: border-box; }
@@ -492,14 +497,9 @@ dialog#preview::backdrop { background: rgba(15, 27, 45, .55); }
 .ft-note { margin: 4px 0 0 24px; font-size: 12.5px; color: var(--ink-3); }
 @media (max-width: 640px) { .ft-folders { margin-left: 0; } .ft-node { padding-left: calc(var(--lvl) * 8px); } }
 
-/* Color refresh (advancednavigation.com: deep navy, bright blue, white) */
-header.top { background: linear-gradient(90deg, var(--navy) 0%, var(--navy) 40%, #18305a 100%); box-shadow: inset 0 -3px 0 #3e7bf6; }
-body { background: linear-gradient(180deg, #e8eef8 0, var(--bg) 360px) no-repeat, var(--bg); }
+/* Section titles in navy. */
 .card-hd h2 { color: var(--navy); }
-.btn.primary { background: linear-gradient(180deg, #4b86f8, #2f6bea); border-color: #2f6bea; }
-.btn.primary:hover { background: linear-gradient(180deg, #5a91fa, #3a74ef); }
 .ft-folders > li .ft-note, .ft-note { text-align: left; }
-.qhead h1 { color: var(--navy); }
 
 /* Evidence: what the customer's documents say, word for word, next to the question. */
 .evid { margin: 10px 0 4px; border: 1px solid var(--line-2); border-left: 3px solid #6b8bb8; border-radius: 10px; background: #f6f9fd; padding: 8px 12px; }
@@ -522,3 +522,109 @@ body { background: linear-gradient(180deg, #e8eef8 0, var(--bg) 360px) no-repeat
 ol.do { margin: 0 0 16px; padding-left: 20px; display: grid; gap: 12px; }
 ol.do li.did > b::after { content: " ✓"; color: var(--ok, #1f7a4d); }
 ol.do .row-btns { margin-top: 8px; }
+
+
+/* =====================================================================
+   Brand pass (30 Nov). Flat white cards on a neutral grey page, navy
+   panels with the site's one cut corner, teal-to-blue primary buttons,
+   navy for anything selected. No tinted shadows, no glows.
+   ===================================================================== */
+body { background: var(--bg); }
+h1 { font-weight: 700; letter-spacing: -.015em; }
+h2 { font-weight: 700; font-size: 17px; }
+a { color: var(--brand); }
+
+.top { background: var(--navy); box-shadow: none; border-bottom: 1px solid rgba(255,255,255,.06); }
+.top-nav a { color: #b9c2cf; font-weight: 600; }
+.top-nav a.on { border-bottom-color: var(--teal); }
+
+.btn { border-color: #d7d7d7; font-weight: 700; transition: filter .2s linear, background .15s, border-color .15s; }
+.btn:hover { border-color: var(--ink-3); background: #fff; }
+.btn.primary { background: var(--grad); border: 0; box-shadow: none; padding-left: 22px; padding-right: 22px; }
+.btn.primary:hover { background: var(--grad); filter: brightness(115%); }
+.btn.primary[disabled], .btn.primary:disabled { background: #d7d7d7; color: #fff; filter: none; opacity: 1; }
+.btn.link { color: var(--brand); text-decoration-color: var(--accent-line); }
+
+/* Home: a navy panel with the cut corner, like the site's info cards. */
+.hero { border-radius: 0 21px 0 0; background: var(--navy-2); padding: 44px 44px 100px; }
+.hero::after { content: ''; position: absolute; inset: 0; background: linear-gradient(125deg, transparent 55%, rgba(0,184,161,.16) 78%, rgba(0,84,160,.38)); pointer-events: none; }
+.hero .kicker { color: var(--teal); letter-spacing: .16em; }
+.hero h1 { font-weight: 700; font-size: 38px; }
+.hero p { color: #c3cad5; }
+.start { border-radius: var(--r); box-shadow: 0 10px 30px rgba(14,26,42,.10); }
+.start:hover { border-color: var(--brand); }
+.start.primary-start { border: 1px solid var(--line); border-top: 4px solid var(--teal); }
+.start.drop { border-style: dashed; border-color: #c9c9c9; }
+.start-ico { background: var(--grad); border-radius: 7px; }
+.start-ico.alt { background: var(--navy); }
+.recent-row, .empty, .loading-card { border-radius: var(--r); box-shadow: none; }
+.recent-row:hover { border-color: var(--brand); }
+
+/* Quote header: navy band with the cut corner, the stepper attached beneath it. */
+.qhead { background: var(--navy-2); color: #fff; padding: 26px 28px 22px; margin-bottom: 0; border-radius: 0 21px 0 0; align-items: center; }
+.qhead h1 { color: #fff; font-size: 30px; }
+.qhead .eyebrow { color: var(--teal); letter-spacing: .12em; font-weight: 700; }
+.qhead .saved { color: #b9c2cf; }
+.qhead .saved svg { color: var(--teal); }
+.stepper ol { border-radius: 0 0 var(--r) var(--r); border-top: 0; box-shadow: none; padding: 0; gap: 0; }
+.stepper li a { border-radius: 0; padding: 14px 12px; border-bottom: 3px solid transparent; }
+.stepper li a:hover { background: var(--tint); }
+.stepper .dot { width: 26px; height: 26px; border: 1.5px solid #c9c9c9; font-weight: 700; }
+.stepper li.done .dot { background: var(--teal); border-color: var(--teal); }
+.stepper li.current a { background: #fff; border-bottom-color: var(--brand); }
+.stepper li.current .dot { background: var(--navy); border-color: var(--navy); box-shadow: none; }
+.stepper li.current .lbl b { color: var(--navy); }
+.stepper li.attention .dot { background: #fff; border-color: #d9a23a; }
+.stepper-mobile .bar i { background: var(--grad); }
+
+.layout { margin-top: 22px; }
+.card, .task { border-radius: var(--r); box-shadow: none; border-color: var(--line); }
+.card-hd { padding: 18px 22px 0; }
+.card-bd { padding: 14px 22px 22px; }
+.card .lead { padding: 4px 22px 0; }
+.sub-head, .eyebrow { letter-spacing: .1em; }
+
+/* Selected things are navy, not bright blue. */
+.seg { background: #efefef; }
+.seg button.on { background: var(--navy); box-shadow: none; }
+.choice { border-radius: var(--r); }
+.choice.on { border-color: var(--navy); background: #fff; box-shadow: 0 0 0 1px var(--navy) inset; }
+.q.open { background: transparent; border-left: 3px solid var(--teal); }
+input, select, textarea { border-color: #d7d7d7; border-radius: var(--r); }
+input:hover, select:hover, textarea:hover { border-color: #b5b5b5; }
+input:focus, select:focus, textarea:focus { border-color: var(--brand); box-shadow: 0 0 0 3px rgba(0, 84, 160, .14); }
+input[type=checkbox], input[type=radio] { accent-color: var(--navy); }
+
+/* Notes: a coloured rule on the left, not a full coloured box. */
+.note { border-radius: var(--r); border-width: 0 0 0 3px; }
+.note.info { background: var(--info-soft); border-color: var(--brand); color: var(--ink); }
+.note.ok { background: var(--ok-soft); border-color: var(--teal); color: var(--ink); }
+.note.warn { background: var(--warn-soft); border-color: #d9a23a; color: #4a3200; }
+.note.bad { background: var(--bad-soft); border-color: var(--bad); color: #5c140e; }
+
+/* Running total: the one dark card on the page. */
+.side .card.total { background: var(--navy-2); color: #fff; border-color: var(--navy-2); border-radius: 0 21px 0 0; }
+.side .card.total .muted, .side .card.total small { color: #9aa5b5 !important; }
+.side .card.total .amt { font-weight: 700; }
+.side .card.total .sum td { border-top-color: rgba(255,255,255,.1); }
+.side .card.total .spinner { border-color: rgba(255,255,255,.25); border-top-color: var(--teal); }
+.tabs a.on { color: var(--navy); border-bottom-color: var(--teal); }
+.path { background: var(--navy-2); border-radius: var(--r); }
+.task.current { border-color: var(--navy); }
+.task-n { border-radius: 50%; }
+.task.done .task-n { background: var(--teal); border-color: var(--teal); color: #fff; }
+.task.current .task-n { background: var(--navy); border-color: var(--navy); color: #fff; }
+.appr, .owner-row { border-radius: var(--r); }
+.appr.done { background: var(--ok-soft); border-color: var(--ok-line); }
+.step-nav { border-top-color: #d7d7d7; }
+.task.current .task-n { box-shadow: none; }
+header.top { background: var(--navy); box-shadow: none; }
+.card-bd > .lead, .card-bd .lead { padding: 0 0 12px; }
+.deal { border-radius: var(--r); border-width: 1px; }
+.deal:hover { border-color: var(--ink-3); }
+.deal.on { border-color: var(--navy); box-shadow: 0 0 0 1px var(--navy) inset; background: #fff; }
+.deal-ico { border-radius: var(--r); }
+.deal.on .deal-ico { background: var(--navy); }
+.evid { border-radius: var(--r); background: var(--tint); border-left-color: var(--navy-3); }
+.chip, .pill, .badge { border-radius: var(--pill); }
+.settings > .qhead + p { margin-top: 14px; }
