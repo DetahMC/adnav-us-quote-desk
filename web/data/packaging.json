@@ -152,7 +152,7 @@
    }
   },
   "small-cables": {
-   "label": "Cables for Motus, Air Data Unit, Spatial Dual, Certus",
+   "label": "Small cables",
    "ranges": [
     [
      1,
@@ -179,7 +179,7 @@
    "per": 30
   },
   "large-cables": {
-   "label": "Cables for Subsonus and GNSS Compass",
+   "label": "Large cables",
    "ranges": [
     [
      1,

@@ -356,7 +356,7 @@ test('[Shipping guide] Every quantity 1 to 30 of every item group packs exactly 
     for (let i = 1; i <= 6; i++) assert.equal(b[head[i]] || 0, r[i], `${r[0]} ${head[i]}`);
   }
   for (const r of g.Accessories.slice(1)) {
-    const part = /^(Small cables|Cables for Motus)/.test(r[0]) ? 'CABLE-CM-UNT-3M' : 'GC-POE-CABLE-20M';
+    const part = /^Small cables/.test(r[0]) ? 'CABLE-CM-UNT-3M' : 'GC-POE-CABLE-20M';
     for (const qty of [r[2], r[3]]) {
       const b = Object.fromEntries(packOrder([{ part, qty }]).boxes.map((x) => [x.box, x.count]));
       assert.deepEqual([b.Small || 0, b.Medium || 0, b.Large || 0], [r[4], r[5], r[6]], `${r[0]} x ${qty}`);
