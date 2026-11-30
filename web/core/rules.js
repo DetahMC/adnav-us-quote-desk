@@ -62,6 +62,9 @@ export function evaluate(q0) {
   const lineCount = calc.lines.length;
   if (!lineCount) blockers.push({ field: 'lines', text: 'Add at least one item.' });
   for (const l of calc.lines) if (!l.ok) blockers.push({ field: `line-${l.index}`, text: `${l.part}: ${l.check}` });
+  // Template 1.1: "[Description from the datasheet, including what is in the kit]". A part number is never used in its place.
+  for (const l of calc.lines) if (l.ok && !String(l.desc || '').trim()) blockers.push({ field: `line-${l.index}`, text: `Description for ${l.part}: type it from the datasheet` });
+  for (const l of calc.lines) if (l.ok && /-EK$|-EK-/.test(l.part) && !String(((q.lines || [])[l.index] || {}).desc || '').trim()) questions.push({ field: `line-${l.index}`, text: `Description for ${l.part}: the template asks for what is in the kit. Add it from the datasheet (the quote now says "${l.desc}").` });
   // Answers with legal or pricing effect are never assumed. Each one is the
   // salesperson's own, and the documents are shown next to it as evidence.
   const evd = dealEvidence(q0);
@@ -131,6 +134,8 @@ export function evaluate(q0) {
   if ((Number(q.rates && q.rates.validityDays) || 30) > 30) approvals.push({ who: 'Finance', what: `Price validity of ${q.rates.validityDays} days (longer than the standard 30)` });
   if (q.terms === 'agreed' && !q.agreedTerms) blockers.push({ field: 'agreedTerms', text: 'Name, revision and date of the agreed terms (Leah Hess confirms)' });
   if (q.terms === 'customer') {
+    // Template Option 3 placeholder "[customer terms, revision and date]": filled from their document, never made up.
+    if (!String(q.customerTermsDoc || '').trim()) blockers.push({ field: 'customerTermsDoc', text: 'Their terms: name, revision and date, as written on their document' });
     // Filing Guide step 5: the terms check goes to BD Operations (usasales@adnav.us since 30 Nov 2026). The review email
     // asks for it, so it needs no separate step. Exceptions, when they come back,
     // go in the quote; a half-typed exception never does.

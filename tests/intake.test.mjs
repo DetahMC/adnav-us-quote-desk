@@ -156,7 +156,9 @@ test('duty-free quote from an email: no reference to a duties line anywhere, rea
   const out = await buildPackage(q, env);
   assert.deepEqual(out.leftovers, []);
   assert.doesNotMatch(out.quoteText, /charged on the Duties and Tariffs line/);
-  assert.match(out.quoteText, /Under the duty-free entry noted in Section 1, they are not charged/);
+  // Price calculator wording (Quote Calculator C54) on the duties row; template sentences that say duties are charged are removed.
+  assert.match(out.quoteText, /Duties and Tariffs \([^|]*\| Not charged: duty-free entry under DFARS 252\.225-7013/);
+  assert.doesNotMatch(out.quoteText, /are paid by|total reduces to|Under the duty-free entry noted/);
   assert.match(out.quoteText, /Certus Mini A/);
   assert.match(out.quoteText, /\(520\) 555-0188/);
   assert.match(out.quoteText, /Accepted for and on behalf of Orbital Test Co/);

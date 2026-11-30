@@ -92,12 +92,12 @@ test('[Policy §4] Duties and tariffs at 14.3% of the equipment subtotal only, a
     assert.match(text, /Duties and Tariffs \(14\.3% of Equipment Subtotal; not applied to tax or shipping\)/, term);
   }
 });
-test('[Policy §4] Defense quotes offer the DFARS 252.225-7013 duty-free route; with it flowed down the duties line comes off', async () => {
+test('[Policy §4, calculator C54] Defense quotes offer the DFARS 252.225-7013 duty-free route; with it flowed down the duties row reads the calculator wording', async () => {
   const offer = await build('defense');
   assert.match(offer.text, /Duty-free entry under DFARS 252\.225-7013: the duties and tariffs shown above can be eliminated/);
   const df = await build('dutyfree', { dutyFree: true, flowdownsOn: true, flowdowns: 'Flowdowns noted: DFARS 252.225-7013.' });
   assert.equal(df.ev.calc.duties, 0);
-  assert.doesNotMatch(df.text, /Duties and Tariffs \(14\.3%/);
+  assert.match(df.text, /Duties and Tariffs \(14\.3%[^|]*\| Not charged: duty-free entry under DFARS 252\.225-7013/);
 });
 test('[Policy §4, Sean 30 Nov] Commercial quotes carry no DFARS, FAR, DPAS or flowdown wording', async () => {
   const { text } = await build('commercial', { dealType: 'commercial' });

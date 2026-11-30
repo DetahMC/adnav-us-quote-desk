@@ -15,6 +15,8 @@ const kids = (n, name) => Array.from(n.childNodes || []).filter((c) => c.nodeTyp
 const all = (n, name) => Array.from(n.getElementsByTagNameNS(W, name));
 const text = (n) => all(n, 't').map((t) => t.textContent).join('');
 const remove = (n) => n && n.parentNode && n.parentNode.removeChild(n);
+const DUTY_FREE_CELL = 'Not charged: duty-free entry under DFARS 252.225-7013'; // price calculator, Quote Calculator C54
+
 function isRed(r) {
   const rPr = kids(r, 'rPr')[0];
   const c = rPr && kids(rPr, 'color')[0];
@@ -77,7 +79,7 @@ export function paymentText(term) {
 }
 export function deliveryHeader(q) {
   if (q.deliveryTerm === 'FCA') return 'FCA (Incoterms 2020), Advanced Navigation Corp., Huntsville, Alabama';
-  if (q.deliveryTerm === 'DAP') return ['DAP (Incoterms 2020)', namedPlace(q)].filter(Boolean).join(', ');
+  if (q.deliveryTerm === 'DAP') return ['DAP (Incoterms 2020)', destination(q)].filter(Boolean).join(', '); // price calculator C51: city and state; Section 3 names the full place
   return ['CPT (Incoterms 2020)', destination(q)].filter(Boolean).join(', ');
 }
 export function namedPlace(q) { return [q.shipTo.street.join(', '), destination(q), q.shipTo.zip].filter(Boolean).join(', '); }
@@ -218,10 +220,11 @@ export function fillTemplate(doc, header, q, ev, opts = {}) {
       }
     }
     if (q.dutyFree) {
-      const r = rs.find((x) => text(x).includes('Import duties and tariffs are shown as a separate line and are paid by '));
-      if (r) {
-        setText(r, text(r).replace('Import duties and tariffs are shown as a separate line and are paid by ', 'Import duties and tariffs are not charged: duty-free entry under DFARS 252.225-7013 applies'));
-        const next = r.nextSibling; if (next && isRed(next)) remove(next);
+      // Duty-free entry: nothing is charged for duties, so drop "and are paid by [customer]" (removal only, Sean 30 Nov 2026: no new quote wording).
+      const i = rs.findIndex((x) => text(x).includes('Import duties and tariffs are shown as a separate line and are paid by '));
+      if (i >= 0) {
+        setText(rs[i], text(rs[i]).replace('Import duties and tariffs are shown as a separate line and are paid by ', 'Import duties and tariffs are shown as a separate line.'));
+        for (let j = i + 1; j < rs.length && j <= i + 2; j++) { const t = text(rs[j]); if (isRed(rs[j]) || t === '[customer]') { remove(rs[j]); continue; } if (t.startsWith('.')) { setText(rs[j], t.slice(1)); break; } }
       }
     }
     if (!(calc.taxConfirmed !== null && calc.taxConfirmed > 0)) {
@@ -258,7 +261,7 @@ export function fillTemplate(doc, header, q, ev, opts = {}) {
     const t = text(tr);
     const val = (v) => resolveRed(tr, (x) => (x.startsWith('[$0.00') ? v : (x === '[CPT or DAP]' ? q.deliveryTerm : (x === '[destination]' ? dest : (x === '[60]' ? String(calc.paymentDays) : undefined)))));
     if (t.startsWith('Equipment Subtotal')) val(money(calc.subtotal));
-    else if (t.startsWith('Duties and Tariffs')) { if (q.dutyFree) remove(tr); else { replaceInRuns(tr, '14.3%', rate); val(money(calc.duties)); } }
+    else if (t.startsWith('Duties and Tariffs')) { replaceInRuns(tr, '14.3%', rate); val(q.dutyFree ? DUTY_FREE_CELL : money(calc.duties)); }
     else if (t.startsWith('Sales or Use Tax')) { if (calc.taxConfirmed !== null && calc.taxConfirmed > 0) val(money(calc.tax)); else remove(tr); }
     else if (t.startsWith('Shipping,')) { if (isFCA) remove(tr); else val(money(calc.shippingQuoted)); }
     else if (t.startsWith('Cost of Money')) { if (calc.costOfMoney > 0) val(money(calc.costOfMoney)); else remove(tr); }
@@ -274,14 +277,16 @@ export function fillTemplate(doc, header, q, ev, opts = {}) {
   const dfP = findPara(blocks, /^Duty-free entry under DFARS/);
   const taxP = findPara(blocks, /^Sales and use tax: prices exclude/);
   if (q.dutyFree) {
+    // The price calculator's own wording for the duties row ("Copy into the bid template", cell C54) fills the row.
+    // Sentences that would say duties are charged are removed, never reworded.
     remove(dutyP);
-    // Section 3 must not point at a Duties and Tariffs line that duty-free entry removed.
     const impP = findPara(blocks, /^Import\. Advanced Navigation Corp\. is the importer of record/);
-    if (impP) replaceInRuns(impP, 'These are charged on the Duties and Tariffs line of this quotation.', `Under the duty-free entry noted in Section 1, they are not charged on this quotation; if duty-free entry does not apply, they are added at ${rate} of the equipment subtotal.`);
+    if (impP) replaceInRuns(impP, ' These are charged on the Duties and Tariffs line of this quotation.', '');
     if (dfP) {
-      const rs = runs(dfP);
-      setText(rs[0], `Duty-free entry under DFARS 252.225-7013: duties and tariffs are not charged on this quotation because ${cust}'s prime contract with the United States Government includes DFARS 252.225-7013 (Duty-Free Entry), flowed down into the purchase order issued to Advanced Navigation Corp. The clause must be incorporated into our purchase order, and the required duty-free entry certificates and customs documentation must be used at import. If it is not, duties and tariffs of ${rate} of the equipment subtotal will be added.`);
-      for (const r of rs.slice(1)) remove(r);
+      resolveRed(dfP, generic);
+      // The line is already not charged, so the closing "If applied, ... the total reduces to" sentence is removed.
+      const rs = runs(dfP); const i = rs.findIndex((r) => text(r).includes(' If applied, the Duties and Tariffs line is removed'));
+      if (i >= 0) { setText(rs[i], text(rs[i]).slice(0, text(rs[i]).indexOf(' If applied, the Duties and Tariffs line is removed'))); for (const r of rs.slice(i + 1)) remove(r); }
     }
   } else {
     if (dutyP) {
@@ -360,7 +365,7 @@ export function fillTemplate(doc, header, q, ev, opts = {}) {
     }
     if (q.terms === 'customer') {
       if (keep4) replaceInRuns(p, 'exceptions in Section 4', `exceptions in ${secRef(4)}`);
-      else replaceInRuns(p, ' with the exceptions in Section 4.', ', without exceptions.');
+      else replaceInRuns(p, ' with the exceptions in Section 4.', '.'); // no exceptions: the phrase is removed, never reworded
     }
     replaceInRuns(p, '  ', ' ');
   }
@@ -424,7 +429,7 @@ export function fillTemplate(doc, header, q, ev, opts = {}) {
     const sc = q.secondContact || {};
     const amLine = [am.name, am.title, am.email, am.phone].filter(Boolean).join(', ');
     const scLine = [sc.name, sc.title, sc.email].filter(Boolean).join(', ');
-    resolveRed(p1, () => amLine || 'BD Operations, sales@adnav.us');
+    resolveRed(p1, () => amLine || 'BD Operations, usasales@adnav.us');
     if (scLine) resolveRed(p2, () => scLine); else remove(p2);
   }
   // Renumber 6 and 7 after optional sections.

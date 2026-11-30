@@ -107,8 +107,8 @@ test('DAP, confirmed tax, Net 60 with cost of money, fee, volume price, duty-fre
   q.dutyFree = true;
   const out2 = await buildPackage(q, env);
   assert.equal(out2.ev.calc.duties, 0);
-  assert.doesNotMatch(out2.quoteText, /Duties and Tariffs \(/);
-  assert.match(out2.quoteText, /duties and tariffs are not charged on this quotation/);
+  assert.match(out2.quoteText, /Duties and Tariffs \([^|]*\| Not charged: duty-free entry under DFARS 252\.225-7013/);
+  assert.ok(out2.quoteText.includes(money(out2.ev.calc.total)));
 });
 
 test('Customer terms, prototype, budgetary, flowdowns: full bid with renumbered sections', async () => {
@@ -234,14 +234,18 @@ test('Filing: new customer, existing customer and revision of a filed request', 
   assert.match(out.filing.steps.join(' '), /exemption certificate in the customer folder "Leidos"/);
 });
 
-test('Customer terms never stop the quote, and never carry a placeholder exception', async () => {
+test('Customer terms: the quote names their document as written and never makes up wording', async () => {
   const q = base();
   q.terms = 'customer'; q.customerTermsDoc = '';
-  let ev = evaluate(q);
+  // Template Option 3 needs "[customer terms, revision and date]": the site never invents it (Sean, 30 Nov 2026: no new quote wording).
+  assert.ok(evaluate(q).blockers.some((b) => /Their terms: name, revision and date/.test(b.text)));
+  q.customerTermsDoc = 'Leidos Terms LT-4 Rev C, 1 June 2026';
+  const ev = evaluate(q);
   assert.ok(!ev.blockers.some((b) => /terms|exception/i.test(b.text)), ev.blockers.map((b) => b.text).join('; '));
   let out = await buildPackage(q, env);
-  assert.match(out.quoteText, /offered under Leidos Long Beach's terms and conditions supplied with the request, without exceptions\./);
-  assert.doesNotMatch(out.quoteText, /Exceptions to customer terms|To be (completed|confirmed)/);
+  // No exceptions yet: the template phrase "with the exceptions in Section 4" is removed, not reworded.
+  assert.match(out.quoteText, /This quotation is offered under Leidos Terms LT-4 Rev C, 1 June 2026\. Where those terms do not address a matter/);
+  assert.doesNotMatch(out.quoteText, /Exceptions to customer terms|To be (completed|confirmed)|without exceptions|supplied with the request/);
   q.exceptions = [{ clause: '9 Warranty', change: '', reason: '' }];
   assert.ok(evaluate(q).blockers.some((b) => /clause, the change/.test(b.text)), 'a half-typed exception is caught');
   q.exceptions = [{ clause: '9 Warranty', change: 'Our warranty applies', reason: 'Commercial item' }];
