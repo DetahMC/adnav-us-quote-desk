@@ -1493,8 +1493,8 @@ function renderSettings(tab) {
   app.innerHTML = `<div class="page settings"><div class="qhead"><div class="grow"><div class="eyebrow">Admin</div><h1>Settings</h1></div></div>
     <p class="muted">${esc(where)} They apply to every quote from now on.</p>
     <div class="tabs" role="tablist">${SET_TABS.map(([id, t]) => `<a role="tab" aria-selected="${tab === id}" class="${tab === id ? 'on' : ''}" href="#/settings/${id}">${t}</a>`).join('')}</div>
-    <div class="settings-body">${({ owners: setOwners, tax: setTax, shipping: setShipping, company: setCompany, backup: setBackup }[tab] || setOwners)()}</div>
-    ${SERVER.version ? `<p class="small muted" style="margin-top:18px">Site version ${esc(SERVER.version)}</p>` : ''}</div>`;
+    <p class="small muted">${SERVER.version ? `Site version ${esc(SERVER.version)}. ` : ''}The site updates itself within a few minutes of every change pushed to GitHub.</p>
+    <div class="settings-body">${({ owners: setOwners, tax: setTax, shipping: setShipping, company: setCompany, backup: setBackup }[tab] || setOwners)()}</div></div>`;
 }
 function setOwners() {
   const os = CFG.owners || [];

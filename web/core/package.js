@@ -28,8 +28,7 @@ const MIME = {
   pdf: 'application/pdf',
   eml: 'message/rfc822',
 };
-// Characters SharePoint or Office refuse in names (& is allowed, so legal names like AT&T stay as written).
-export const safe = (s) => String(s || '').replace(/[\\/:*?"<>|#%~{}]+/g, '-').replace(/\s+/g, ' ').trim().replace(/\.+$/, '');
+export const safe = (s) => String(s || '').replace(/[\\/:*?"<>|#%~&{}]+/g, '-').replace(/\s+/g, ' ').trim().replace(/\.+$/, '');
 const tag = (s) => safe(s).replace(/[\s-]+/g, '');
 
 export function fileNames(q) {
