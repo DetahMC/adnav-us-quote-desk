@@ -64,6 +64,9 @@ export function evaluate(q0) {
   for (const l of calc.lines) if (!l.ok) blockers.push({ field: `line-${l.index}`, text: `${l.part}: ${l.check}` });
   // Template 1.1: "[Description from the datasheet, including what is in the kit]". A part number is never used in its place.
   for (const l of calc.lines) if (l.ok && !String(l.desc || '').trim()) blockers.push({ field: `line-${l.index}`, text: `Description for ${l.part}: type it from the datasheet` });
+  // Policy section 2: the volume price counts units of the same item on one purchase order, so one part split over lines is flagged.
+  { const seen = {}; for (const l of calc.lines) if (l.part) seen[l.part] = (seen[l.part] || 0) + 1;
+    for (const [p, n] of Object.entries(seen)) if (n > 1) questions.push({ field: 'lines', text: `${p} is on ${n} lines. Put it on one line with the total quantity, so the volume price and packing count it once.` }); }
   for (const l of calc.lines) if (l.ok && /-EK$|-EK-/.test(l.part) && !String(((q.lines || [])[l.index] || {}).desc || '').trim()) questions.push({ field: `line-${l.index}`, text: `Description for ${l.part}: the template asks for what is in the kit. Add it from the datasheet (the quote now says "${l.desc}").` });
   // Answers with legal or pricing effect are never assumed. Each one is the
   // salesperson's own, and the documents are shown next to it as evidence.
