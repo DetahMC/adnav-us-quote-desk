@@ -197,6 +197,22 @@ export function calculate(q) {
       taxConfirmed = round2(itemTax + (ship + Math.max(0, dutyNotInItems)) * t.rate);
     }
   }
+  // Arizona cities that tax only part of a single expensive item at the full city rate (ADOR remote
+  // seller rate table, "Retail Sales-Single Item ... Over $X"): city rate on the first $X of each item,
+  // the reduced rate above it. Shipping and duties not in the item price are taxed at the full rate.
+  const az = t.status === 'calculated' && typeof t.rate === 'number' ? t.azSingleItem : null;
+  if (az && typeof az.over === 'number') {
+    const dutyShare = t.dutiesTaxable === false ? 0 : (q.dutyFree ? 0 : dutyRate);
+    let itemTax = 0;
+    for (const l of lines) {
+      const qty = l.qty || 0; if (!qty || !l.ext) continue;
+      const p = (l.ext / qty) * (1 + dutyShare);
+      itemTax += qty * ((t.rate - az.cityRate) * p + az.cityRate * Math.min(p, az.over) + az.overRate * Math.max(p - az.over, 0));
+    }
+    const ship = t.shippingTaxable ? shippingQuoted : 0;
+    const dutyNotInItems = (t.dutiesTaxable === false || q.dutyFree) ? 0 : duties - lines.reduce((a, l) => a + (l.ext || 0) * dutyShare, 0);
+    taxConfirmed = round2(itemTax + (ship + Math.max(0, dutyNotInItems)) * t.rate);
+  }
   const tax = taxConfirmed ?? 0; // 0 when the standard tax wording is used
   const days = paymentDays(q.paymentTerms);
   const comRate = num(rates.costOfMoneyRate);

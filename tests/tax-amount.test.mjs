@@ -26,3 +26,11 @@ test('Tennessee: a cheap item is taxed at the full rate', () => {
   assert.ok(c.lines[0].unit < 1600);
   assert.equal(c.taxConfirmed, Math.round(c.subtotal * 0.0975 * 100) / 100);
 });
+test('Arizona: city tax at the full rate only on the first part of each single item (Phoenix: 2.8% to $14,338, 2% above)', () => {
+  const az = { cityRate: 0.028, over: 14338, overRate: 0.02 };
+  const c = calculate(q({ status: 'calculated', rate: 0.091, shippingTaxable: true, dutiesTaxable: true, azSingleItem: az }, [{ part: 'CERTUS', qty: 1, desc: '' }], { lines: [{ part: 'CERTUS', qty: 1, desc: '', specialPrice: 20000, approver: 'Troy Spier' }] }));
+  const p = c.lines[0].unit;
+  assert.equal(p, 20000);
+  const want = Math.round((0.063 * p + 0.028 * 14338 + 0.02 * (p - 14338) + 100 * 0.091) * 100) / 100;
+  assert.equal(c.taxConfirmed, want);
+});

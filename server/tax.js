@@ -8,7 +8,7 @@
 //   3. Official state tables applied to the county the US Census Bureau places
 //      the address in: Florida DR-15DSS, Pennsylvania, New York Publication 718.
 //      Also by county and incorporated city (server/local-tables.js): South Carolina ST-575,
-//      Virginia Tax locality table, Mississippi, Idaho and Hawaii (state rate plus the
+//      Virginia Tax locality table, Arizona remote seller tables, Mississippi, Idaho and Hawaii (state rate plus the
 //      cities and counties those states list with their own tax).
 //   4. Streamlined Sales Tax member states' own rate and boundary files (server/sst.js):
 //      every street address range with its county, city and special districts.
@@ -42,7 +42,7 @@ const NO_SALES_TAX = { DE: 'Delaware', NH: 'New Hampshire', OR: 'Oregon', MT: 'M
 const NO_TAX_WHY = { MT: 'Montana has no state sales tax. Its local resort taxes apply only to sales by businesses located in the resort community (MCA 7-6-1503), not to goods shipped in from Alabama.' };
 // The state's own rate lookup, for the salesperson when a rate cannot be confirmed. Each link checked 30 Nov 2026.
 export const OFFICIAL_LOOKUP = {
-  AL: 'https://www.revenue.alabama.gov/sales-use/tax-rates/', CA: 'https://maps.cdtfa.ca.gov/', FL: 'https://floridarevenue.com/taxes/taxesfees/Pages/discretionary.aspx',
+  AL: 'https://www.revenue.alabama.gov/sales-use/tax-rates/', AZ: 'https://azdor.gov/business/transaction-privilege-tax/tax-rate-table', CA: 'https://maps.cdtfa.ca.gov/', FL: 'https://floridarevenue.com/taxes/taxesfees/Pages/discretionary.aspx',
   GA: 'https://dor.georgia.gov/sales-tax-rates-general', ID: 'https://tax.idaho.gov/taxes/sales-use/sales-tax/local-sales-tax/city-sales-tax/', SC: 'https://dor.sc.gov/sales-use-tax-index/local-sales-taxes', VA: 'https://www.tax.virginia.gov/sales-tax-rate-and-locality-code-lookup', HI: 'https://tax.hawaii.gov/geninfo/countysurcharge/', IL: 'https://mytax.illinois.gov/_/',
   KS: 'https://www.ksrevenue.gov/atrl.html', MN: 'https://www.revenue.state.mn.us/sales-tax-rate-calculator', MS: 'https://www.dor.ms.gov/business/sales-tax-rates',
   NC: 'https://www.ncdor.gov/taxes-forms/sales-and-use-tax/sales-and-use-tax-rates-other-information', NM: 'https://www.tax.newmexico.gov/governments/gross-receipts-location-code-and-tax-rate-map/',
@@ -101,7 +101,7 @@ function newYork(geo) {
 }
 
 async function census(addr) {
-  const qs = new URLSearchParams({ street: addr.line1, city: addr.city, state: addr.state, zip: addr.zip.slice(0, 5), benchmark: 'Public_AR_Current', vintage: 'Current_Current', layers: 'Counties,Incorporated Places', format: 'json' });
+  const qs = new URLSearchParams({ street: addr.line1, city: addr.city, state: addr.state, zip: addr.zip.slice(0, 5), benchmark: 'Public_AR_Current', vintage: 'Current_Current', layers: 'Counties,Incorporated Places,Federal American Indian Reservations', format: 'json' });
   let r = await get('https://geocoding.geo.census.gov/geocoder/geographies/address?' + qs);
   let m = r.body?.result?.addressMatches;
   if (r.ok && (!m || !m.length) && addr.zip) { // a wrong ZIP is the most common error: retry without it
@@ -114,7 +114,8 @@ async function census(addr) {
   const row = m[0];
   const county = row.geographies?.Counties?.[0];
   const place = row.geographies?.['Incorporated Places']?.[0];
-  return { found: true, unique: m.length === 1, matched: row.matchedAddress, zip: row.addressComponents?.zip, state: row.addressComponents?.state, countyFips: county?.GEOID, county: county?.NAME, place: place?.NAME || '', placeFips: place?.GEOID ? String(place.GEOID).slice(2) : '' };
+  const resv = row.geographies?.['Federal American Indian Reservations']?.[0];
+  return { found: true, unique: m.length === 1, reservation: resv?.NAME || '', matched: row.matchedAddress, zip: row.addressComponents?.zip, state: row.addressComponents?.state, countyFips: county?.GEOID, county: county?.NAME, place: place?.NAME || '', placeFips: place?.GEOID ? String(place.GEOID).slice(2) : '' };
 }
 
 async function california(addr) {
@@ -270,7 +271,7 @@ async function resolve(addr, date) {
   }
   let tableBlock = null;
   if (geo?.found && geo.countyFips?.startsWith(STATE_FIPS[addr.state])) {
-    const t = localTable(addr.state, geo);
+    const t = localTable(addr.state, geo, addr);
     if (t?.block) { tableBlock = t.block; if (t.lookup) base.officialLookup = t.lookup; }
     else if (t) { tried.push(t.source.split(',')[0]); found.push({ ...t, precision: 'address', official: true }); }
   }

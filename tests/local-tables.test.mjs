@@ -49,3 +49,19 @@ test('no table: other states, or an address the Census did not find', () => {
   assert.equal(localTable('TX', geo('Travis County', '48453')), null);
   assert.equal(localTable('SC', { found: false }), null);
 });
+
+test('Arizona remote seller tables: state + county + city, single item tiers, reservations and new towns go to a person', () => {
+  const az = (county, place, extra = {}, addr) => localTable('AZ', { ...geo(county, '04013', place), ...extra }, addr);
+  const phx = az('Maricopa County', 'Phoenix city', {}, { city: 'Phoenix', zip: '85016' });
+  assert.equal(phx.rate, 0.091);
+  assert.deepEqual([phx.azSingleItem.over, phx.azSingleItem.overRate], [14338, 0.02]);
+  assert.equal(az('Maricopa County', 'Chandler city').rate, 0.078);
+  assert.equal(az('Maricopa County', 'Chandler city').azSingleItem, undefined);
+  assert.equal(az('Pima County', 'Tucson city').rate, 0.087);
+  assert.equal(az('Mohave County', '').rate, 0.056);
+  assert.equal(az('Apache County', '').rate, 0.061);
+  assert.ok(az('Apache County', '', { reservation: 'Navajo Nation Reservation' }).block);
+  assert.ok(az('Pinal County', '', {}, { city: 'San Tan Valley', zip: '85140' }).block, 'new town the Census does not show yet');
+  assert.ok(az('Pinal County', 'Florence town').block, 'unreadable in the state PDF');
+  assert.ok(az('Maricopa County', 'Phoenix city', {}, { city: 'Phoenix', zip: '85004' }).block, 'stadium district');
+});

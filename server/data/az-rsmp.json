@@ -1,0 +1,745 @@
+{
+ "cities": {
+  "Apache Junction": {
+   "code": "AJ",
+   "counties": [
+    "MAR",
+    "PNL"
+   ],
+   "rate": 0.024,
+   "singleOver": 2000,
+   "singleRate": 0.014
+  },
+  "Avondale": {
+   "code": "AV",
+   "counties": [
+    "MAR"
+   ],
+   "rate": 0.025,
+   "singleOver": 5000,
+   "singleRate": 0.015
+  },
+  "Benson": {
+   "code": "BS",
+   "counties": [
+    "COH"
+   ],
+   "rate": 0.035,
+   "singleOver": 5000,
+   "singleRate": 0.01
+  },
+  "Bisbee": {
+   "code": "BB",
+   "counties": [
+    "COH"
+   ],
+   "rate": 0.035
+  },
+  "Buckeye": {
+   "code": "BE",
+   "counties": [
+    "MAR"
+   ],
+   "rate": 0.03,
+   "singleOver": 5000,
+   "singleRate": 0.011
+  },
+  "Bullhead City": {
+   "code": "BH",
+   "counties": [
+    "MOH"
+   ],
+   "rate": 0.02
+  },
+  "Camp Verde": {
+   "code": "CE",
+   "counties": [
+    "YAV"
+   ],
+   "rate": 0.0365,
+   "singleOver": 5000,
+   "singleRate": 0.01
+  },
+  "Carefree": {
+   "code": "CA",
+   "counties": [
+    "MAR"
+   ],
+   "rate": 0.03
+  },
+  "Casa Grande": {
+   "code": "CG",
+   "counties": [
+    "PNL"
+   ],
+   "rate": 0.02,
+   "singleOver": 5000,
+   "singleRate": 0.015
+  },
+  "Cave Creek": {
+   "code": "CK",
+   "counties": [
+    "MAR"
+   ],
+   "rate": 0.03
+  },
+  "Chandler": {
+   "code": "CH",
+   "counties": [
+    "MAR"
+   ],
+   "rate": 0.015
+  },
+  "Chino Valley": {
+   "code": "CV",
+   "counties": [
+    "YAV"
+   ],
+   "rate": 0.04
+  },
+  "Clarkdale": {
+   "code": "CD",
+   "counties": [
+    "YAV"
+   ],
+   "rate": 0.035
+  },
+  "Clifton": {
+   "code": "CF",
+   "counties": [
+    "GRN"
+   ],
+   "rate": 0.03,
+   "singleOver": 10000,
+   "singleRate": 0.02
+  },
+  "Colorado City": {
+   "code": "CC",
+   "counties": [
+    "MOH"
+   ],
+   "rate": 0.03
+  },
+  "Coolidge": {
+   "code": "CL",
+   "counties": [
+    "PNL"
+   ],
+   "rate": 0.03,
+   "singleOver": 10000,
+   "singleRate": 0.015
+  },
+  "Cottonwood": {
+   "code": "CW",
+   "counties": [
+    "YAV"
+   ],
+   "rate": 0.035
+  },
+  "Dewey-Humboldt": {
+   "code": "DH",
+   "counties": [
+    "YAV"
+   ],
+   "rate": 0.02
+  },
+  "Douglas": {
+   "code": "DL",
+   "counties": [
+    "COH"
+   ],
+   "rate": 0.038,
+   "singleOver": 10000,
+   "singleRate": 0.028
+  },
+  "Duncan": {
+   "code": "DC",
+   "counties": [
+    "GRN"
+   ],
+   "rate": 0.02
+  },
+  "Eagar": {
+   "code": "",
+   "counties": [],
+   "rate": null,
+   "unreadable": true
+  },
+  "El Mirage": {
+   "code": "EM",
+   "counties": [
+    "MAR"
+   ],
+   "rate": 0.03
+  },
+  "Eloy": {
+   "code": "EL",
+   "counties": [
+    "PNL"
+   ],
+   "rate": 0.03,
+   "singleOver": 6000,
+   "singleRate": 0.015
+  },
+  "Flagstaff": {
+   "code": "FS",
+   "counties": [
+    "COC"
+   ],
+   "rate": 0.02486
+  },
+  "Florence": {
+   "code": "",
+   "counties": [],
+   "rate": null,
+   "unreadable": true
+  },
+  "Fountain Hills": {
+   "code": "FH",
+   "counties": [
+    "MAR"
+   ],
+   "rate": 0.029
+  },
+  "Fredonia": {
+   "code": "FD",
+   "counties": [
+    "COC"
+   ],
+   "rate": 0.04
+  },
+  "Gila Bend": {
+   "code": "GI",
+   "counties": [
+    "MAR"
+   ],
+   "rate": 0.035
+  },
+  "Gilbert": {
+   "code": "GB",
+   "counties": [
+    "MAR"
+   ],
+   "rate": 0.02
+  },
+  "Glendale": {
+   "code": "GE",
+   "counties": [
+    "MAR"
+   ],
+   "rate": 0.029,
+   "singleOver": 5000,
+   "singleRate": 0.022
+  },
+  "Globe": {
+   "code": "GL",
+   "counties": [
+    "GLA"
+   ],
+   "rate": 0.033
+  },
+  "Goodyear": {
+   "code": "GY",
+   "counties": [
+    "MAR"
+   ],
+   "rate": 0.025,
+   "singleOver": 5000,
+   "singleRate": 0.012
+  },
+  "Guadalupe": {
+   "code": "GU",
+   "counties": [
+    "MAR"
+   ],
+   "rate": 0.04
+  },
+  "Hayden": {
+   "code": "HY",
+   "counties": [
+    "GLA"
+   ],
+   "rate": 0.03
+  },
+  "Holbrook": {
+   "code": "HB",
+   "counties": [
+    "NAV"
+   ],
+   "rate": 0.03
+  },
+  "Huachuca City": {
+   "code": "HC",
+   "counties": [
+    "COH"
+   ],
+   "rate": 0.029
+  },
+  "Jerome": {
+   "code": "JO",
+   "counties": [
+    "YAV"
+   ],
+   "rate": 0.035
+  },
+  "Kearny": {
+   "code": "KN",
+   "counties": [
+    "PNL"
+   ],
+   "rate": 0.04
+  },
+  "Kingman": {
+   "code": "KM",
+   "counties": [
+    "MOH"
+   ],
+   "rate": 0.03,
+   "singleOver": 10000,
+   "singleRate": 0.025
+  },
+  "Lake Havasu City": {
+   "code": "LH",
+   "counties": [
+    "MOH"
+   ],
+   "rate": 0.02
+  },
+  "Litchfield Park": {
+   "code": "LP",
+   "counties": [
+    "MAR"
+   ],
+   "rate": 0.028
+  },
+  "Mammoth": {
+   "code": "MH",
+   "counties": [
+    "PNL"
+   ],
+   "rate": 0.04
+  },
+  "Marana": {
+   "code": "MA",
+   "counties": [
+    "PMA",
+    "PNL"
+   ],
+   "rate": 0.025,
+   "singleOver": 5000,
+   "singleRate": 0.02
+  },
+  "Maricopa": {
+   "code": "MP",
+   "counties": [
+    "PNL"
+   ],
+   "rate": 0.025
+  },
+  "Mesa": {
+   "code": "ME",
+   "counties": [
+    "MAR"
+   ],
+   "rate": 0.02
+  },
+  "Miami": {
+   "code": "MM",
+   "counties": [
+    "GLA"
+   ],
+   "rate": 0.025
+  },
+  "Nogales": {
+   "code": "NO",
+   "counties": [
+    "STC"
+   ],
+   "rate": 0.02
+  },
+  "Oro Valley": {
+   "code": "OR",
+   "counties": [
+    "PMA"
+   ],
+   "rate": 0.025
+  },
+  "Page": {
+   "code": "PG",
+   "counties": [
+    "COC"
+   ],
+   "rate": 0.03,
+   "singleOver": 3000,
+   "singleRate": 0.02
+  },
+  "Paradise Valley": {
+   "code": "PV",
+   "counties": [
+    "MAR"
+   ],
+   "rate": 0.025
+  },
+  "Parker": {
+   "code": "PK",
+   "counties": [
+    "LAP"
+   ],
+   "rate": 0.02,
+   "singleOver": 2500,
+   "singleRate": 0.01
+  },
+  "Patagonia": {
+   "code": "PA",
+   "counties": [
+    "STC"
+   ],
+   "rate": 0.03
+  },
+  "Payson": {
+   "code": "PS",
+   "counties": [
+    "GLA"
+   ],
+   "rate": 0.0388
+  },
+  "Peoria": {
+   "code": "PE",
+   "counties": [
+    "MAR",
+    "YAV"
+   ],
+   "rate": 0.018
+  },
+  "Phoenix": {
+   "code": "PX",
+   "counties": [
+    "MAR"
+   ],
+   "rate": 0.028,
+   "singleOver": 14338,
+   "singleRate": 0.02
+  },
+  "Pima": {
+   "code": "PM",
+   "counties": [
+    "GRA"
+   ],
+   "rate": 0.02
+  },
+  "Pinetop-Lakeside": {
+   "code": "PP",
+   "counties": [
+    "NAV"
+   ],
+   "rate": 0.03,
+   "singleOver": 5000,
+   "singleRate": 0.015
+  },
+  "Prescott": {
+   "code": "PR",
+   "counties": [
+    "YAV"
+   ],
+   "rate": 0.0295
+  },
+  "Prescott Valley": {
+   "code": "PL",
+   "counties": [
+    "YAV"
+   ],
+   "rate": 0.0283
+  },
+  "Quartzsite": {
+   "code": "QZ",
+   "counties": [
+    "LAP"
+   ],
+   "rate": 0.025,
+   "singleOver": 10000,
+   "singleRate": 0.01
+  },
+  "Queen Creek": {
+   "code": "QC",
+   "counties": [
+    "MAR",
+    "PNL"
+   ],
+   "rate": 0.0225
+  },
+  "Queen Creek Special District": {
+   "code": "QD",
+   "counties": [
+    "MAR"
+   ],
+   "rate": 0.0225
+  },
+  "Safford": {
+   "code": "SF",
+   "counties": [
+    "GRA"
+   ],
+   "rate": 0.025,
+   "singleOver": 5000,
+   "singleRate": 0.01
+  },
+  "Sahuarita": {
+   "code": "SA",
+   "counties": [
+    "PMA"
+   ],
+   "rate": 0.02
+  },
+  "San Luis": {
+   "code": "SU",
+   "counties": [
+    "YMA"
+   ],
+   "rate": 0.04,
+   "singleOver": 2500,
+   "singleRate": 0.015
+  },
+  "San Tan Valley": {
+   "code": "SZ",
+   "counties": [
+    "PNL"
+   ],
+   "rate": 0.0225
+  },
+  "Scottsdale": {
+   "code": "SC",
+   "counties": [
+    "MAR"
+   ],
+   "rate": 0.017
+  },
+  "Sedona": {
+   "code": "SE",
+   "counties": [
+    "COC",
+    "YAV"
+   ],
+   "rate": 0.035
+  },
+  "Show Low": {
+   "code": "SL",
+   "counties": [
+    "NAV"
+   ],
+   "rate": 0.02
+  },
+  "Sierra Vista": {
+   "code": "SR",
+   "counties": [
+    "COH"
+   ],
+   "rate": 0.0195
+  },
+  "Snowflake": {
+   "code": "SN",
+   "counties": [
+    "NAV"
+   ],
+   "rate": 0.03,
+   "singleOver": 10000,
+   "singleRate": 0.02
+  },
+  "Somerton": {
+   "code": "SO",
+   "counties": [
+    "YMA"
+   ],
+   "rate": 0.033
+  },
+  "South Tucson": {
+   "code": "ST",
+   "counties": [
+    "PMA"
+   ],
+   "rate": 0.05
+  },
+  "Special Taxing District, Phoenix": {
+   "code": "PZ",
+   "counties": [
+    "MCZ"
+   ],
+   "rate": 0.028,
+   "singleOver": 14388,
+   "singleRate": 0.02
+  },
+  "Springerville": {
+   "code": "SV",
+   "counties": [
+    "APA"
+   ],
+   "rate": 0.03,
+   "singleOver": 1000,
+   "singleRate": 0.02
+  },
+  "St Johns": {
+   "code": "SJ",
+   "counties": [
+    "APA"
+   ],
+   "rate": 0.03
+  },
+  "Star Valley": {
+   "code": "SY",
+   "counties": [
+    "GLA"
+   ],
+   "rate": 0.02
+  },
+  "Superior": {
+   "code": "SI",
+   "counties": [
+    "PNL"
+   ],
+   "rate": 0.04,
+   "singleOver": 500,
+   "singleRate": 0.01
+  },
+  "Surprise": {
+   "code": "SP",
+   "counties": [
+    "MAR"
+   ],
+   "rate": 0.028
+  },
+  "Taylor": {
+   "code": "TL",
+   "counties": [
+    "NAV"
+   ],
+   "rate": 0.03
+  },
+  "Tempe": {
+   "code": "TE",
+   "counties": [
+    "MAR"
+   ],
+   "rate": 0.018
+  },
+  "Thatcher": {
+   "code": "TC",
+   "counties": [
+    "GRA"
+   ],
+   "rate": 0.025,
+   "singleOver": 5000,
+   "singleRate": 0.01
+  },
+  "Tolleson": {
+   "code": "TN",
+   "counties": [
+    "MAR"
+   ],
+   "rate": 0.025,
+   "singleOver": 5000,
+   "singleRate": 0.02
+  },
+  "Tombstone": {
+   "code": "TS",
+   "counties": [
+    "COH"
+   ],
+   "rate": 0.035
+  },
+  "Tucson": {
+   "code": "TU",
+   "counties": [
+    "PMA",
+    "PAD"
+   ],
+   "rate": 0.026
+  },
+  "Tusayan": {
+   "code": "TY",
+   "counties": [
+    "COC"
+   ],
+   "rate": 0.04
+  },
+  "Wellton": {
+   "code": "WT",
+   "counties": [
+    "YMA"
+   ],
+   "rate": 0.035
+  },
+  "Wickenburg": {
+   "code": "WB",
+   "counties": [
+    "MAR",
+    "YAV"
+   ],
+   "rate": 0.022,
+   "singleOver": 5000,
+   "singleRate": 0.0169
+  },
+  "Willcox": {
+   "code": "WC",
+   "counties": [
+    "COH"
+   ],
+   "rate": 0.03,
+   "singleOver": 1250,
+   "singleRate": 0.02
+  },
+  "Williams": {
+   "code": "WL",
+   "counties": [
+    "COC"
+   ],
+   "rate": 0.035
+  },
+  "Winkelman": {
+   "code": "WM",
+   "counties": [
+    "GLA",
+    "PNL"
+   ],
+   "rate": 0.035
+  },
+  "Winslow": {
+   "code": "WS",
+   "counties": [
+    "NAV"
+   ],
+   "rate": 0.02
+  },
+  "Youngtown": {
+   "code": "YT",
+   "counties": [
+    "MAR"
+   ],
+   "rate": 0.03
+  },
+  "Yuma": {
+   "code": "YM",
+   "counties": [
+    "YMA"
+   ],
+   "rate": 0.017
+  }
+ },
+ "county": {
+  "APA": 0.061,
+  "COC": 0.069,
+  "COH": 0.066,
+  "GLA": 0.066,
+  "GRA": 0.066,
+  "GRN": 0.061,
+  "LAP": 0.066,
+  "MAR": 0.063,
+  "MOH": 0.056,
+  "NAV": 0.0643,
+  "PMA": 0.061,
+  "PNL": 0.067,
+  "STC": 0.066,
+  "YAV": 0.0635,
+  "YMA": 0.06712
+ },
+ "source": "Arizona DOR Remote Seller & Marketplace Facilitator TPT Rate Tables, effective December 1, 2026",
+ "url": "https://azdor.gov/business/transaction-privilege-tax/tax-rate-table"
+}
