@@ -4,11 +4,11 @@
 // time, packing) and hands the finished files out.
 import { loadPriceList, allParts, normalizePart, productName, isAccessory, money, longDate, PAYMENT_TERMS, APPROVERS_PRICE, FEE_SETTERS, pct } from './core/pricing.js';
 import { parseSalesforceItems, US_STATES } from './core/salesforce.js';
-import { newQuote, fromSalesforce, fromEmail, deriveNames, todayISO, stateName, quoteRef } from './core/model.js';
+import { newQuote, fromSalesforce, fromEmail, deriveNames, todayISO, stateName, quoteRef, destination } from './core/model.js';
 import { parseRequestEmail } from './core/intake.js';
 import { zipState } from './core/zipstate.js';
 import { evaluate, contentHash } from './core/rules.js';
-import { buildPackage, sharepointPath, approvalKey, isApproved, safe, termsCheckEml, fileNames } from './core/package.js';
+import { buildPackage, sharepointPath, approvalKey, isApproved, safe } from './core/package.js';
 import { loadPackaging, packOrder, setPackagingOverrides, packagingInfo, guideGroupFor } from './core/packaging.js';
 import { loadLeadTimes, suggestLeadTime, leadTimeSource } from './core/leadtime.js';
 import { deriveTax } from './core/tax.js';
@@ -26,7 +26,7 @@ const STEPS = [
   { id: 'customer', title: 'Customer', sub: 'Who the quote is for' },
   { id: 'items', title: 'Products', sub: 'Parts, quantities, lead time' },
   { id: 'delivery', title: 'Delivery and tax', sub: 'Shipping, payment, sales tax' },
-  { id: 'questions', title: 'Questions', sub: 'Terms and anything unusual' },
+  { id: 'questions', title: 'Wording', sub: 'What the quote keeps' },
   { id: 'review', title: 'Review', sub: 'Check the finished quote' },
   { id: 'approval', title: 'File and approve', sub: 'SharePoint and BD Operations' },
   { id: 'send', title: 'Send', sub: 'Email the customer' },
@@ -301,7 +301,7 @@ function sync() {
   Q.secondContact = { name: sc.name || '', title: sc.title || '', email: sc.email || '' };
   Q.uei = CFG.company.uei || '';
   if (Q.rates.costOfMoneyRate == null && CFG.rates.costOfMoneyRate != null) Q.rates.costOfMoneyRate = CFG.rates.costOfMoneyRate;
-  if (Q.leadTimeAuto !== false) { const sg = suggestLeadTime(Q.lines); Q.leadTime = sg.text || ''; }
+  Q.leadTime = ''; // Lead times change, so quotes never state one (Sean, 30 Nov 2026).
   Q.tax = deriveTax(Q, CFG);
   Q.shipping = deriveShipping();
 }
@@ -546,8 +546,8 @@ function leadPackHtml(ev) {
   const pack = packOrder(ev.calc.lines.filter((l) => l.entry));
   const leadAuto = Q.leadTimeAuto !== false;
   const lead = leadAuto
-    ? (sg.text ? note('ok', `<b>${esc(sg.text)}</b>, from the Salesforce lead-time report (${esc(leadTimeSource().replace(/^.*last modified /, 'updated '))}): ${sg.perLine.map((x) => `${esc(x.part)} ${x.weeks} weeks`).join(', ')}. <button class="btn link" data-action="lead-manual">Change it</button>`)
-      : sg.ask.length ? note('warn', `The lead-time report has no figure for ${esc(sg.ask.join(', '))}${sg.ask.length === 1 ? '' : ''} at the quantity quoted. Ask Chuck Matheny or Elizabeth Gomez, then <button class="btn link" data-action="lead-manual">enter it</button>. The quote is finished once it is in.`) : Q.lines.some((l) => String(l.part || '').trim()) ? note('warn', `The lead-time report covers the main units only, not cables and accessories like these. Ask Chuck Matheny or Elizabeth Gomez, then <button class="btn link" data-action="lead-manual">enter it</button>. The quote is finished once it is in.`) : note('info', 'Add products and the lead time appears here.'))
+    ? (sg.text ? note('ok', `<b>${esc(sg.text)}</b>, from the Salesforce lead-time report (${esc(leadTimeSource().replace(/^.*last modified /, 'updated '))}): ${sg.perLine.map((x) => `${esc(x.part)} ${x.weeks} weeks${x.estimated ? ` (estimated: ${esc(x.via)})` : ''}`).join(', ')}. <button class="btn link" data-action="lead-manual">Change it</button>`)
+      : note('info', 'Add products and the lead time fills in by itself.'))
     : `<div class="grid">${field('leadTime', 'Lead time on the quote', { cls: 'c8', ph: 'For example: 6 weeks after receipt of order' })}<div class="c4 end">${sg.text ? `<button class="btn" data-action="lead-auto">Use the report: ${esc(sg.text)}</button>` : ''}</div></div>`;
   const packHtml = (pack.unknown.length ? pack.unknown.map((p) => `<div class="unknown-part">${note('warn', `How does <b>${esc(p)}</b> ship? It is not in the packaging guide yet. Choose once and it is remembered for everyone.`)}
       <div class="grid tight"><div class="f c8"><label for="pk_${esc(p)}">Packing for ${esc(p)}</label><select id="pk_${esc(p)}" data-pack-part="${esc(p)}">${packOptions('')}</select></div>
@@ -583,7 +583,6 @@ function stepItems(ev) {
   const { lead, packHtml } = leadPackHtml(ev);
   return `
   ${card('Products', `<div class="lines">${rows}</div><button class="btn" data-action="add-line">${ICON.plus} Add a product</button>`, { lead: 'Prices come from the FY27 price list. Volume pricing, accessory rules and fees are applied for you.', aside: `<b class="subtotal">Equipment ${money(ev.calc.subtotal)}</b>` })}
-  ${card('Lead time', lead, { id: 'lead-card' })}
   ${card('Packing', packHtml, { id: 'pack-card', lead: 'The boxes are used to work out the FedEx charge.' })}`;
 }
 
@@ -652,45 +651,66 @@ function taxHtml(ev) {
   return exemptQ + `<div class="tax-body">${body}</div>`;
 }
 
-// ---- step 4: questions
+// ---- step 4: quote wording
+// Every optional part of the bid template in plain language. Each one is
+// already set from the quote; the salesperson only flips a switch to change it.
+// Nobody edits the Word file by hand.
+function keepRow(key, on, title, desc, wording, inner, labels = ['Remove', 'Keep']) {
+  const fromEmail = on && (Q.fromEmailAnswers || []).includes(key) ? ' <span class="pill info">From their email</span>' : '';
+  return `<div class="q ${on ? 'open' : ''}"><div class="q-row"><div class="q-text"><b>${title}${fromEmail}</b><span>${desc}</span>${wording ? `<details class="wording"><summary>See the wording</summary><p>${wording}</p></details>` : ''}</div>
+    <div class="seg" role="group" aria-label="${esc(title)}"><button class="${!on ? 'on' : ''}" data-action="yn" data-k="${key}" data-v="no" aria-pressed="${!on}">${labels[0]}</button><button class="${on ? 'on' : ''}" data-action="yn" data-k="${key}" data-v="yes" aria-pressed="${on}">${labels[1]}</button></div></div>
+    ${on && inner ? `<div class="q-more grid">${inner}</div>` : ''}</div>`;
+}
+function autoRow(title, state, why) {
+  return `<li><span class="auto-ico">${ICON.check}</span><span class="grow"><b>${title}</b>: ${state}<small>${why}</small></span></li>`;
+}
 function stepQuestions(ev) {
   const docs = Object.entries(FILES).filter(([k]) => k.startsWith('doc:'));
+  const c = ev.calc; const cust = esc(Q.customer || 'the customer');
+  const t = Q.terms || 'standard';
+  const termChoice = (val, title, text) => `<label class="choice ${t === val ? 'on' : ''}"><input type="radio" name="gt" data-action="set-terms" value="${val}" ${t === val ? 'checked' : ''}><b>${title}</b><span>${text}</span></label>`;
+  const termsMore = t === 'agreed' ? `<div class="grid">${field('agreedTerms', 'Name and revision of the agreed terms', { cls: 'c8', need: true, ph: 'For example: Master Supply Agreement MSA-2025-14 Rev 2' })}${field('agreedTermsDate', 'Agreed on', { cls: 'c4', type: 'date' })}</div>`
+    : t === 'customer' ? `<div class="grid">${field('customerTermsDoc', 'Their terms (name, revision, date)', { cls: 'c12', ph: `Optional. Left blank, the quote says "${Q.customer || 'the customer'}'s terms and conditions supplied with the request"` })}</div>
+      ${note('info', 'The review email asks Leah Hess and Alli Martin to check their terms, so there is nothing extra to send. If they come back with exceptions, add them below and the quote gets a numbered exceptions section. With none, the quote accepts their terms.')}${exceptionsEditor()}` : '';
+  const del = { FCA: 'FCA Huntsville: they collect with their own carrier', CPT: `CPT ${esc(destination(Q) || 'their city')}: we ship, they carry the risk`, DAP: `DAP ${esc(destination(Q) || 'their site')}: delivered, insured`}[Q.deliveryTerm];
+  const taxState = c.taxConfirmed !== null && c.taxConfirmed > 0 ? `a ${money(c.tax)} line` : 'the standard sentence that tax is added at invoice where it applies';
+  const autos = [
+    autoRow('Delivery paragraph', del, 'From the Delivery step. The other two delivery paragraphs are removed.'),
+    autoRow('Shipping line', Q.deliveryTerm === 'FCA' ? 'removed' : money(c.shippingQuoted), Q.deliveryTerm === 'FCA' ? 'They collect, so there is no shipping charge.' : 'FedEx account rate, Huntsville to the delivery address.'),
+    autoRow('Duties and tariffs line', Q.dutyFree ? 'removed, duty-free wording instead' : `${money(c.duties)} (${pct(c.dutyRate)})`, 'Policy section 4.'),
+    autoRow('Sales or use tax', taxState, Q.tax.status === 'calculated' ? `${pctTxt(Q.tax.rate)} for ${esc(Q.tax.jurisdiction || 'the address')}.` : esc(Q.tax.note || 'Worked out from the delivery address.')),
+    c.costOfMoney > 0 ? autoRow('Cost of money line', money(c.costOfMoney), `Payment terms longer than Net 45.`) : '',
+    autoRow('Warranty', 'lines for the products quoted only', 'Boreas 3 years; other units 1 year; accessories 90 days.'),
+    c.volumeApplied ? autoRow('Volume price sentence', 'kept', '100 or more of one item.') : '',
+    autoRow('Drafting notes in red', 'all removed', 'Checked on every quote: no red text is left.'),
+  ].join('');
   return `
-  ${card('Their paperwork', `
-    ${yesNo('customerTerms', Q.terms === 'customer', 'Did the customer send their own terms and conditions?', 'In the request, an attachment or a link.', field('customerTermsDoc', 'Name, revision and date of their terms', { cls: 'c12', need: true, ph: 'For example: Leidos Terms LGL-50 Rev F, 1 June 2026' }) + termsCheckHtml())}
-    ${Q.terms !== 'customer' ? yesNo('agreedTerms', Q.terms === 'agreed', 'Do we already have signed or agreed terms with this customer?', 'A master agreement, or terms Leah has confirmed.', field('agreedTerms', 'Name and revision of the agreed terms', { cls: 'c8', need: true }) + field('agreedTermsDate', 'Agreed on', { cls: 'c4', type: 'date' })) : ''}
-    ${yesNo('flowdownsOn', !!Q.flowdownsOn, 'Does the request include prime contract flowdowns?', 'FAR or DFARS clauses passed down from their government contract.', field('flowdowns', 'What the quote should say about them', { cls: 'c12', area: true, ph: 'For example: Flowdowns FAR 52.204-21 and DFARS 252.204-7012 noted; no exceptions.' }))}
-    ${yesNo('dutyFree', !!Q.dutyFree, 'Does their purchase order flow down DFARS 252.225-7013 duty-free entry?', 'Removes the duties line. BD Operations confirms it in the review.')}
-    ${yesNo('acceptanceBlock', !!Q.acceptanceBlock, "Do they want a signed acceptance?", 'Adds a block for the customer to sign. We never add our own signature block.')}
-  `, { lead: (Q.fromEmailAnswers || []).length ? 'Answers marked "From their email" were set by reading it. Everything else is No unless you change it.' : 'Everything is No unless you change it. Most quotes need no changes here.' })}
-  ${card('Pricing and scope', `
-    ${yesNo('earlierPrice', !!Q.earlierPrice, 'Did we quote these items to this customer before, at a different price?', '', field('earlierPriceDate', 'Date of that earlier quote', { cls: 'c4', type: 'date', need: true }) + `<div class="c8 small muted end">${ev.calc.earlierPriceAgeDays !== null ? `It is ${ev.calc.earlierPriceAgeDays} days old. ` + (ev.calc.earlierPriceAgeDays <= 31 && Q.earlierPriceDate >= '2026-10-01' ? 'It can be honored once: enter it as a special price on the product line.' : 'Too old to honor without approval; the review email asks for it.') : ''}</div>`)}
+  ${card('Which terms govern the quote?', `<div class="choices">
+      ${termChoice('standard', 'Our standard terms', 'Most quotes. A first quote to them, or they sent no terms of their own.')}
+      ${termChoice('agreed', 'Terms already agreed', 'They have a signed agreement with us, such as a master supply agreement.')}
+      ${termChoice('customer', 'Their own terms', `They sent terms and conditions with the request.${t === 'customer' && (Q.fromEmailAnswers || []).includes('customerTerms') ? ' <span class="pill info">From their email</span>' : ''}`)}
+    </div>${termsMore}`, { lead: 'The quote keeps the paragraph you pick and removes the other two.' })}
+  ${card('Optional sections', `
+    ${keepRow('flowdownsOn', !!Q.flowdownsOn, 'Prime contract flowdowns', 'Lists the FAR or DFARS clauses from their government contract. Removed, the quote says the request had none.', 'This request did not include prime contract flowdowns. <i>(or the clauses listed)</i>', field('flowdowns', 'What the quote says about them', { cls: 'c12', area: true, ph: 'For example: Flowdowns FAR 52.204-21 and DFARS 252.204-7012 noted; no exceptions.' }))}
+    ${keepRow('dutyFree', !!Q.dutyFree, 'Duty-free entry instead of duties', 'Their purchase order flows down DFARS 252.225-7013, so the duties line comes off. BD Operations confirms it in the review.', `Duty-free entry under DFARS 252.225-7013: duties and tariffs are not charged on this quotation because ${cust}'s prime contract includes DFARS 252.225-7013, flowed down into the purchase order…`, '', ['No', 'Yes'])}
+    ${keepRow('acceptanceBlock', !!Q.acceptanceBlock, 'Signature block for the customer', 'Only when they ask for a signed acceptance. We never add our own signature.', `Accepted for and on behalf of ${cust} · Signature · Name and title · Date`)}
+    ${keepRow('budgetary', !!Q.budgetary, 'Budgetary prices for planning', 'A section 1.2 marked "for planning only, not an offer".', `BUDGETARY PRICING FOR PLANNING PURPOSES ONLY. This section is not an offer, and an award cannot be made from it.`, field('budgetaryText', 'Quantities and prices for planning', { cls: 'c12', area: true, need: true, ph: 'For example: 50 units in 2027: $X per unit' }))}
+    ${keepRow('prototype', !!Q.prototype, 'Prototype unit terms', 'For development or prototype units: sold as-is, no warranty, limited liability. Makes it a full bid.', 'The units are engineering units built to a prototype specification… sold as-is… liability limited to the price paid for the unit…', field('prototypeProduct', 'Which product is the prototype?', { cls: 'c8', need: true, ph: 'For example: Chimera Air Release 2' }))}
+  `, { lead: 'Each one is already set from the quote. Change one with a click; the Word quote follows.' })}
+  ${card('Set for you', `<ul class="auto-list">${autos}</ul>`, { lead: 'These follow the numbers and your answers. Nothing to do.' })}
+  ${card('Pricing', `
+    ${yesNo('earlierPrice', !!Q.earlierPrice, 'Did we quote these items to this customer before, at a different price?', '', field('earlierPriceDate', 'Date of that earlier quote', { cls: 'c4', type: 'date', need: true }) + `<div class="c8 small muted end">${c.earlierPriceAgeDays !== null ? `It is ${c.earlierPriceAgeDays} days old. ` + (c.earlierPriceAgeDays <= 31 && Q.earlierPriceDate >= '2026-10-01' ? 'It can be honored once: enter it as a special price on the product line.' : 'Too old to honor without approval; the review email asks for it.') : ''}</div>`)}
     ${yesNo('feeOn', !!Q.feeOn, 'Did Carlos or Ted set a fee for this quote?', 'Built into the unit prices. Never shown as its own line.', field('feeDefault', 'Fee on every line (%)', { cls: 'c4', type: 'number', step: '0.1', need: true }) + field('feeSetBy', 'Set by', { cls: 'c4', need: true, options: [['', 'Choose'], ...FEE_SETTERS.map((a) => [a, a])] }))}
-    ${yesNo('prototype', !!Q.prototype, 'Does it include prototype or development units?', 'Adds the prototype terms and makes it a full bid.', field('prototypeProduct', 'Which product is the prototype?', { cls: 'c8', need: true, ph: 'For example: Chimera Air Release 2' }))}
-    ${yesNo('budgetary', !!Q.budgetary, 'Should the quote also show budgetary prices for planning?', 'Shown as "for planning only, not an offer".', field('budgetaryText', 'Quantities and prices for planning', { cls: 'c12', area: true, need: true, ph: 'For example: 50 units in 2027: $X per unit' }))}
     ${yesNo('nonCatalog', !!Q.nonCatalog, 'Is any of it non-routine?', 'Development work, services, a data deliverable, a new certification, a formal RFP, a white paper or a multi-year agreement.', field('nonCatalogReason', 'What makes it non-routine?', { cls: 'c12', need: true }))}
-  `, { lead: 'Each Yes changes the quote wording or the approvals for you.' })}
+  `, { lead: 'Most quotes leave these at No.' })}
   ${card('Documents from the customer', `${docs.length ? `<ul class="files">${docs.map(([k, f]) => `<li>${ICON.file}<span class="grow">${esc(f.name)}</span><button class="btn link danger" data-action="del-doc" data-k="${esc(k)}">Remove</button></li>`).join('')}</ul>` : '<p class="small muted">None added yet. Add the RFQ, drawings, their terms or their emails. They are filed in folder 03 and attached to the review email.</p>'}
     <label class="btn">${ICON.plus} Add documents<input type="file" multiple hidden data-action="add-docs"></label>`)}`;
 }
-// Filing Guide step 5: ask for the terms check, wait for it, record the answer.
-function termsCheckHtml() {
-  const tc = Q.termsCheck || '';
-  const opt = (v, label) => `<button class="${tc === v ? 'on' : ''}" data-action="terms-check" data-v="${v}" aria-pressed="${tc === v}">${label}</button>`;
-  return `<div class="c12 terms-check">
-    <ol class="mini-steps">
-      <li class="${Q.termsAskedAt ? 'done' : 'current'}"><div><b>Ask for the terms check</b><span>One email to ${esc((CFG.directory && CFG.directory.salesReview) || 'sales@adnav.us')} for Leah Hess and Alli Martin, with their documents attached. Add the documents below first.</span>
-        <div class="row-btns"><button class="btn ${Q.termsAskedAt ? '' : 'primary'}" data-action="terms-email">${ICON.mail} Download the terms check email</button>${Q.termsAskedAt ? `<span class="small muted">Downloaded ${esc(longDate(Q.termsAskedAt.slice(0, 10)))}</span>` : ''}</div></div></li>
-      <li class="${tc ? 'done' : Q.termsAskedAt ? 'current' : ''}"><div><b>What did they say?</b><span>The quote waits for their answer, so no unfinished exception ever reaches the customer.</span>
-        <div class="seg" role="group" aria-label="Terms check result">${opt('', 'Not back yet')}${opt('none', 'No exceptions')}${opt('exceptions', 'Exceptions')}</div></div></li>
-    </ol>
-    ${tc === 'exceptions' ? exceptionsEditor() : ''}</div>`;
-}
 function exceptionsEditor() {
   const ex = Q.exceptions || [];
-  return `<div class="c12"><div class="sub-head">Exceptions from the terms check</div>${ex.map((e, i) => `<div class="grid exc-row">
+  return `<div class="exc"><div class="sub-head">Exceptions from the terms check</div>${ex.map((e, i) => `<div class="grid exc-row">
     ${field(`exceptions.${i}.clause`, 'Clause', { cls: 'c3' })}${field(`exceptions.${i}.change`, 'Change we ask for', { cls: 'c4' })}${field(`exceptions.${i}.reason`, 'Why', { cls: 'c4' })}<div class="c1 end"><button class="icon-btn" aria-label="Remove exception" data-action="del-exc" data-i="${i}">${ICON.x}</button></div></div>`).join('')}
-    <button class="btn link" data-action="add-exc">${ICON.plus} Add an exception</button> <span class="small muted">Copy each one from their reply: the clause, the change we ask for and why. They go in the quote as a numbered section.</span></div>`;
+    <button class="btn link" data-action="add-exc">${ICON.plus} Add an exception</button> <span class="small muted">${ex.length ? 'Each one goes in the quote as a numbered exception.' : 'None: the quote accepts their terms.'}</span></div>`;
 }
 
 // ---- step 5: review
@@ -772,7 +792,7 @@ function stepApproval(ev) {
         const who = a.who.split(/, | or | and |\(|\)/).map((x) => x.trim()).filter((x) => /^[A-Z][a-z]+ [A-Z]/.test(x));
         return `<li class="appr ${rec ? 'done' : ''}"><div class="appr-main"><span class="dot ${rec ? 'ok' : 'warn'}">${rec ? ICON.check : ''}</span><div class="grow"><b>${esc(a.what)}</b><span class="small muted">${esc(a.who)}</span>
           ${rec ? `<span class="small">Approved by ${esc(rec.by)} on ${esc(longDate(rec.date))}. <button class="btn link small" data-action="unapprove" data-key="${esc(key)}">Undo</button></span>` : ''}</div></div>
-          ${rec ? '' : `<div class="appr-form grid tight"><div class="f c5"><label for="ab_${i}">Approved by</label><input id="ab_${i}" list="appr_${i}" data-appr-by="${esc(key)}" placeholder="Name, as in the approval email"><datalist id="appr_${i}">${who.map((w) => `<option value="${esc(w)}">`).join('')}</datalist></div>
+          ${rec ? '' : `<div class="appr-form grid tight"><div class="f c5"><label for="ab_${i}">Approved by</label>${who.length > 1 ? `<select id="ab_${i}" data-appr-by="${esc(key)}"><option value="">Choose</option>${who.map((w) => `<option>${esc(w)}</option>`).join('')}</select>` : `<input id="ab_${i}" data-appr-by="${esc(key)}" value="${esc(who[0] || a.who.replace(/\s*\(.*\)\s*/g, ''))}">`}</div>
             <div class="f c4"><label for="ad_${i}">Date</label><input id="ad_${i}" type="date" data-appr-date="${esc(key)}" value="${todayISO()}"></div><div class="c3 end"><button class="btn" data-action="approve" data-key="${esc(key)}">Record</button></div></div>`}</li>`;
       }).join('')}</ul>`,
   };
@@ -822,7 +842,7 @@ const MISSION_TAGS = [['Defense', ['FIRES', 'UAS', 'CUAS', 'LAND', 'NGC2', 'MARI
 function oppName() {
   const ls = (Q.lines || []).filter((l) => l.part);
   const main = ls.find((l) => !isAccessory(l.part)) || ls[0];
-  const prod = main ? `${productName(main.part) || main.part} ${main.qty} ${Number(main.qty) === 1 ? 'unit' : 'units'}` : '';
+  const prod = main ? `${productName(main.part) || (main.desc || '').trim() || main.part} ${main.qty} ${Number(main.qty) === 1 ? 'unit' : 'units'}` : '';
   return `[${Q.missionTag || 'TAG'}] ${Q.program || Q.customer}${prod ? ', ' + prod : ''}`;
 }
 
@@ -944,6 +964,7 @@ function onChange(e) {
   if (el.dataset.action === 'set-quotes-restore' && el.files[0]) return restoreQuotes(el.files[0]);
   if (!Q) return;
   if (el.dataset.action === 'bill-same') { Q.billSame = el.checked; if (el.checked) Q.billTo = clone(Q.shipTo); save(); return rerenderStep(); }
+  if (el.dataset.action === 'set-terms') { Q.terms = el.value; (Q.answered ||= {}).terms = true; save(); return rerenderStep(); }
   if (el.dataset.action === 'svc') { Q.shipService = el.value; save(); return rerenderStep(); }
   if (el.dataset.action === 'issued') { Q.issuedAt = el.checked ? new Date().toISOString() : ''; save(); return rerenderStep(); }
   const path = el.dataset.path; if (!path) return;
@@ -1003,16 +1024,6 @@ async function onClick(e) {
     case 'del-line': Q.lines.splice(Number(b.dataset.i), 1); autoNames(); save(); rerenderStep(); autoLookups(300); break;
     case 'show-exc': Q.lines[Number(b.dataset.i)].showExc = true; rerenderStep(); break;
     case 'add-exc': (Q.exceptions ||= []).push({ clause: '', change: '', reason: '' }); save(); rerenderStep(); break;
-    case 'terms-check': Q.termsCheck = b.dataset.v; if (Q.termsCheck === 'exceptions' && !(Q.exceptions || []).length) Q.exceptions = [{ clause: '', change: '', reason: '' }]; save(); rerenderStep(); break;
-    case 'terms-email': {
-      sync();
-      const docs = Object.entries(FILES).filter(([k]) => k.startsWith('doc:')).map(([, f]) => f);
-      const bytes = termsCheckEml(clone(Q), { customerDocs: docs }, { sharepointPath: sharepointPath(Q), directory: CFG.directory || {} });
-      download(bytes, `0 Terms check request to sales@adnav.us - ${safe(quoteRef(Q))}.eml`, 'message/rfc822');
-      Q.termsAskedAt = new Date().toISOString(); save(); rerenderStep();
-      if (!docs.length) toast('No documents were attached. Attach their terms in Outlook before sending.');
-      break;
-    }
     case 'copy-opp': { const t = oppName(); try { await navigator.clipboard.writeText(t); toast('Copied the opportunity name.'); } catch { toast(t); } break; }
     case 'del-exc': Q.exceptions.splice(Number(b.dataset.i), 1); save(); rerenderStep(); break;
     case 'del-doc': delete FILES[b.dataset.k]; await store.delFile(Q.id, b.dataset.k); rerenderStep(); break;
@@ -1054,6 +1065,7 @@ function answerYesNo(key, yes) {
     if (key === 'prototype' && !yes) Q.prototypeProduct = '';
     if (key === 'budgetary' && !yes) Q.budgetaryText = '';
     if (key === 'nonCatalog' && !yes) Q.nonCatalogReason = '';
+    if (key === 'programOn' && !yes) Q.program = '';
   }
   (Q.answered ||= {})[key] = true;
   save(); rerenderStep();

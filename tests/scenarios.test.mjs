@@ -37,8 +37,8 @@ const SCEN = {
   'Salesforce number present': { sfQuote: 'Q-031122' },
   'no customer reference, no Salesforce number': { customerRef: '' },
   'duty-free DFARS': { dutyFree: true, flowdowns: 'Flowdowns noted: DFARS 252.225-7013.' },
-  'customer terms with exceptions': { terms: 'customer', customerTermsDoc: 'Acme Terms AT-9 Rev B', termsCheck: 'exceptions', exceptions: [{ clause: '12.3 Liability', change: 'Cap at order value', reason: 'Standard practice' }] },
-  'customer terms, terms check found no exceptions': { terms: 'customer', customerTermsDoc: 'Acme Terms AT-9 Rev B', termsCheck: 'none' },
+  'customer terms with exceptions': { terms: 'customer', customerTermsDoc: 'Acme Terms AT-9 Rev B', exceptions: [{ clause: '12.3 Liability', change: 'Cap at order value', reason: 'Standard practice' }] },
+  'customer terms, no exceptions yet': { terms: 'customer', customerTermsDoc: '' },
   'agreed terms': { terms: 'agreed', agreedTerms: 'Master Supply Agreement MSA-2025-14', agreedTermsDate: '2025-06-01' },
   'prototype full bid': { prototype: true, prototypeProduct: 'Chimera Air Release 2', nonCatalog: true, nonCatalogReason: 'Prototype units' },
   'budgetary prices': { budgetary: true, budgetaryText: '50 units in 2027 at about $8,000 each' },
@@ -85,7 +85,7 @@ for (const [name, over] of Object.entries(SCEN)) {
     if (q.acceptanceBlock) assert.match(out.quoteText, /Accepted for and on behalf of/); else assert.doesNotMatch(out.quoteText, /Accepted for and on behalf of/);
     if (q.budgetary) assert.match(out.quoteText, /planning/i);
     if (q.prototype) assert.match(out.quoteText, /Chimera Air Release 2/);
-    if (q.terms === 'customer') assert.match(out.quoteText, /Acme Terms AT-9 Rev B/);
+    if (q.terms === 'customer') assert.match(out.quoteText, q.customerTermsDoc ? /Acme Terms AT-9 Rev B/ : /terms and conditions supplied with the request, without exceptions/);
     if (q.terms === 'agreed') assert.match(out.quoteText, /MSA-2025-14/);
     assert.match(out.quoteText, new RegExp(AM.email.replace('.', '\\.')), 'sender contact on the quote');
     assert.ok(!out.emails.some((e) => /Beth|Troy Spier will (book|confirm) (freight|tax)/.test(e.text)), 'no freight or tax steps routed to Beth or Troy');

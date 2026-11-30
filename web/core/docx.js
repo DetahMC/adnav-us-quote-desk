@@ -302,7 +302,7 @@ export function fillTemplate(doc, header, q, ev, opts = {}) {
 
   // ---- Section numbering (sections 4 and 5 are conditional)
   // Section 4 only when the terms check came back with exceptions.
-  const exceptions = (q.exceptions || []).filter((e) => e.clause || e.change || e.reason);
+  const exceptions = (q.exceptions || []).filter((e) => e.clause && e.change && e.reason);
   const keep4 = q.terms === 'customer' && exceptions.length > 0;
   const keep5 = !!q.prototype;
   const num = { 4: 4, 5: keep4 ? 5 : 4, 6: 4 + (keep4 ? 1 : 0) + (keep5 ? 1 : 0) };
@@ -317,7 +317,7 @@ export function fillTemplate(doc, header, q, ev, opts = {}) {
       resolveRed(v, (t) => (t === '[date sent]' ? sent : t === '[valid until date]' ? until : (t.startsWith('[Section 1.2') && q.budgetary ? 'Section 1.2 is budgetary pricing for planning only.' : undefined)));
       if (days !== 30) replaceInRuns(v, 'valid for 30 days', `valid for ${days} days`);
     } else if (key === 'Warranty') setCell(v, warrantyText(calc, q));
-    else if (key === 'Lead time') setCell(v, q.leadTime || 'To be confirmed at order.');
+    else if (key === 'Lead time') { remove(tr); continue; } // lead times change, so the quote never states one
     else if (key === 'CAGE code') resolveRed(v, () => (q.uei ? `Unique Entity ID (SAM.gov) ${q.uei}.` : undefined));
     else if (key === 'Country of origin') resolveRed(v, (t) => (t === '[Product]' ? 'All products quoted' : undefined));
     else if (key === 'Commercial Item Determination') resolveRed(v, () => (q.prototype ? `The ${q.prototypeProduct} prototype units are not commercial products; ${secRef(5)} applies to them.` : undefined));
@@ -340,7 +340,7 @@ export function fillTemplate(doc, header, q, ev, opts = {}) {
       if (t.startsWith('[Option')) return undefined;
       if (t === '[name, revision and date of the agreed terms]') return q.agreedTerms;
       if (t === '[date]') return longDate(q.agreedTermsDate) || q.agreedTermsDate;
-      if (t === '[customer terms, revision and date]') return q.customerTermsDoc;
+      if (t === '[customer terms, revision and date]') return q.customerTermsDoc || `${cust}'s terms and conditions supplied with the request`;
       return generic(t);
     });
     if (q.terms === 'standard') {
@@ -372,7 +372,7 @@ export function fillTemplate(doc, header, q, ev, opts = {}) {
     if (!keep4) { remove(s4); remove(intro); remove(item); }
     else {
       resolveRed(s4, () => undefined);
-      resolveRed(intro, (t) => (t === '[document name, revision and date]' ? q.customerTermsDoc : undefined));
+      resolveRed(intro, (t) => (t === '[document name, revision and date]' ? q.customerTermsDoc || `${cust}'s terms and conditions` : undefined));
       exceptions.forEach((e, i) => {
         const p = item.cloneNode(true);
         replaceInRuns(p, '(a) ', `(${String.fromCharCode(97 + i)}) `);

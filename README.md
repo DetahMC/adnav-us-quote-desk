@@ -1,6 +1,6 @@
 # US Quote Desk
 
-Internal web app for Advanced Navigation Corp. A salesperson pastes the customer's request email, drops in a Salesforce quote PDF, or types the details, picks who the quote is from (account manager, AE or SDR; there is no default), and is walked through seven steps: Customer, Products, Delivery and tax, Questions, Review, File and approve, Send. The app produces everything needed to issue the quote under the US Pricing and Bid Policy v1:
+Internal web app for Advanced Navigation Corp. A salesperson pastes the customer's request email, drops in a Salesforce quote PDF, or types the details, picks who the quote is from (account manager, AE or SDR; there is no default), and is walked through seven steps: Customer, Products, Delivery and tax, Wording (every optional part of the quote as a plain keep or remove switch), Review, File and approve, Send. The app produces everything needed to issue the quote under the US Pricing and Bid Policy v1:
 
 - the customer quotation on the US Bid Template (Word, plus PDF when the server has LibreOffice), with every red instruction resolved from the salesperson's answers
 - the filled US Quote Price Calculator (Excel). It recalculates on open and its figures match the app.
@@ -13,7 +13,7 @@ Worked out automatically:
 
 - **Sales tax** in every state from the ship-to address (`server/tax.js`): US Census geocoder (checks the address and the ZIP), California CDTFA and Washington DOR address lookups, Pennsylvania, Florida and New York City local rates, OpenTaxRate, the Streamlined Sales Tax ZIP tables, then the state rate. Only street, city, state and ZIP are sent. Whether the company collects tax, whether duties and shipping are taxed, and customer exemptions are separate settings and questions. If no rate can be found, the quote uses the standard "tax added at invoice" wording; it never assumes zero. OpenTaxRate allows about 10 lookups a minute per server without a key; the desk queues lookups, waits out a busy answer and re-checks by itself. An `OPENTAXRATE_KEY` from opentaxrate.com raises that limit.
 - **FedEx shipping** (`server/freight.js`) from the packaging guide: every price-list part has its boxes (the guide's groups, plus family rules for parts the guide does not name, listed in Settings), dimensional weight, zone from Huntsville 35824, residential, delivery area, fuel and declared value (DAP) surcharges, Ground and 2Day. Without company FedEx keys it uses the published FedEx list rates and says so; with production keys it uses the account rate. Boxes over the FedEx standard limits are not guessed: the app asks for a FedEx quote.
-- **Lead time** from the Salesforce Item Lead Time report, pricing rules, gates and approvals (`web/core/rules.js`).
+- **Lead times are never put on a quote**, because they change. Pricing rules, gates and approvals live in `web/core/rules.js`.
 
 Quotes save automatically in each user's browser (quotes in localStorage, uploaded files in IndexedDB). Shared settings (account owners, tax setup, packing, remembered customers) are kept on the server. Nothing is sent to Salesforce, SharePoint or Outlook. The app only produces files.
 

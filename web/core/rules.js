@@ -22,7 +22,7 @@ export const CONFLICTS = [
 export function isFullPath(q, calc) {
   const reasons = [];
   if (q.terms === 'customer') reasons.push('the customer sent its own terms');
-  if (q.terms === 'customer' && q.termsCheck === 'exceptions' && (q.exceptions || []).length) reasons.push('exceptions to customer terms');
+  if (q.terms === 'customer' && (q.exceptions || []).some((e) => e.clause)) reasons.push('exceptions to customer terms');
   if (q.flowdowns && q.flowdowns.trim()) reasons.push('prime contract flowdowns');
   if (q.prototype || calc.lines.some((l) => l.family === 'prototype')) reasons.push('prototype or development units');
   if (calc.lines.some((l) => isService(l.part))) reasons.push('services in the quote');
@@ -79,20 +79,16 @@ export function evaluate(q) {
   if ((Number(q.rates && q.rates.validityDays) || 30) > 30) approvals.push({ who: 'Finance', what: `Price validity of ${q.rates.validityDays} days (longer than the standard 30)` });
   if (q.terms === 'agreed' && !q.agreedTerms) blockers.push({ field: 'agreedTerms', text: 'Name, revision and date of the agreed terms (Leah Hess confirms)' });
   if (q.terms === 'customer') {
-    // Filing Guide step 5: the terms check comes back before the quote is finished,
-    // so no placeholder exception ever reaches the customer.
-    if (!q.customerTermsDoc) blockers.push({ field: 'customerTermsDoc', text: "Customer's terms: document name, revision and date" });
-    else if (!['none', 'exceptions'].includes(q.termsCheck)) blockers.push({ field: 'termsCheck', text: 'Terms check from Leah Hess and Alli Martin: send the request on the Questions step, then record their answer' });
-    else if (q.termsCheck === 'exceptions') {
-      const ex = (q.exceptions || []).filter((e) => e.clause || e.change || e.reason);
-      if (!ex.length) blockers.push({ field: 'termsCheck', text: 'Add the exceptions from the terms check, or choose "No exceptions"' });
-      else if (ex.some((e) => !e.clause || !e.change || !e.reason)) blockers.push({ field: 'termsCheck', text: 'Each exception needs the clause, the change we ask for and why' });
-    }
-    if (q.termsCheck === 'exceptions' && (q.exceptions || []).some((e) => e.legal)) approvals.push({ who: 'US counsel (Chris Lockwood), through BD Operations', what: 'Exceptions with legal effect' });
+    // Filing Guide step 5: the terms check goes to sales@adnav.us. The review email
+    // asks for it, so it needs no separate step. Exceptions, when they come back,
+    // go in the quote; a half-typed exception never does.
+    const ex = (q.exceptions || []).filter((e) => e.clause || e.change || e.reason);
+    if (ex.some((e) => !e.clause || !e.change || !e.reason)) blockers.push({ field: 'exceptions', text: 'Each exception needs the clause, the change we ask for and why (or remove it)' });
+    info.push(ex.length ? `Quoted under ${q.customerTermsDoc || "the customer's terms"} with ${ex.length} numbered exception${ex.length > 1 ? 's' : ''}.` : `Quoted under ${q.customerTermsDoc || "the customer's terms"} without exceptions. The review email asks Leah Hess and Alli Martin for the terms check; add any exceptions they raise and the quote updates.`);
+    if (ex.some((e) => e.legal)) approvals.push({ who: 'US counsel (Chris Lockwood), through BD Operations', what: 'Exceptions with legal effect' });
   }
   if (q.prototype && !q.prototypeProduct) blockers.push({ field: 'prototypeProduct', text: 'Which product is the prototype?' });
   if (q.prototype) approvals.push({ who: 'Australia (run price) and Carlos or Ted (any fee)', what: 'Prototype unit price' });
-  if (!String(q.leadTime || '').trim()) blockers.push({ field: 'leadTime', text: 'Lead time in weeks after receipt of order (Chuck Matheny or Elizabeth Gomez)' });
   if (calc.lines.some((l) => /^CHIMERA-AIR/.test(l.part))) info.push('Chimera Air tariff code is still open (9014.80.40.00 or 9014.20). The quote uses 9014.80.40.00; check it before sending.');
   if (days > 45 && !calc.costOfMoneyRateSet) info.push('The cost of money rate is not set yet (Finance), so no charge is added.');
   if (q.dutyFree) info.push('Duty-free entry under DFARS 252.225-7013 is applied. BD Operations confirms eligibility.');

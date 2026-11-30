@@ -112,7 +112,7 @@ test('DAP, confirmed tax, Net 60 with cost of money, fee, volume price, duty-fre
 test('Customer terms, prototype, budgetary, flowdowns: full bid with renumbered sections', async () => {
   const q = base();
   q.terms = 'customer'; q.customerTermsDoc = 'Leidos Terms LGL-50 Rev F, 1 June 2026';
-  q.termsCheck = 'exceptions'; q.exceptions = [{ clause: '12 Liability', change: 'Cap at order value', reason: 'Commercial item' }];
+  q.exceptions = [{ clause: '12 Liability', change: 'Cap at order value', reason: 'Commercial item' }];
   q.prototype = true; q.prototypeProduct = 'Chimera Air Release 2';
   q.budgetary = true; q.budgetaryText = '50 units in 2027: $150.00 each.';
   q.flowdowns = 'FAR 52.204-21 noted.';
@@ -232,27 +232,26 @@ test('Filing: new customer, existing customer and revision of a filed request', 
   assert.match(out.filing.steps.join(' '), /exemption certificate in the customer folder "Leidos"/);
 });
 
-test('Customer terms: the quote is not finished until the terms check is back, and never carries a placeholder exception', async () => {
+test('Customer terms never stop the quote, and never carry a placeholder exception', async () => {
   const q = base();
-  q.terms = 'customer'; q.customerTermsDoc = 'Acme Terms AT-9 Rev B'; q.leadTime = '6 weeks after receipt of order';
+  q.terms = 'customer'; q.customerTermsDoc = '';
   let ev = evaluate(q);
-  assert.ok(ev.blockers.some((b) => b.field === 'termsCheck'), 'waits for the terms check');
-  q.termsCheck = 'exceptions';
-  assert.ok(evaluate(q).blockers.some((b) => /Add the exceptions/.test(b.text)));
-  q.exceptions = [{ clause: '9 Warranty', change: '', reason: '' }];
-  assert.ok(evaluate(q).blockers.some((b) => /clause, the change/.test(b.text)));
-  q.termsCheck = 'none'; q.exceptions = [];
-  ev = evaluate(q);
-  assert.ok(!ev.blockers.some((b) => b.field === 'termsCheck'));
-  const out = await buildPackage(q, env);
-  assert.match(out.quoteText, /offered under Acme Terms AT-9 Rev B, without exceptions\./);
+  assert.ok(!ev.blockers.some((b) => /terms|exception/i.test(b.text)), ev.blockers.map((b) => b.text).join('; '));
+  let out = await buildPackage(q, env);
+  assert.match(out.quoteText, /offered under Leidos Long Beach's terms and conditions supplied with the request, without exceptions\./);
   assert.doesNotMatch(out.quoteText, /Exceptions to customer terms|To be (completed|confirmed)/);
-  assert.match(out.quoteText, /^4\. Prime contract flowdowns/m);
+  q.exceptions = [{ clause: '9 Warranty', change: '', reason: '' }];
+  assert.ok(evaluate(q).blockers.some((b) => /clause, the change/.test(b.text)), 'a half-typed exception is caught');
+  q.exceptions = [{ clause: '9 Warranty', change: 'Our warranty applies', reason: 'Commercial item' }];
+  out = await buildPackage(q, env);
+  assert.match(out.quoteText, /\(a\) 9 Warranty\. Requested change: Our warranty applies\. Reason: Commercial item\./);
 });
 
-test('Missing lead time blocks the quote instead of printing "To be confirmed"', () => {
-  const q = base(); q.leadTime = '';
-  assert.ok(evaluate(q).blockers.some((b) => b.field === 'leadTime'));
+test('The quote never states a lead time and never asks for one', async () => {
+  const q = base(); q.leadTime = '6 weeks';
+  assert.ok(!evaluate(q).blockers.some((b) => /lead/i.test(b.text)));
+  const out = await buildPackage(q, env);
+  assert.doesNotMatch(out.quoteText, /Lead time/);
 });
 
 test('The Attachments line names the bank letter file the customer receives, and Word shows no proofing marks', async () => {

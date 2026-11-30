@@ -443,3 +443,15 @@ dialog#preview::backdrop { background: rgba(15, 27, 45, .55); }
 .opp { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
 .opp select { width: auto; min-width: 160px; }
 .opp code { white-space: normal; overflow-wrap: anywhere; }
+
+/* Wording step */
+.wording { margin-top: 6px; }
+.wording summary { cursor: pointer; color: var(--accent); font-size: 13px; font-weight: 600; }
+.wording p { margin: 6px 0 0; padding: 10px 12px; background: var(--tint); border-left: 3px solid var(--line); border-radius: 6px; font-size: 13px; color: var(--ink-2); }
+.auto-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
+.auto-list li { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--line-2); }
+.auto-list li:first-child { border-top: 0; }
+.auto-list .auto-ico { flex: none; width: 22px; height: 22px; border-radius: 50%; background: #e6f4ed; color: #1f8a5b; display: grid; place-items: center; }
+.auto-list .auto-ico svg { width: 13px; height: 13px; }
+.auto-list small { display: block; color: var(--ink-3); font-size: 13px; margin-top: 2px; }
+.exc { margin-top: 12px; }

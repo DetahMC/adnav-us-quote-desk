@@ -172,8 +172,8 @@ export function complianceMatrix(q, ev) {
   const clauses = [...new Set(String(q.flowdowns || '').match(/(?:FAR|DFARS)?\s*(?:52\.\d{3}-\d{1,4}|252\.\d{3}-\d{4})/g) || [])].map((x) => x.trim());
   for (const cl of clauses) rows.push([cl, 'Flowdowns', '', /252\.225-7013/.test(cl) ? 'Duty-free entry' : '']);
   if (q.terms === 'customer') {
-    rows.push([q.customerTermsDoc || 'Customer terms', 'Customer terms', q.termsCheck === 'none' ? 'Comply' : q.termsCheck === 'exceptions' ? 'Exceptions below' : '', 'Terms check by Leah Hess and Alli Martin']);
-    if (q.termsCheck === 'exceptions') for (const e of q.exceptions || []) if (e.clause) rows.push([e.clause, q.customerTermsDoc || 'Customer terms', 'Exception', `${e.change}. ${e.reason}`]);
+    rows.push([q.customerTermsDoc || 'Customer terms', 'Customer terms', (q.exceptions || []).some((e) => e.clause) ? 'Exceptions below' : 'Comply', 'Terms check by Leah Hess and Alli Martin']);
+    for (const e of q.exceptions || []) if (e.clause) rows.push([e.clause, q.customerTermsDoc || 'Customer terms', 'Exception', `${e.change}. ${e.reason}`]);
   }
   if (q.prototype) rows.push([`Prototype units: ${q.prototypeProduct}`, 'Quote', 'Clarification', 'Sold on the prototype terms in the quote']);
   if (q.nonCatalog) rows.push([q.nonCatalogReason || 'Non-routine scope', 'Request', '', '']);

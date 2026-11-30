@@ -46,11 +46,10 @@ export function newQuote(settings = {}) {
     shipping: { status: 'unresolved', amount: '', source: '', note: '' }, // 'confirmed' | 'estimate' | 'unresolved'
     tax: { status: 'unresolved', amount: '', source: '', note: '', rate: null }, // 'confirmed' | 'exempt' | 'not-collected' | 'wording' | 'unresolved'
     rates: { ...DEFAULT_RATES, ...(settings.rates || {}) },
-    leadTime: settings.defaultLeadTime || '',
+    leadTime: '',                // never stated on a quote: lead times change
     terms: 'standard',           // 'standard' | 'agreed' | 'customer'
     agreedTerms: '', agreedTermsDate: '',
     customerTermsDoc: '',
-    termsCheck: '',              // '' (not back yet) | 'none' | 'exceptions': the Leah Hess / Alli Martin terms check
     exceptions: [],              // [{clause, change, reason}]
     flowdowns: '',               // '' = none
     prototype: false, prototypeProduct: '',
@@ -151,7 +150,7 @@ export function defaultRequestTitle(q) {
   const when = q.requestDate ? ` of ${longDate(q.requestDate)}` : '';
   if (q.customerRef) return `${/^(RFQ|RFP|RFI|PO|Request)\b/i.test(q.customerRef) ? '' : 'Request '}${q.customerRef}${when}`;
   if (!m) return ref ? `Request ${ref}${when}` : '';
-  return `${productName(m.part) || m.part} quote request${when}`;
+  return `${productName(m.part) || (m.desc || '').trim() || m.part} quote request${when}`;
 }
 export function defaultRequestFolder(q) {
   const m = mainLine(q);

@@ -19,14 +19,14 @@ const { chromium } = require('playwright'); const path = require('path'); const 
   if (await page.$('#own_email')) await page.fill('#own_email', 'sales.person@example.com');
   if (await page.$('#own_phone')) await page.fill('#own_phone', '256-555-0100');
   if (await page.$('[data-action="save-owner"]')) { await page.click('[data-action="save-owner"]'); await page.waitForTimeout(800); }
-  await go('items'); await page.click('[data-action="lead-manual"]'); await page.waitForTimeout(300); await page.fill('[data-path="leadTime"]', 'Stock, ships within 1 week after receipt of order'); await page.waitForTimeout(300);
+  await go('items');
   await go('delivery'); await page.waitForTimeout(6000);
   await go('review'); await page.waitForTimeout(4000); await page.screenshot({ path: `${out}/review.png`, fullPage: true });
   await dl('[data-action="dl"][data-what="docx"]', 'docx'); await dl('[data-action="dl"][data-what="xlsx"]', 'xlsx'); await dl('[data-action="dl"][data-what="pdf"]', 'pdf');
   await go('approval'); await page.waitForTimeout(2500);
   await dl('[data-action="download-zip"].primary', 'zip'); await dl('[data-action="dl"][data-what="review"]', 'review');
   const keys = await page.$$eval('[data-appr-by]', (els) => els.map((e) => e.dataset.apprBy));
-  for (const k of keys) { await page.fill(`[data-appr-by="${k}"]`, 'Mike Cohen'); await page.click(`[data-action="approve"][data-key="${k}"]`); await page.waitForTimeout(500); }
+  for (const k of keys) { { const el = await page.$(`[data-appr-by="${k}"]`); if (await el.evaluate((e) => e.tagName === 'SELECT')) await el.selectOption({ index: 1 }); } await page.click(`[data-action="approve"][data-key="${k}"]`); await page.waitForTimeout(500); }
   await page.screenshot({ path: `${out}/approved.png`, fullPage: true });
   await go('send'); await page.waitForTimeout(2000); await page.screenshot({ path: `${out}/send.png`, fullPage: true });
   console.log('SEND', (await page.$eval('#step', (e) => e.innerText)).replace(/\s+/g, ' ').slice(0, 600));
