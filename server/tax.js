@@ -26,6 +26,7 @@
 import { sstRate, SST_LOCAL, SOURCE as SST_SOURCE } from './sst.js';
 import { localTable } from './local-tables.js';
 import { texasRate, TX_SOURCE } from './texas.js';
+import { alabamaRate, AL_SOURCE, AL_LOOKUP, alabamaMonth } from './alabama.js';
 import { illinoisRate, IL_SOURCE } from './illinois.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -340,6 +341,20 @@ async function resolve(addr, date) {
       else notes.push(`Texas Comptroller's address file: ${r.ambiguous || r.none}.`);
     } catch (e) { notes.push(`The Texas Comptroller's address file could not be read (${e.message}).`); }
   }
+  let alUninc = false;
+  if (addr.state === 'AL' && geo?.found && geo.countyFips?.startsWith('01')) {
+    try {
+      const near = async (miles) => {
+        const qs = new URLSearchParams({ geometry: `${geo.x},${geo.y}`, geometryType: 'esriGeometryPoint', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', distance: String(miles), units: 'esriSRUnit_StatuteMile', outFields: 'NAME', returnGeometry: 'false', f: 'json' });
+        const r = await get('https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/tigerWMS_Current/MapServer/28/query?' + qs);
+        return r.ok && Array.isArray(r.body?.features) ? r.body.features.map((f) => f.attributes.NAME) : null;
+      };
+      const r = await alabamaRate(geo, addr.city, near);
+      tried.push(AL_SOURCE);
+      if (r.rate != null) { found.push({ rate: r.rate, precision: 'address', jurisdiction: r.jurisdiction, parts: r.parts, source: `${AL_SOURCE} (${alabamaMonth()})${r.how ? `, ${r.how}` : ''}`, official: true }); alUninc = !!r.unincorporated; }
+      else { base.officialLookup = AL_LOOKUP; notes.push(`Alabama's local rate file: ${r.block || r.none}.`); }
+    } catch (e) { notes.push(`Alabama's local rate file could not be read (${e.message}).`); }
+  }
   let tableBlock = null;
   if (geo?.found && geo.countyFips?.startsWith(STATE_FIPS[addr.state])) {
     const t = localTable(addr.state, geo, addr);
@@ -369,6 +384,7 @@ async function resolve(addr, date) {
   }
   const rates = [...new Set(found.map((f) => r6(f.rate)))];
   if (rates.length > 1) return notConfirmed(`The sources disagree: ${found.map((f) => `${(f.rate * 100).toFixed(3)}% (${f.source})`).join(' vs ')}. Check the state's own lookup.`, { candidates: found.map((f) => ({ rate: f.rate, source: f.source })) });
+  if (alUninc && found.length < 2) return notConfirmed(`Outside city limits in Alabama the county taxes are read from their names in the state file, so the rate needs a second source that agrees, and only one answered (${(found[0].rate * 100).toFixed(3)}%). Check the state's own lookup.`, { candidates: found.map((f) => ({ rate: f.rate, source: f.source })) });
   if (geo?.viaMap && found.length < 2) return notConfirmed(`The Census Bureau has no record of this street address, so the rate needs two sources that agree, and only one answered (${(found[0].rate * 100).toFixed(3)}%, ${found[0].source.split(',')[0]}). Check the state's own lookup.`, { candidates: found.map((f) => ({ rate: f.rate, source: f.source })) });
   const best = found.find((f) => f.source !== found[found.length - 1].source) || found[0];
   if (found.length > 1) notes.push(`Two independent sources agree on ${(best.rate * 100).toFixed(3)}%: ${found.map((f) => f.source.split(',')[0]).join(' and ')}.`);
