@@ -515,3 +515,10 @@ body { background: linear-gradient(180deg, #e8eef8 0, var(--bg) 360px) no-repeat
 .evid-none { margin: 8px 0 0; }
 .q.need, .q-row.plain.need { background: linear-gradient(90deg, var(--warn-soft), transparent 70%); border-radius: 8px; padding-left: 8px; }
 .note .btn { margin-top: 8px; }
+
+/* Locked "Continue": the button stays where it is, greyed, with what is left. */
+.step-nav .gate-why { font-size: 13px; color: var(--muted, #5b6470); margin-right: 12px; max-width: 46ch; text-align: right; }
+.step-nav button[disabled] { opacity: .45; cursor: not-allowed; }
+ol.do { margin: 0 0 16px; padding-left: 20px; display: grid; gap: 12px; }
+ol.do li.did > b::after { content: " ✓"; color: var(--ok, #1f7a4d); }
+ol.do .row-btns { margin-top: 8px; }

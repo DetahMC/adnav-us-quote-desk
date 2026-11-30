@@ -5,7 +5,7 @@
 // (overrides: {PART: groupKey | 'box:<Box name>' (one box per unit) | 'none'}).
 let PK = null; let OVR = {};
 export function loadPackaging(data, overrides) {
-  PK = { ...data, partGroups: data.partGroups.map(([re, g]) => [new RegExp(re), g]), noShip: (data.noShip || []).map((re) => new RegExp(re)) };
+  PK = { ...data, partGroups: data.partGroups.map(([re, g]) => [new RegExp(re), g]), noShip: (data.noShip || []).map((re) => new RegExp(re)), guideNamed: (data.guideNamed || []).map((re) => new RegExp(re)) };
   if (overrides) OVR = overrides;
   return PK;
 }
@@ -19,6 +19,12 @@ export function guideGroupFor(part) {
   for (const [re, g] of PK.partGroups) if (re.test(p)) return g;
   return null;
 }
+/** True when the Shipping and Packaging Guide itself names this part (or it ships nothing). */
+export function inGuide(part) {
+  const p = String(part || '').toUpperCase();
+  return PK.noShip.some((re) => re.test(p)) || PK.guideNamed.some((re) => re.test(p));
+}
+export function groupLabel(g) { return g.startsWith('box:') ? `1 ${g.slice(4)} box each` : (PK.groups[g] && PK.groups[g].label) || g; }
 export function groupFor(part) {
   const p = String(part || '').toUpperCase();
   if (OVR[p]) return OVR[p];
@@ -52,14 +58,17 @@ function boxesFor(groupKey, n) {
 
 /** lines: [{part, qty}] -> {boxes:[{box,count,dims,weight}], totalBoxes, totalWeight, unknown:[part]} */
 export function packOrder(lines) {
+  if (!PK) return { boxes: [], totalBoxes: 0, totalWeight: 0, unknown: [], notes: [], assumed: [], complete: false };
   const byGroup = {};
   const unknown = [];
+  const assumed = []; // physical parts the guide does not name: packed by the desk's assumption, shown to the salesperson
   for (const l of lines) {
     const qty = Number(l.qty) || 0;
     if (!Number.isInteger(qty) || qty <= 0) continue; // the quantity check on the line reports it
     const g = groupFor(l.part);
     if (!g) { unknown.push(l.part); continue; }
     if (g === 'none') continue;
+    if (!OVR[String(l.part).toUpperCase()] && !inGuide(l.part)) assumed.push({ part: String(l.part).toUpperCase(), packedAs: groupLabel(g) });
     byGroup[g] = (byGroup[g] || 0) + qty;
     // A kit whose cables pack with other cables (GNSS Compass evaluation kit).
     const grp = PK.groups[g];
@@ -71,5 +80,5 @@ export function packOrder(lines) {
   const boxes = Object.entries(totals).map(([box, count]) => ({ box, count, dims: PK.boxes[box].dims.join(' x '), dimsCm: PK.boxes[box].dims, weight: PK.boxes[box].weight }));
   const totalBoxes = boxes.reduce((s, b) => s + b.count, 0);
   const totalWeight = Math.round(boxes.reduce((s, b) => s + b.count * b.weight, 0) * 10) / 10;
-  return { boxes, totalBoxes, totalWeight, unknown, notes, complete: unknown.length === 0 && totalBoxes > 0 };
+  return { boxes, totalBoxes, totalWeight, unknown, notes, assumed, complete: unknown.length === 0 && totalBoxes > 0 };
 }

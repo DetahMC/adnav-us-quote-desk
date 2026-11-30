@@ -1,13 +1,14 @@
 // Automatic FedEx freight for a quote.
 //
-// When production FedEx keys and the company account number are set on the
-// host, the live account rate from the FedEx Rate API is used. Otherwise the
+// The quote always charges FedEx's published (list) rate, rated as a home
+// delivery (residential surcharge included), so it is never lower than what
+// FedEx would charge. With the company keys set, FedEx itself returns that
+// list rate for the boxes (and our lower account rate, shown for reference). Otherwise the
 // charge is calculated from FedEx's published 2026 standard list rates
 // (FedEx_Standard_List_Rates_2026.xlsx and the zone chart for origin 35824),
 // with dimensional weight, residential, delivery area, demand and fuel
 // surcharges, and declared value when we carry the risk (DAP). The result is
-// always labelled with what it is: "FedEx account rate" or "FedEx published
-// list rate". Nothing is invented: any missing box data stops the calculation
+// always labelled with what it is. Nothing is invented: any missing box data stops the calculation
 // and says exactly what is missing.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -116,14 +117,18 @@ export async function freightQuote(input) {
       // falling back to a dearer service, and say so if Ground is still missing.
       const hasGround = (r) => r.ok && r.rates.some((x) => /GROUND/.test(x.service));
       if (live.ok && !hasGround(live)) { const again = await ask().catch(() => null); if (again && hasGround(again)) live = again; else notes.push('FedEx did not offer Ground for this address this time, so the cheapest service it offered is selected. Opening this step again later asks FedEx again.'); }
-      if (live.ok) {
+      if (live.ok && !live.rates.some((r) => r.listAmount)) notes.push('FedEx returned only the account rate this time, so the published list rate is calculated from the 2026 rate tables instead.');
+      else if (live.ok) {
         const wanted = ['FEDEX_GROUND', 'GROUND_HOME_DELIVERY', 'FEDEX_2_DAY', 'STANDARD_OVERNIGHT', 'FEDEX_EXPRESS_SAVER', 'PRIORITY_OVERNIGHT'];
-        const services = live.rates.filter((r) => wanted.includes(r.service)).map((r) => ({ id: r.service, name: r.serviceName, amount: usd(r.amount), base: usd(r.base), listAmount: r.listAmount, transit: r.transit || (r.zone ? `zone ${r.zone}` : ''), surcharges: r.surcharges.filter((x) => x.amount) }));
+        // The quote charges FedEx's own published (list) rate for the service, as FedEx returns it
+        // for these boxes. Our account pays less; the difference covers handling and is never
+        // a surprise to the customer (Sean, 30 Nov: a little pricier but honest).
+        const services = live.rates.filter((r) => wanted.includes(r.service) && r.listAmount).map((r) => ({ id: r.service, name: r.serviceName, amount: usd(r.listAmount), accountAmount: usd(r.amount), base: usd(r.base), listAmount: r.listAmount, transit: r.transit || (r.zone ? `zone ${r.zone}` : ''), surcharges: r.surcharges.filter((x) => x.amount) }));
         const rec = services.find((s) => /GROUND/.test(s.id)) || services[0];
-        return { ok: true, mode: 'account', label: 'FedEx account rate', services, recommended: rec?.id, packages: pk, cartons, notes, missing: [], sources: { rates: 'FedEx Rate API, Advanced Navigation Corp. account' } };
+        if (services.length) return { ok: true, mode: 'account', label: 'FedEx published rate (from FedEx for these boxes)', services, recommended: rec?.id, packages: pk, cartons, notes, missing: [], sources: { rates: 'FedEx Rate API, Advanced Navigation Corp. account' } };
       }
-      notes.push('FedEx did not return an account rate (' + (live.error || 'no rates') + '), so the published list rate is shown.');
-    } catch (e) { notes.push('FedEx could not be reached for the account rate, so the published list rate is shown.'); }
+      else notes.push('FedEx did not return a rate (' + (live.error || 'no rates') + '), so the published list rate is calculated from the 2026 rate tables.');
+    } catch (e) { notes.push('FedEx could not be reached, so the published list rate is calculated from the 2026 rate tables.'); }
   }
 
   const zone = zoneFor(zip);
@@ -157,6 +162,6 @@ export async function freightQuote(input) {
     return { id, name: express ? 'FedEx 2Day' : residential ? 'FedEx Home Delivery' : 'FedEx Ground', amount, base, surcharges: sur, transit: express ? '2 business days' : `about ${GROUND_DAYS[zone]} business day${GROUND_DAYS[zone] > 1 ? 's' : ''} (zone ${zone})` };
   };
   const services = [service(false), service(true)];
-  notes.push(`Published FedEx list rate for ${cartons} box${cartons === 1 ? '' : 'es'} from Huntsville (35824) to ${zip}, zone ${zone}, ship date ${day}. The company's FedEx account rate may be lower.`);
+  notes.push(`Published FedEx list rate for ${cartons} box${cartons === 1 ? '' : 'es'} from Huntsville (35824) to ${zip}, zone ${zone}, ship date ${day}. Rated as a home delivery. The company's FedEx account pays less.`);
   return { ok: true, mode: 'list', label: 'FedEx published list rate', services, recommended: services[0].id, zone, packages: pk, cartons, notes, missing: [], fuelWeek: fuel.slice(0, 2), sources: SOURCES, rateFile: { effective: DATA.effective, through: DATA.through } };
 }

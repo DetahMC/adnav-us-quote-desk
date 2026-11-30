@@ -329,6 +329,42 @@ test('[Shipping guide] Every price-list item packs into a box from the guide, wi
   assert.ok(physical > 150, `${physical} physical items`);
 });
 
+test('[Shipping guide] Every quantity 1 to 30 of every item group packs exactly as the guide\'s Boxes by Qty table, and every kit as Kits and Systems', { skip: !process.env.QD_SOURCES && 'set QD_SOURCES' }, () => {
+  const g = JSON.parse(fs.readFileSync(`${process.env.QD_SOURCES}/packaging-guide.json`, 'utf8'));
+  const SAMPLE = { 'Small evaluation kits': 'MOTUS2-RUG-EK', 'Air Data Unit with cable': 'ADU2-10-UNIT-IK', 'Subsonus Tag Pack': 'SUBSONUS-TAG-PCK', 'Large evaluation kits': 'CERTUS-EVO-EK', 'Individual units': 'CERTUS-MINI-D' };
+  const rows = g['Boxes by Qty (Data)'].slice(1); let n = 0;
+  for (const [grp, , qty, sm, md, lg] of rows) {
+    const part = SAMPLE[grp]; assert.ok(part, `group ${grp} has no sample part`);
+    const b = Object.fromEntries(packOrder([{ part, qty }]).boxes.map((x) => [x.box, x.count]));
+    assert.deepEqual([b.Small || 0, b.Medium || 0, b.Large || 0], [sm, md, lg], `${grp} x ${qty}`); n++;
+  }
+  assert.ok(n >= 150, `${n} rows`);
+  // Certus Mini evaluation kits are "Small evaluation kits" in the guide.
+  assert.deepEqual(packOrder([{ part: 'CERTUS-MINI-D-EK', qty: 2 }]).boxes.map((x) => [x.box, x.count]), [['Medium', 1]]);
+  const KITS = { Hydrus: 'HYDRUS-300-02', 'Boreas Kit': 'BOREAS-D90-EK', 'Boreas Unit': 'BOREAS-D90', 'Subsonus Evaluation Kit': 'SUBSONUS-EK', 'Subsonus Surface Only Kit': 'SUBSONUS-SURFACE-KIT', 'Subsonus Tag Evaluation Kit': 'SUBSONUS-TAG-EK' };
+  const head = g['Kits & Systems'][0];
+  for (const r of g['Kits & Systems'].slice(1)) {
+    const b = Object.fromEntries(packOrder([{ part: KITS[r[0]], qty: 1 }]).boxes.map((x) => [x.box, x.count]));
+    for (let i = 1; i <= 6; i++) assert.equal(b[head[i]] || 0, r[i], `${r[0]} ${head[i]}`);
+  }
+  for (const r of g.Accessories.slice(1)) {
+    const part = r[0] === 'Small cables' ? 'CABLE-CM-UNT-3M' : 'GC-POE-CABLE-20M';
+    for (const qty of [r[2], r[3]]) {
+      const b = Object.fromEntries(packOrder([{ part, qty }]).boxes.map((x) => [x.box, x.count]));
+      assert.deepEqual([b.Small || 0, b.Medium || 0, b.Large || 0], [r[4], r[5], r[6]], `${r[0]} x ${qty}`);
+    }
+  }
+  for (const r of g['Box Sizes'].slice(1)) {
+    const box = packOrder([{ part: { Small: 'SUBSONUS-TAG-PCK', Medium: 'CM-EK-CASE', Large: 'BOREAS-D90', 'Compass Box': 'GC2-POE', 'Boreas Case': 'BOREAS-D90-EK', 'Hydrus Case': 'HYDRUS-300-02' }[r[0]], qty: 1 }]).boxes.find((x) => x.box === r[0]);
+    assert.deepEqual([...box.dimsCm, box.weight], [r[1], r[2], r[3], r[4]], r[0]);
+  }
+});
+test('[Shipping guide] Parts the guide does not name are listed for the salesperson, never packed silently', () => {
+  const pk = packOrder([{ part: 'SUBSONUS-H', qty: 1 }, { part: 'CERTUS-MINI-D', qty: 1 }]);
+  assert.deepEqual(pk.assumed.map((x) => x.part), ['SUBSONUS-H']);
+  assert.ok(evaluate(quote({ lines: [{ part: 'SUBSONUS-H', qty: 1 }] })).questions.some((x) => /not in the shipping guide/.test(x.text)));
+});
+
 // ---------------------------------------------------------------- the source wording is still current
 const SOURCE_TEXT = {
   policy: [

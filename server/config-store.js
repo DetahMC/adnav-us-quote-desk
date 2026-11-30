@@ -9,10 +9,16 @@
 // restart) and the admin page offers a download as a backup.
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
-const LOCAL = process.env.CONFIG_FILE || path.join(DIR, '../config/shared-settings.json');
+// The app folder is read-only on Render (EACCES on /app/config), so the first
+// failed write moves the file to the system temp folder. Render's free plan
+// still wipes that on a restart; the browsers that saved the settings keep a
+// copy and put them back (web/app.js restoreShared).
+let LOCAL = process.env.CONFIG_FILE || path.join(DIR, '../config/shared-settings.json');
+const FALLBACK = path.join(os.tmpdir(), 'quote-desk', 'shared-settings.json');
 const GH_PATH = process.env.GITHUB_CONFIG_PATH || 'config/shared-settings.json';
 const gh = () => (process.env.GITHUB_TOKEN && process.env.GITHUB_REPO ? { token: process.env.GITHUB_TOKEN, repo: process.env.GITHUB_REPO, branch: process.env.GITHUB_BRANCH || 'main' } : null);
 
@@ -40,23 +46,29 @@ export async function loadConfig(force = false) {
     } catch (e) { console.error('Settings: GitHub unreachable', e.message); }
     if (state) return state.data; // keep the last good copy
   }
-  try { state = { data: JSON.parse(await fs.readFile(LOCAL, 'utf8')), loadedAt: Date.now(), backend: 'file' }; } catch { state = { data: {}, loadedAt: Date.now(), backend: 'file' }; }
+  let data = null;
+  for (const f of [LOCAL, FALLBACK]) { try { data = JSON.parse(await fs.readFile(f, 'utf8')); LOCAL = f; break; } catch { /* next */ } }
+  state = { data: data || {}, loadedAt: Date.now(), backend: 'file' };
   return state.data;
 }
 
 /** Replace one section (owners, company, tax, shipping, packaging, rates, customers). */
-export function saveSection(name, value, who = 'someone') {
+export function saveSection(name, value, who = 'someone', at = '') {
   const job = saving.then(async () => {
     await loadConfig(true);
     const next = typeof value === 'function' ? value(state.data[name]) : value;
-    const data = { ...state.data, [name]: next, _updated: { ...(state.data._updated || {}), [name]: { at: new Date().toISOString(), by: who } } };
+    const data = { ...state.data, [name]: next, _updated: { ...(state.data._updated || {}), [name]: { at: at || new Date().toISOString(), by: who } } };
     if (gh()) {
       const r = await ghRequest('PUT', { message: `Settings: update ${name}`, content: Buffer.from(JSON.stringify(data, null, 2) + '\n').toString('base64'), branch: gh().branch, ...(state.sha ? { sha: state.sha } : {}) });
       if (!r.ok) throw new Error(`Could not save to GitHub (${r.status} ${r.body?.message || ''})`);
       state = { data, sha: r.body.content.sha, loadedAt: Date.now(), backend: 'github' };
     } else {
-      await fs.mkdir(path.dirname(LOCAL), { recursive: true });
-      await fs.writeFile(LOCAL, JSON.stringify(data, null, 2) + '\n');
+      const text = JSON.stringify(data, null, 2) + '\n';
+      try { await fs.mkdir(path.dirname(LOCAL), { recursive: true }); await fs.writeFile(LOCAL, text); } catch (e) {
+        if (LOCAL === FALLBACK) throw e;
+        console.error('Settings: cannot write', LOCAL, e.code, '- using', FALLBACK);
+        LOCAL = FALLBACK; await fs.mkdir(path.dirname(LOCAL), { recursive: true }); await fs.writeFile(LOCAL, text);
+      }
       state = { data, loadedAt: Date.now(), backend: 'file' };
     }
     return data;

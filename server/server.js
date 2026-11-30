@@ -104,9 +104,9 @@ const server = http.createServer(async (req, res) => {
       const data = await saveSection('owners', (cur) => {
         const list = (cur && cur.length ? cur : Array.isArray(base) ? base.slice(0, 50) : []).slice(0, 200);
         const same = list.find((o) => o.name.trim().toLowerCase() === clean(name).toLowerCase());
-        if (same) { id = same.id; return list.map((o) => (o === same ? { ...o, active: true, role: o.role || clean(role), title: o.title || clean(title), email: o.email || clean(email), phone: o.phone || clean(phone) } : o)); }
+        if (same) { id = same.id; return list.map((o) => (o === same ? { ...o, active: true, title: o.title || o.role || clean(title) || clean(role), email: o.email || clean(email), phone: o.phone || clean(phone) } : o)); }
         id = clean(name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '-' + crypto.randomBytes(2).toString('hex');
-        return [...list, { id, name: clean(name), role: clean(role), title: clean(title), email: clean(email), phone: clean(phone), active: true }];
+        return [...list, { id, name: clean(name), title: clean(title) || clean(role), email: clean(email), phone: clean(phone), active: true }];
       }, 'account owner');
       return json(res, 200, { ok: true, id, backend: backend(), data });
     }
@@ -115,9 +115,11 @@ const server = http.createServer(async (req, res) => {
       if (!SECTIONS.has(cm[1])) return json(res, 404, { ok: false, error: 'Unknown settings section' });
       const isCustomers = cm[1] === 'customers' || cm[1] === 'catalog'; // salespeople save customer details as they quote
       if (ADMIN_PASSWORD && !isCustomers && req.headers['x-admin-password'] !== ADMIN_PASSWORD) return json(res, 403, { ok: false, error: 'The admin password is needed to change settings.' });
-      const { value, merge, by } = await readJson(req);
+      const { value, merge, by, restoredAt } = await readJson(req);
+      // restoredAt: a browser putting back its copy after the free host restarted keeps the original save time.
+      const at = typeof restoredAt === 'string' && !Number.isNaN(Date.parse(restoredAt)) && Date.parse(restoredAt) <= Date.now() ? new Date(restoredAt).toISOString() : '';
       // merge: add or update keys without replacing the section, so two people saving customers at once do not overwrite each other.
-      const data = await saveSection(cm[1], merge ? (cur) => ({ ...(cur || {}), ...merge }) : value, String(by || '').slice(0, 80) || 'someone');
+      const data = await saveSection(cm[1], merge ? (cur) => ({ ...(cur || {}), ...merge }) : value, String(by || '').slice(0, 80) || 'someone', at);
       return json(res, 200, { ok: true, backend: backend(), data });
     }
     if (url.pathname === '/api/pdf' && req.method === 'POST') {

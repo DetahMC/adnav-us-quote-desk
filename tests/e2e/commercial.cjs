@@ -25,7 +25,7 @@ const { chromium } = require('playwright'); const fs = require('fs'); const JSZi
   await go('items'); await page.fill('[data-path="lines.0.part"]', 'certus mini d'); await blur(); await page.fill('[data-path="lines.0.qty"]', '2'); await blur(); await page.waitForTimeout(800);
   await go('delivery');
   await page.click('label.choice:has(input[data-path="deliveryTerm"][value="CPT"])'); await page.waitForTimeout(500);
-  await page.click('[data-action="resi"][data-v="no"]'); await page.waitForTimeout(12000); await page.screenshot({ path: `${out}/3-delivery.png`, fullPage: true });
+  await page.waitForTimeout(12000); await page.screenshot({ path: `${out}/3-delivery.png`, fullPage: true });
   await go('questions');
   await page.click('label.choice:has(input[data-action="set-terms"][value="standard"])'); await page.waitForTimeout(400);
   for (const k of ['flowdownsOn', 'dutyFree']) if (await page.$(`[data-k="${k}"]`)) errors.push(`defense option ${k} shown on a commercial quote`);

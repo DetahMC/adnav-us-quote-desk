@@ -26,7 +26,7 @@ const { chromium } = require('playwright'); const path = require('path'); const 
   await go('delivery');
   // CPT comes from the Salesforce quote, and says so.
   if (!/Salesforce quote: "CPT/.test(await page.$eval('#step', (e) => e.innerText))) errors.push('delivery term source not shown');
-  await page.click('[data-action="resi"][data-v="no"]'); await page.waitForTimeout(6000);
+  await page.waitForTimeout(6000);
   await go('questions');
   await page.click('label.choice:has(input[data-action="set-terms"][value="standard"])'); await page.waitForTimeout(300);
   for (const k of ['flowdownsOn', 'dutyFree']) { await page.click(`[data-action="yn"][data-k="${k}"][data-v="no"]`); await page.waitForTimeout(300); }
@@ -34,7 +34,11 @@ const { chromium } = require('playwright'); const path = require('path'); const 
   { const st = await page.$eval('#step', (e) => e.innerText.replace(/\s+/g, ' ').slice(0, 300)); console.log('REVIEW', st); if (!/The quote is complete/.test(st)) errors.push('Leidos quote not complete: ' + st); }
   await dl('[data-action="dl"][data-what="docx"]', 'docx'); await dl('[data-action="dl"][data-what="xlsx"]', 'xlsx'); await dl('[data-action="dl"][data-what="pdf"]', 'pdf');
   await go('approval'); await page.waitForTimeout(2500);
-  await dl('[data-action="download-zip"].primary', 'zip'); await dl('[data-action="dl"][data-what="review"]', 'review');
+  // Steven, 30 Nov: Send stays locked until the folders are in SharePoint, the review email is out and approvals are in.
+  { const nav = await page.$eval('.step-nav', (e) => e.innerText.replace(/\s+/g, ' ')); const dis = await page.$('.step-nav button[disabled]'); console.log('GATE', nav); if (!dis) errors.push('Continue to send was not locked before filing'); }
+  await go('send'); await page.waitForTimeout(800); { const t = await page.$eval('#step', (e) => e.innerText); if (!/Not ready to send yet/.test(t)) errors.push('Send step opened before filing'); } await go('approval'); await page.waitForTimeout(2000);
+  await page.click('[data-action="task-open"][data-id="review"]'); await page.waitForTimeout(300); if (await page.$('[data-action="dl"][data-what="review"]')) errors.push('Review email offered before the folders were placed'); await page.click('[data-action="task-open"][data-id="folders"]'); await page.waitForTimeout(300);
+  await dl('[data-action="download-zip"].primary', 'zip'); await page.click('[data-action="placed"]'); await page.waitForTimeout(500); await dl('[data-action="dl"][data-what="review"]', 'review');
   const keys = await page.$$eval('[data-appr-by]', (els) => els.map((e) => e.dataset.apprBy));
   for (const k of keys) { { const el = await page.$(`[data-appr-by="${k}"]`); if (await el.evaluate((e) => e.tagName === 'SELECT')) await el.selectOption({ index: 1 }); } await page.click(`[data-action="approve"][data-key="${k}"]`); await page.waitForTimeout(500); }
   await page.screenshot({ path: `${out}/approved.png`, fullPage: true });

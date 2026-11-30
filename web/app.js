@@ -69,8 +69,29 @@ async function boot() {
 }
 
 async function loadShared() {
-  if (SERVER.ok) { try { const r = await fetch('api/config').then((x) => x.json()); if (r.ok) SHARED = r.data || {}; } catch { /* keep defaults */ } }
+  if (SERVER.ok) { try { const r = await fetch('api/config').then((x) => x.json()); if (r.ok) { SHARED = r.data || {}; await restoreShared(); } } catch { /* keep defaults */ } }
   mergeCfg();
+}
+// The free host forgets saved settings when it restarts. Every browser keeps a
+// copy of the last settings it saw and puts back anything newer than what the
+// server has, so owners, titles and saved customers survive a restart as long
+// as anyone who used the site comes back. No account or password needed.
+const MIRROR = 'qd-shared-settings';
+function mirrorShared() { try { localStorage.setItem(MIRROR, JSON.stringify(SHARED)); } catch { /* private mode */ } }
+async function restoreShared() {
+  let mine = null; try { mine = JSON.parse(localStorage.getItem(MIRROR) || 'null'); } catch { /* none */ }
+  const at = (d, k) => ((d._updated || {})[k] || {}).at || '';
+  for (const k of ['owners', 'company', 'tax', 'shipping', 'packaging', 'rates', 'customers', 'catalog']) {
+    if (!mine || mine[k] == null) continue;
+    const merge = ['customers', 'catalog'].includes(k);
+    const missing = merge ? Object.fromEntries(Object.entries(mine[k]).filter(([key]) => !(SHARED[k] || {})[key])) : null;
+    if (merge ? !Object.keys(missing).length : SHARED[k] != null && at(mine, k) <= at(SHARED, k)) continue;
+    try {
+      const r = await fetch(`api/config/${k}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(merge ? { merge: missing } : { value: mine[k], by: ((mine._updated || {})[k] || {}).by || 'restored', restoredAt: at(mine, k) }) });
+      const j = await r.json().catch(() => ({})); if (r.ok && j.ok) SHARED = j.data || SHARED;
+    } catch { /* try again next visit */ }
+  }
+  mirrorShared();
 }
 function mergeCfg() {
   const s = SHARED;
@@ -97,12 +118,14 @@ async function saveShared(section, body) {
     const j = await r.json().catch(() => ({}));
     if (r.status === 403) { const p = window.prompt('Changing settings needs the admin password.'); if (p) { sessionSet('adminPw', p); return saveShared(section, body); } return false; }
     if (!r.ok || !j.ok) { toast(`Could not save: ${j.error || r.status}`, 6000); return false; }
-    SHARED = j.data || SHARED; mergeCfg(); return true;
+    SHARED = j.data || SHARED; mirrorShared(); mergeCfg(); return true;
   } catch (e) { toast(`Could not save: ${e.message}`, 6000); return false; }
 }
 const sessionGet = (k) => { try { return sessionStorage.getItem(k); } catch { return null; } };
 const sessionSet = (k, v) => { try { sessionStorage.setItem(k, v); } catch { /* ignore */ } };
-const ROLES = ['Account Manager', 'Account Executive', 'Sales Development Representative'];
+// One job title per person, typed freely. The list only suggests titles already in use.
+const ownerTitle = (o) => (o && (o.title || o.role)) || '';
+const titleList = () => `<datalist id="titles">${[...new Set([...(CFG.owners || []).map(ownerTitle), 'Account Manager', 'Account Executive', 'Sales Development Representative'].filter(Boolean))].map((t) => `<option value="${esc(t)}">`).join('')}</datalist>`;
 const catalogDesc = (part) => (CFG.catalog || {})[String(part || '').toUpperCase()] || (store.getPrefs().descriptions || {})[String(part || '').toUpperCase()] || '';
 function currentOwner() {
   const os = (CFG.owners || []).filter((o) => o.active !== false);
@@ -283,6 +306,7 @@ function rememberCustomer() {
   if (JSON.stringify((CFG.customers || {})[k]) === JSON.stringify(rec)) return;
   const local = store.getPrefs().customers || {}; local[Q.customer] = rec; store.setPrefs({ customers: local });
   CFG.customers = { ...(CFG.customers || {}), [k]: rec };
+  SHARED.customers = { ...(SHARED.customers || {}), [k]: rec }; mirrorShared();
   if (SERVER.ok) fetch('api/config/customers', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ merge: { [k]: rec } }) }).catch(() => {});
 }
 function learnDescriptions(q) {
@@ -291,6 +315,7 @@ function learnDescriptions(q) {
   if (!Object.keys(add).length) return;
   const p = store.getPrefs(); store.setPrefs({ descriptions: { ...(p.descriptions || {}), ...add } });
   CFG.catalog = { ...CFG.catalog, ...add };
+  SHARED.catalog = { ...(SHARED.catalog || {}), ...add }; mirrorShared();
   if (SERVER.ok) fetch('api/config/catalog', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ merge: add }) }).catch(() => {});
 }
 
@@ -311,7 +336,7 @@ async function openQuote(q, step) {
 /** Apply every automatic decision to Q. Cheap and synchronous; run after each change. */
 function sync() {
   const o = (CFG.owners || []).find((x) => x.id === Q.ownerId);
-  if (o) { Q.accountManager = { name: o.name, title: o.title || o.role || '', email: o.email || '', phone: o.phone || '', role: o.role || '' }; Q.preparedBy = o.name; } else { Q.accountManager = { name: '', title: '', email: '', phone: '', role: '' }; Q.preparedBy = ''; }
+  if (o) { Q.accountManager = { name: o.name, title: ownerTitle(o), email: o.email || '', phone: o.phone || '', role: ownerTitle(o) }; Q.preparedBy = o.name; } else { Q.accountManager = { name: '', title: '', email: '', phone: '', role: '' }; Q.preparedBy = ''; }
   const sc = CFG.company.secondContact || {};
   Q.secondContact = { name: sc.name || '', title: sc.title || '', email: sc.email || '' };
   Q.uei = CFG.company.uei || '';
@@ -327,7 +352,7 @@ function taxKeyOf() { const a = Q.shipTo; return JSON.stringify([(a.street || []
 function packagesNow() { const ev = evaluate(Q); return { ev, pack: packOrder(ev.calc.lines.filter((l) => l.entry)) }; }
 function freightKeyOf() {
   const { ev, pack } = packagesNow();
-  return JSON.stringify([Q.deliveryTerm, Q.shipTo.zip, Q.shipTo.state, Q.residential === 'yes', pack.boxes.map((b) => b.box + b.count), pack.unknown, Q.deliveryTerm === 'DAP' ? ev.calc.subtotal : 0, Q.quoteDate]);
+  return JSON.stringify([Q.deliveryTerm, Q.shipTo.zip, Q.shipTo.state, true, pack.boxes.map((b) => b.box + b.count), pack.unknown, Q.deliveryTerm === 'DAP' ? ev.calc.subtotal : 0, Q.quoteDate]);
 }
 let lookupTimer = null;
 function autoLookups(delay = 0) {
@@ -359,7 +384,7 @@ async function runFreight(force) {
   if (!force && fl.key === key && (fl.result || fl.pending)) return;
   const qid = Q.id;
   Q._freight = { key, pending: true }; refresh();
-  const body = { zip: Q.shipTo.zip, state: Q.shipTo.state, city: Q.shipTo.city, residential: Q.residential === 'yes', shipDate: Q.quoteDate, declaredValue: Q.deliveryTerm === 'DAP' ? ev.calc.subtotal : 0, fuel: CFG.shipping.fuel || [], packages: pack.boxes.map((b) => ({ name: b.box, count: b.count, dimsCm: b.dimsCm, weightKg: b.weight })) };
+  const body = { zip: Q.shipTo.zip, state: Q.shipTo.state, city: Q.shipTo.city, residential: true, shipDate: Q.quoteDate, declaredValue: Q.deliveryTerm === 'DAP' ? ev.calc.subtotal : 0, fuel: CFG.shipping.fuel || [], packages: pack.boxes.map((b) => ({ name: b.box, count: b.count, dimsCm: b.dimsCm, weightKg: b.weight })) };
   try {
     const r = await fetch('api/freight', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then((x) => x.json());
     if (!Q || Q.id !== qid || freightKeyOf() !== key) return;
@@ -400,11 +425,26 @@ function renderQuote() {
     <nav class="stepper" id="stepper" aria-label="Quote steps">${stepperHtml(ev)}</nav>
     <div class="layout">
       <div class="main"><div id="step" class="step">${stepHtml(ev)}</div>
-        <div class="step-nav">${i > 0 ? `<a class="btn" href="#/q/${Q.id}/${STEPS[i - 1].id}">${ICON.left} Back</a>` : '<a class="btn ghost" href="#/">All quotes</a>'}<span class="grow"></span>${i < STEPS.length - 1 ? `<a class="btn primary" href="#/q/${Q.id}/${STEPS[i + 1].id}">Continue to ${esc(STEPS[i + 1].title.toLowerCase())} ${ICON.right}</a>` : '<a class="btn" href="#/">All quotes</a>'}</div>
+        <div class="step-nav">${i > 0 ? `<a class="btn" href="#/q/${Q.id}/${STEPS[i - 1].id}">${ICON.left} Back</a>` : '<a class="btn ghost" href="#/">All quotes</a>'}<span class="grow"></span>${i < STEPS.length - 1 ? continueBtn(STEPS[i + 1], ev) : '<a class="btn" href="#/">All quotes</a>'}</div>
       </div>
       <aside class="side" id="side">${sideHtml(ev)}</aside>
     </div></div>`;
   afterStep();
+}
+// Steven, 30 Nov: nobody moves on to filing or sending until the step before is
+// really finished. The button stays, greyed, and says exactly what is left.
+function gateFor(id, ev) {
+  if (id === 'approval' && !ev.ready) return `Finish the quote first: ${ev.blockers.length} thing${ev.blockers.length > 1 ? 's' : ''} still open`;
+  if (id === 'send') {
+    const t = finishTasks(ev).find((x) => x.stage === 'approval' && !x.done);
+    if (t) return { folders: 'First put the files in SharePoint (step 1 above)', review: 'First download the review email and send it (step 2 above)', approvals: 'First record every approval (step 3 above)' }[t.id];
+  }
+  return '';
+}
+function continueBtn(next, ev) {
+  const why = gateFor(next.id, ev);
+  const label = `Continue to ${esc(next.title.toLowerCase())} ${ICON.right}`;
+  return why ? `<span class="gate-why">${ICON.lock || ''}${esc(why)}</span><button class="btn primary" disabled aria-disabled="true">${label}</button>` : `<a class="btn primary" href="#/q/${Q.id}/${next.id}">${label}</a>`;
 }
 function afterStep() {
   if (STEP === 'review') renderPreviewInline();
@@ -479,24 +519,23 @@ function addrCheckHtml() {
 function stepCustomer() {
   const owners = (CFG.owners || []).filter((o) => o.active !== false);
   const o = owners.find((x) => x.id === Q.ownerId);
-  const missing = o ? ['role', 'email', 'phone'].filter((k) => !o[k] && !(k === 'role' && o.title)) : [];
+  const missing = o ? ['title', 'email', 'phone'].filter((k) => !(k === 'title' ? ownerTitle(o) : o[k])) : [];
   const imp = Q.importNotes || [];
   const sameAddr = Q.billSame !== false;
   return `
   ${Q.source === 'salesforce' ? note('info', `Read from <b>${esc(Q.sourceFileName)}</b>. Check the details and fill in anything marked.${imp.length ? '<ul>' + imp.map((n) => `<li>${esc(n)}</li>`).join('') + '</ul>' : ''}`) : ''}
   ${dealCard()}
   ${card('Quote from', `<p class="lead">The account manager, AE or SDR whose name, email and phone go on the quote and sign the emails.</p><div class="grid">
-    ${field('ownerId', 'Who is this quote from?', { cls: 'c6', options: [['', 'Choose a person'], ...owners.map((x) => [x.id, x.role ? `${x.name}, ${x.role}` : x.name]), ['__new', '+ Someone not on the list']], need: true })}
-    ${o ? `<div class="c6 owner-card"><b>${esc(o.name)}</b><span>${esc([o.title || o.role, o.email, o.phone].filter(Boolean).join(' · ') || 'No contact details yet')}</span></div>` : ''}
+    ${field('ownerId', 'Who is this quote from?', { cls: 'c6', options: [['', 'Choose a person'], ...owners.map((x) => [x.id, ownerTitle(x) ? `${x.name}, ${ownerTitle(x)}` : x.name]), ['__new', '+ Someone not on the list']], need: true })}
+    ${o ? `<div class="c6 owner-card"><b>${esc(o.name)}</b><span>${esc([ownerTitle(o), o.email, o.phone].filter(Boolean).join(' · ') || 'No contact details yet')}</span></div>` : ''}
     ${Q.ownerId === '__new' ? `<div class="c12"><div class="grid tight">
       <div class="f c4"><label for="nw_name">Name</label><input id="nw_name" data-new-owner="name" autocomplete="name"></div>
-      <div class="f c4"><label for="nw_role">Role</label><select id="nw_role" data-new-owner="role">${ROLES.map((r) => `<option>${esc(r)}</option>`).join('')}</select></div>
-      <div class="f c4"><label for="nw_title">Job title on the quote</label><input id="nw_title" data-new-owner="title" placeholder="Same as role"></div>
+      <div class="f c8"><label for="nw_title">Job title on the quote</label><input id="nw_title" data-new-owner="title" list="titles" placeholder="For example, Account Executive">${titleList()}</div>
       <div class="f c6"><label for="nw_email">Email</label><input id="nw_email" type="email" data-new-owner="email"></div>
       <div class="f c6"><label for="nw_phone">Phone</label><input id="nw_phone" type="tel" data-new-owner="phone"></div>
       <div class="c12"><button class="btn primary" data-action="add-owner">Add and use on this quote</button> <span class="small muted">Saved for everyone, so next time it is in the list.</span></div></div></div>` : ''}
-    ${o && missing.length ? `<div class="c12">${note('warn', `The quote shows ${esc(o.name)}'s ${missing.join(', ').replace(/, ([^,]*)$/, ' and $1')}. Add ${missing.length > 1 ? 'them' : 'it'} once and every quote uses ${missing.length > 1 ? 'them' : 'it'}.`)}<div class="grid tight">
-      ${missing.map((k) => k === 'role' ? `<div class="f c4"><label for="own_role">Role</label><select id="own_role" data-owner-field="role">${ROLES.map((r) => `<option>${esc(r)}</option>`).join('')}</select></div>` : `<div class="f c4"><label for="own_${k}">${{ email: 'Email', phone: 'Phone' }[k]}</label><input id="own_${k}" data-owner-field="${k}" type="${k === 'email' ? 'email' : 'tel'}"></div>`).join('')}
+    ${o && missing.length ? `<div class="c12">${note('warn', `The quote shows ${esc(o.name)}'s ${missing.map((k) => (k === 'title' ? 'job title' : k)).join(', ').replace(/, ([^,]*)$/, ' and $1')}. Add ${missing.length > 1 ? 'them' : 'it'} once and every quote uses ${missing.length > 1 ? 'them' : 'it'}.`)}<div class="grid tight">
+      ${missing.map((k) => k === 'title' ? `<div class="f c4"><label for="own_title">Job title</label><input id="own_title" data-owner-field="title" list="titles">${titleList()}</div>` : `<div class="f c4"><label for="own_${k}">${{ email: 'Email', phone: 'Phone' }[k]}</label><input id="own_${k}" data-owner-field="${k}" type="${k === 'email' ? 'email' : 'tel'}"></div>`).join('')}
       <div class="c12"><button class="btn" data-action="save-owner">Save to ${esc(o.name)}'s details</button></div></div></div>` : ''}
   </div>`)}
   ${card('Customer', `<div class="grid">
@@ -567,7 +606,7 @@ function leadPackHtml(ev) {
   const packHtml = (pack.unknown.length ? pack.unknown.map((p) => `<div class="unknown-part">${note('warn', `How does <b>${esc(p)}</b> ship? It is not in the packaging guide yet. Choose once and it is remembered for everyone.`)}
       <div class="grid tight"><div class="f c8"><label for="pk_${esc(p)}">Packing for ${esc(p)}</label><select id="pk_${esc(p)}" data-pack-part="${esc(p)}">${packOptions('')}</select></div>
       <div class="c4 end"><button class="btn" data-action="save-pack" data-part="${esc(p)}">Save</button></div></div></div>`).join('') : '')
-    + (pack.boxes.length ? `<div class="boxes">${pack.boxes.map((b) => `<div class="box-chip"><b>${b.count} × ${esc(boxName(b.box))}</b><span>${b.dims} cm · ${b.weight} kg each</span></div>`).join('')}</div><p class="small muted">From the shipping packaging guide. About ${pack.totalWeight} kg in total.</p>${(pack.notes || []).map((n) => note('info', esc(n))).join('')}` : (!pack.unknown.length ? '<p class="small muted">Nothing to ship for these lines.</p>' : ''));
+    + (pack.boxes.length ? `<div class="boxes">${pack.boxes.map((b) => `<div class="box-chip"><b>${b.count} × ${esc(boxName(b.box))}</b><span>${b.dims} cm · ${b.weight} kg each</span></div>`).join('')}</div><p class="small muted">From the shipping packaging guide. About ${pack.totalWeight} kg in total.</p>${(pack.assumed || []).length ? note('warn', `<b>Not in the shipping guide:</b> ${pack.assumed.map((x) => `${esc(x.part)} (packed as ${esc(x.packedAs)})`).join(', ')}. The shipping charge uses this packing. Check it with whoever packs the order; the review email flags it too.`) : ''}${(pack.notes || []).map((n) => note('info', esc(n))).join('')}` : (!pack.unknown.length ? '<p class="small muted">Nothing to ship for these lines.</p>' : ''));
   return { lead, packHtml };
 }
 const boxName = (b) => (/\b(box|case)$/i.test(b) ? b : `${b} box`);
@@ -613,10 +652,10 @@ function stepDelivery(ev) {
     const sh = Q.shipping;
     if (sh.pending) ship = '<div class="loading-line"><span class="spinner sm"></span> Working out FedEx shipping…</div>';
     else if (r && r.ok && sh.status === 'confirmed') {
-      ship = `${(r.notes || []).filter((n) => /did not offer Ground|could not be reached|did not return an account rate/.test(n)).map((n) => note('warn', esc(n))).join('')}<div class="services">${r.services.map((s) => `<label class="service ${sh.service === s.id ? 'on' : ''}"><input type="radio" name="svc" data-action="svc" value="${esc(s.id)}" ${sh.service === s.id ? 'checked' : ''}><span class="grow"><b>${esc(s.name)}</b>${s.id === r.recommended ? ' <span class="pill ok">Recommended</span>' : ''}<small>${esc(s.transit)}</small></span><b class="amt">${money(s.amount)}</b></label>`).join('')}</div>
+      ship = `${(r.notes || []).filter((n) => /did not offer Ground|could not be reached|did not return a rate|returned only the account rate/.test(n)).map((n) => note('warn', esc(n))).join('')}<div class="services">${r.services.map((s) => `<label class="service ${sh.service === s.id ? 'on' : ''}"><input type="radio" name="svc" data-action="svc" value="${esc(s.id)}" ${sh.service === s.id ? 'checked' : ''}><span class="grow"><b>${esc(s.name)}</b>${s.id === r.recommended ? ' <span class="pill ok">Recommended</span>' : ''}<small>${esc(s.transit)}</small></span><b class="amt">${money(s.amount)}</b></label>`).join('')}</div>
         <details class="breakdown"><summary>How this was worked out</summary><ul>${(r.packages || []).map((p) => `<li>${p.count} × ${esc(boxName(p.name))}, ${p.inches.join(' × ')} in, ${p.actualLb} lb actual, ${p.dimLb} lb dimensional: billed at ${p.billableLb} lb each</li>`).join('')}
           <li>${esc(sh.detail || '')}</li>${(r.notes || []).map((n) => `<li>${esc(n)}</li>`).join('')}${r.mode === 'list' && r.rateFile ? `<li>FedEx standard list rates ${esc(longDate(r.rateFile.effective))} to ${esc(longDate(r.rateFile.through))}; fuel surcharge for the week of ${esc(longDate((r.fuelWeek || [])[0] || ''))}.</li>` : ''}</ul></details>
-        <p class="small muted">${r.mode === 'list' ? 'FedEx published list rate: what FedEx charges without an account discount. Once the company FedEx account is connected, quotes use the account rate.' : 'FedEx account rate for these boxes.'}</p>`;
+        <p class="small muted">${r.mode === 'list' ? 'FedEx published list rate, worked out from FedEx\'s 2026 rate tables for these boxes (checked to the cent against FedEx\'s own answer).' : `FedEx\'s own published rate for these boxes, from the FedEx account. Our account pays less (${money((r.services.find((s) => s.id === Q.shipping.service) || r.services[0]).accountAmount)}); the quote charges the published rate.`}</p>`;
     } else ship = note('warn', r && r.oversize ? `This order needs a quote from FedEx: ${esc(sh.missing)}.` : `Shipping could not be worked out: ${esc(sh.missing || 'unknown reason')}.`) + (fl.error || (r && !r.ok && !r.oversize) ? '<button class="btn" data-action="freight-retry">Try again</button> ' : '');
     ship += ' <button class="btn link" data-action="ship-manual">Use a different figure</button>';
   }
@@ -627,7 +666,7 @@ function stepDelivery(ev) {
       ${choice('DAP', 'Delivered to their site', 'Their purchase order says "FOB Destination" or they ask for it. We carry the risk until delivery (DAP), so the shipment is insured for its value.')}
     </div>${Q.deliveryTermSource && term ? `<p class="small muted">${esc(Q.deliveryTermSource)}.</p>` : !term ? '<p class="small muted">Nothing is picked for you: the delivery term decides the shipping charge and who carries the risk in transit.</p>' : ''}
     ${evidenceList(['delivery'], { none: '' })}
-    ${term && term !== 'FCA' ? `<div class="q-row plain ${!Q.residential ? 'need' : ''}"><div class="q-text"><b>Is the delivery address a business or a home?${!Q.residential ? ' <span class="pill warn">Your answer</span>' : ''}</b><span>FedEx charges more for homes.</span></div><div class="seg"><button class="${Q.residential === 'no' ? 'on' : ''}" data-action="resi" data-v="no">Business</button><button class="${Q.residential === 'yes' ? 'on' : ''}" data-action="resi" data-v="yes">Home</button></div></div>` : ''}`)}
+    ${term && term !== 'FCA' ? '<p class="small muted">Shipping is always rated as a home delivery, with FedEx\'s residential surcharge. A business address may cost slightly less, never more.</p>' : ''}`)}
   ${card('Shipping charge', ship, { aside: term !== 'FCA' && Q.shipping.status === 'confirmed' ? `<b class="subtotal">${money(c.shippingQuoted)}</b>` : '' })}
   ${card('Payment and validity', `<div class="grid">
     ${field('paymentTerms', 'Payment terms', { cls: 'c6', options: PAYMENT_TERMS.map((p) => [p.value, p.label]) })}
@@ -697,7 +736,7 @@ function stepQuestions(ev) {
   const taxState = c.taxConfirmed !== null && c.taxConfirmed > 0 ? `a ${money(c.tax)} line` : 'the standard sentence that tax is added at invoice where it applies';
   const autos = [
     autoRow('Delivery paragraph', del, 'From the Delivery step. The other two delivery paragraphs are removed.'),
-    autoRow('Shipping line', Q.deliveryTerm === 'FCA' ? 'removed' : money(c.shippingQuoted), Q.deliveryTerm === 'FCA' ? 'They collect, so there is no shipping charge.' : 'FedEx account rate, Huntsville to the delivery address.'),
+    autoRow('Shipping line', Q.deliveryTerm === 'FCA' ? 'removed' : money(c.shippingQuoted), Q.deliveryTerm === 'FCA' ? 'They collect, so there is no shipping charge.' : 'FedEx published rate, Huntsville to the delivery address, rated as a home delivery.'),
     autoRow('Duties and tariffs line', Q.dutyFree ? 'removed, duty-free wording instead' : `${money(c.duties)} (${pct(c.dutyRate)})`, 'Policy section 4.'),
     autoRow('Sales or use tax', taxState, Q.tax.status === 'calculated' ? `${pctTxt(Q.tax.rate)} for ${esc(Q.tax.jurisdiction || 'the address')}.` : esc(Q.tax.note || 'Worked out from the delivery address.')),
     c.costOfMoney > 0 ? autoRow('Cost of money line', money(c.costOfMoney), `Payment terms longer than Net 45.`) : '',
@@ -764,7 +803,7 @@ function finishTasks(ev) {
   const h = contentHash(Q); const d = Q.done || {};
   const approved = isApproved(Q, ev, h);
   return [
-    { id: 'folders', stage: 'approval', title: 'Put the files in SharePoint', done: d.folders === h, summary: sharepointPath(Q) },
+    { id: 'folders', stage: 'approval', title: 'Put the files in SharePoint', done: d.folders === h && d.foldersZip === h, summary: sharepointPath(Q) },
     { id: 'review', stage: 'approval', title: 'Send it to BD Operations for review', done: Q.submittedHash === h, summary: 'Review email downloaded for this version' },
     { id: 'approvals', stage: 'approval', title: 'Record the approvals', done: approved, summary: `${ev.approvals.length} approval${ev.approvals.length > 1 ? 's' : ''} recorded` },
     { id: 'customer', stage: 'send', title: 'Email the quote to the customer', done: d.customer === h, summary: `To ${Q.contact.email || 'the customer'}` },
@@ -783,7 +822,7 @@ function taskList(ev, stage, bodies) {
     const cls = t.done ? 'done' : open ? 'current' : later ? 'later' : '';
     return `<li class="task ${cls} ${open ? 'open' : ''}">
       <button class="task-hd" data-action="task-open" data-id="${t.id}" aria-expanded="${open}"><span class="task-n">${t.done ? ICON.check : i + 1}</span><span class="grow"><b>${esc(t.title)}</b>${t.done && !open && t.summary ? `<small>${esc(t.summary)}</small>` : later && !open ? `<small>After step ${all.indexOf(cur) + 1}</small>` : ''}</span>${t.done && !open ? '<span class="task-again">Show</span>' : ''}</button>
-      ${open ? `<div class="task-bd">${bodies[t.id]()}</div>` : ''}</li>`;
+      ${open ? `<div class="task-bd">${later ? note('info', `Step ${all.indexOf(cur) + 1} comes first: ${esc(cur.title.toLowerCase())}.`) : bodies[t.id]()}</div>` : ''}</li>`;
   }).join('')}</ol>`;
 }
 function stepApproval(ev) {
@@ -800,7 +839,10 @@ function stepApproval(ev) {
         <div class="seg"><button class="${f.newCustomer === true ? 'on' : ''}" data-action="filing" data-k="newCustomer" data-v="true">No, new customer</button><button class="${f.newCustomer !== true ? 'on' : ''}" data-action="filing" data-k="newCustomer" data-v="false">Yes</button></div></div>
       <div class="q-row plain"><div class="q-text"><b>Is this a new version of a quote already filed?</b><span>For example, the customer changed the quantity.</span></div>
         <div class="seg"><button class="${!f.revision ? 'on' : ''}" data-action="filing" data-k="revision" data-v="false">No</button><button class="${f.revision ? 'on' : ''}" data-action="filing" data-k="revision" data-v="true">Yes</button></div></div>
-      <div class="row-btns"><button class="btn primary" data-action="download-zip" data-task="folders">${ICON.download} Download the folders (.zip)</button><span class="small muted">Every folder below is already made, named and filled. Drag it into SharePoint.</span></div>
+      <ol class="do">
+        <li class="${(Q.done || {}).foldersZip === h ? 'did' : ''}"><b>Download the folders.</b> Every folder below is already made, named and filled.<div class="row-btns"><button class="btn ${(Q.done || {}).foldersZip === h ? '' : 'primary'}" data-action="download-zip" data-task="foldersZip">${ICON.download} ${(Q.done || {}).foldersZip === h ? 'Download again' : 'Download the folders (.zip)'}</button></div></li>
+        <li><b>Unzip it and drag the folders into SharePoint</b> at <span class="mono">${esc(sharepointPath(Q))}</span>. The map below shows what lands where.</li>
+        <li><b>Confirm they are there.</b><div class="row-btns"><button class="btn ${(Q.done || {}).foldersZip === h ? 'primary' : ''}" data-action="placed" ${(Q.done || {}).foldersZip === h ? '' : 'disabled title="Download the folders first"'}>${ICON.check} They are in SharePoint</button></div></li></ol>
       <div class="sub-head">What lands where</div>
       <div id="filing-steps"><div class="loading-line"><span class="spinner sm"></span> Preparing the steps…</div></div>
       <details class="breakdown"><summary>Change the folder names</summary><div class="grid">${field('customerFolder', 'Customer folder', { cls: 'c4', hint: 'Legal name as on their POs' })}${field('division', 'Division or site folder', { cls: 'c4' })}${field('requestFolder', 'Request folder', { cls: 'c4', hint: 'Request number and title' })}</div></details>`,
@@ -860,6 +902,8 @@ const linkify = (s) => s.replace(/(https:\/\/[^\s]+?)(?=[.,]?(\s|$))/g, '<a href
 // ---- step 7: send
 function stepSend(ev) {
   const h = contentHash(Q);
+  const left = finishTasks(ev).filter((t) => t.stage === 'approval' && !t.done && t.id !== 'approvals');
+  if (!ev.ready || left.length) return card('Not ready to send yet', `${note('warn', 'The quote goes to the customer only after it is filed, reviewed and approved. Still to do:')}<ul class="todo">${!ev.ready ? `<li><span class="dot bad"></span><span class="grow">Finish the quote (${ev.blockers.length} open)</span><a class="btn small" href="#/q/${Q.id}/review">Open</a></li>` : ''}${left.map((t) => `<li><span class="dot warn"></span><span class="grow">${esc(t.title)}</span><a class="btn small" href="#/q/${Q.id}/approval">Open</a></li>`).join('')}</ul>`);
   if (!isApproved(Q, ev, h)) {
     const recs = (Q.approvals || []).filter((a) => a.hash === h);
     const missing = ev.approvals.filter((a, i) => !recs.some((r) => r.key === approvalKey(a, i)));
@@ -1140,10 +1184,13 @@ async function onClick(e) {
     case 'approve': return recordApproval(b.dataset.key);
     case 'unapprove': Q.approvals = (Q.approvals || []).filter((x) => x.key !== b.dataset.key); save(); rerenderStep(); break;
     case 'download-zip': if (!evaluate(Q).ready) { toast('Finish the quote first: the Review step lists what is open.'); break; } await withBuild(b, (out) => download(out.zipBytes, out.zipName, 'application/zip'));
-      if (b.dataset.task) { markDone(b.dataset.task); toast('Downloaded. Unzip it and drag the folders into SharePoint as the steps say.', 6000); }
+      if (b.dataset.task) { (Q.done ||= {})[b.dataset.task] = contentHash(Q); save(); rerenderStep(); toast('Downloaded. Unzip it, drag the folders into SharePoint, then confirm.', 6000); }
       break;
+    case 'placed': if ((Q.done || {}).foldersZip !== contentHash(Q)) { toast('Download the folders first.'); break; } markDone('folders'); break;
     case 'task-open': Q._open = b.getAttribute('aria-expanded') === 'true' ? 'none' : b.dataset.id; rerenderStep(); break;
-    case 'dl': if (['review', 'customer', 'folder07'].includes(b.dataset.what) && !evaluate(Q).ready) { toast('Finish the quote first: the Review step lists what is open.'); break; } await withBuild(b, (out) => downloadOne(out, b.dataset.what)); break;
+    case 'dl': if (['review', 'customer', 'folder07'].includes(b.dataset.what) && !evaluate(Q).ready) { toast('Finish the quote first: the Review step lists what is open.'); break; }
+      if (b.dataset.what === 'review' && !finishTasks(evaluate(Q))[0].done) { toast('Put the files in SharePoint first (step 1).'); break; }
+      if (['customer', 'folder07'].includes(b.dataset.what) && gateFor('send', evaluate(Q))) { toast(gateFor('send', evaluate(Q))); break; } await withBuild(b, (out) => downloadOne(out, b.dataset.what)); break;
     case 'preview': await withBuild(b, (out) => showPreview(out)); break;
     case 'delete-quote': if (window.confirm('Delete this quote from this computer? Files you downloaded are not affected.')) { store.deleteQuote(Q.id); location.hash = '#/'; } break;
   }
@@ -1172,10 +1219,10 @@ async function saveOwnerProfile() {
   document.querySelectorAll('[data-owner-field]').forEach((el) => { if (el.value.trim()) upd[el.dataset.ownerField] = el.value.trim(); });
   if (!SERVER.ok) return toast('Profiles can only be saved when the site runs on its server.');
   try {
-    const r = await fetch(`api/owner/${encodeURIComponent(o.id)}/contact`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: upd.title, email: upd.email, phone: upd.phone, role: upd.role, base: (SHARED.owners && SHARED.owners.length) ? undefined : CFG.owners }) });
+    const r = await fetch(`api/owner/${encodeURIComponent(o.id)}/contact`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: upd.title, email: upd.email, phone: upd.phone, base: (SHARED.owners && SHARED.owners.length) ? undefined : CFG.owners }) });
     const j = await r.json();
     if (!r.ok || !j.ok) return toast(`Could not save: ${j.error || r.status}`, 6000);
-    SHARED = j.data || SHARED; mergeCfg(); toast(`Saved to ${o.name}'s profile.`); save(); rerenderStep();
+    SHARED = j.data || SHARED; mirrorShared(); mergeCfg(); toast(`Saved to ${o.name}'s profile.`); save(); rerenderStep();
   } catch (e) { toast(`Could not save: ${e.message}`, 6000); }
 }
 async function addOwner() {
@@ -1186,7 +1233,7 @@ async function addOwner() {
     const r = await fetch('api/owner', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...v, base: (SHARED.owners && SHARED.owners.length) ? undefined : CFG.owners }) });
     const j = await r.json();
     if (!r.ok || !j.ok) return toast(`Could not add: ${j.error || r.status}`, 6000);
-    SHARED = j.data || SHARED; mergeCfg(); Q.ownerId = j.id; sync(); save(); rerenderStep(); toast(`${v.name} added.`);
+    SHARED = j.data || SHARED; mirrorShared(); mergeCfg(); Q.ownerId = j.id; sync(); save(); rerenderStep(); toast(`${v.name} added.`);
   } catch (e) { toast(`Could not add: ${e.message}`, 6000); }
 }
 async function savePacking(part) {
@@ -1300,13 +1347,12 @@ function setOwners() {
   const os = CFG.owners || [];
   return card('Who quotes can be from', `<p class="lead">Account managers, AEs and SDRs. Each quote picks one from a list (there is no default); their name, job title, email and phone go in the quote's Contacts section and sign the customer email. Salespeople can also add themselves from a quote.</p>
     <div class="owner-list">${os.map((o, i) => `<div class="owner-row ${o.active === false ? 'inactive' : ''}"><div class="grid tight">
-      <div class="f c4"><label for="on${i}">Name</label><input id="on${i}" data-owner="${i}" data-k="name" value="${esc(o.name)}"></div>
-      <div class="f c4"><label for="or${i}">Role</label><select id="or${i}" data-owner="${i}" data-k="role"><option value=""></option>${ROLES.map((r) => `<option ${o.role === r ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select></div>
-      <div class="f c4"><label for="ot${i}">Job title</label><input id="ot${i}" data-owner="${i}" data-k="title" value="${esc(o.title)}" placeholder="Same as role"></div>
+      <div class="f c6"><label for="on${i}">Name</label><input id="on${i}" data-owner="${i}" data-k="name" value="${esc(o.name)}"></div>
+      <div class="f c6"><label for="ot${i}">Job title</label><input id="ot${i}" data-owner="${i}" data-k="title" list="titles" value="${esc(ownerTitle(o))}" placeholder="Type any title"></div>
       <div class="f c6"><label for="oe${i}">Email</label><input id="oe${i}" type="email" data-owner="${i}" data-k="email" value="${esc(o.email)}"></div>
       <div class="f c6"><label for="op${i}">Phone</label><input id="op${i}" type="tel" data-owner="${i}" data-k="phone" value="${esc(o.phone)}"></div></div>
       <div class="owner-flags"><label class="check"><input type="checkbox" data-owner="${i}" data-k="active" ${o.active !== false ? 'checked' : ''}> In the list</label></div></div>`).join('')}</div>
-    <div class="row-btns"><button class="btn" data-action="set-owner-add">${ICON.plus} Add a person</button><span class="grow"></span><button class="btn primary" data-action="set-owners-save">Save</button></div>`);
+    ${titleList()}<div class="row-btns"><button class="btn" data-action="set-owner-add">${ICON.plus} Add a person</button><span class="grow"></span><button class="btn primary" data-action="set-owners-save">Save</button></div>`);
 }
 function setTax() {
   const t = CFG.tax;
@@ -1327,7 +1373,7 @@ function setShipping() {
   const fuel = CFG.shipping.fuel || [];
   const ov = (CFG.packaging || {}).overrides || {};
   const unmapped = allParts().map((p) => p.part).filter((p) => !ov[p.toUpperCase()] && packOrder([{ part: p, qty: 1 }]).unknown.length);
-  return card('FedEx', `<p class="lead">${SERVER.fedex ? 'The company FedEx account is connected: every quote asks FedEx for the account rate for its boxes.' : 'Every quote is priced from its boxes with the FedEx 2026 published list rates (zones from Huntsville, dimensional weight, residential, delivery-area, demand, fuel and declared-value charges). Once the company FedEx account is connected, quotes ask FedEx directly for the account rate instead.'}</p>
+  return card('FedEx', `<p class="lead">${SERVER.fedex ? 'The company FedEx account is connected. Every quote asks FedEx for its published rate for the boxes, rated as a home delivery, and charges that. The account rate (what we actually pay) is shown next to it for reference.' : 'Every quote is priced from its boxes with the FedEx 2026 published list rates (zones from Huntsville, dimensional weight, residential, delivery-area, demand, fuel and declared-value charges). Once the company FedEx account is connected, FedEx returns the same published rate directly.'}</p>
       <div class="row-btns"><button class="btn" data-action="set-fedex-check">Test the FedEx connection</button></div><div id="fedex-status"></div>
       ${SERVER.fedex ? '' : `<details class="breakdown"><summary>How to get the production FedEx keys (free, about 15 minutes)</summary><p class="small">The Rate API needs no FedEx certification. The only thing FedEx checks is that the account number and its billing address match the FedEx account.</p><ol class="small">
         <li>Have ready: the company's 9-digit FedEx account number and the exact billing address on that account (it is on any FedEx invoice). Whoever manages the company FedEx account can give both.</li>
@@ -1383,7 +1429,7 @@ function collectOwners() {
     const o = os[Number(el.dataset.owner)]; const k = el.dataset.k;
     if (k === 'active') o.active = el.checked; else o[k] = el.value.trim();
   });
-  os.forEach((o) => { delete o.isDefault; if (!o.id) o.id = (o.name || 'person').toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-' + Math.random().toString(36).slice(2, 6); });
+  os.forEach((o) => { delete o.isDefault; o.title = o.title || o.role || ''; delete o.role; if (!o.id) o.id = (o.name || 'person').toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-' + Math.random().toString(36).slice(2, 6); });
   return os.filter((o) => o.name);
 }
 async function settingsAction(a, b) {

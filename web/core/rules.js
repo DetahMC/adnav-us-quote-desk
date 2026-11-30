@@ -3,6 +3,7 @@
 // otherwise have to know is decided here.
 import { calculate, money, paymentDays, isService, warrantyFamily } from './pricing.js';
 import { evidenceFor } from './evidence.js';
+import { packOrder } from './packaging.js';
 import { zipState, validZip } from './zipstate.js';
 import { stateName } from './model.js';
 
@@ -71,7 +72,6 @@ export function evaluate(q0) {
   if (!q.terms) blockers.push({ field: 'terms', text: 'Which terms govern the quote: ours, terms already agreed, or theirs' });
   else if (q.terms === 'standard' && hard('terms').length && !String(q0.standardTermsReason || '').trim()) blockers.push({ field: 'terms', text: `Our standard terms were chosen, but the request refers to their own terms: ${labels(hard('terms'))}. Choose "Their own terms", or write down why they do not apply.` });
   if (!q.deliveryTerm) blockers.push({ field: 'deliveryTerm', text: 'Delivery term: FCA, CPT or DAP' });
-  else if (q.deliveryTerm !== 'FCA' && !q.residential) blockers.push({ field: 'residential', text: 'Is the delivery address a business or a home? (FedEx charges more for homes)' });
   if (q.dealType === 'defense') {
     if (!answered.flowdownsOn) blockers.push({ field: 'flowdownsOn', text: 'Prime contract flowdowns: keep or remove' });
     if (!answered.dutyFree) blockers.push({ field: 'dutyFree', text: 'Duty-free entry under DFARS 252.225-7013: yes or no' });
@@ -125,6 +125,7 @@ export function evaluate(q0) {
     info.push(ex.length ? `Quoted under ${q.customerTermsDoc || "the customer's terms"} with ${ex.length} numbered exception${ex.length > 1 ? 's' : ''}.` : `Quoted under ${q.customerTermsDoc || "the customer's terms"} without exceptions. The review email asks Leah Hess and Alli Martin for the terms check; add any exceptions they raise and the quote updates.`);
     if (ex.some((e) => e.legal)) approvals.push({ who: 'US counsel (Chris Lockwood), through BD Operations', what: 'Exceptions with legal effect' });
   }
+  { const pk = packOrder(calc.lines.filter((l) => l.entry)); if (pk.assumed.length) questions.push({ field: 'lines', text: `Packing for ${pk.assumed.map((x) => x.part).join(', ')} is not in the shipping guide (packed as ${[...new Set(pk.assumed.map((x) => x.packedAs))].join(', ')}). Check it before sending: the shipping charge depends on it.` }); }
   if (q.prototype && !q.prototypeProduct) blockers.push({ field: 'prototypeProduct', text: 'Which product is the prototype?' });
   if (q.prototype) approvals.push({ who: 'Australia (run price) and Carlos or Ted (any fee)', what: 'Prototype unit price' });
   if (calc.lines.some((l) => /^CHIMERA-AIR/.test(l.part))) info.push('Chimera Air tariff code is still open (9014.80.40.00 or 9014.20). The quote uses 9014.80.40.00; check it before sending.');
