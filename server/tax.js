@@ -123,6 +123,27 @@ async function census(addr) {
   return { found: true, unique: m.length === 1, reservation: resv?.NAME || '', x: row.coordinates?.x, y: row.coordinates?.y, matched: row.matchedAddress, zip: row.addressComponents?.zip, state: row.addressComponents?.state, countyFips: county?.GEOID, county: county?.NAME, place: place?.NAME || '', placeFips: place?.GEOID ? String(place.GEOID).slice(2) : '' };
 }
 
+// When the Census Bureau has no record of a street address (it misses some, e.g. 24 Eagle St,
+// Albany), OpenStreetMap may have the building. Its point is used only when OpenStreetMap has the
+// same house number, street, city and ZIP; the county and city then come from the Census
+// Bureau's own boundary map at that point. A rate found this way needs two sources that agree.
+async function mapLocate(addr) {
+  const q = `${addr.line1}, ${addr.city}, ${addr.state} ${addr.zip.slice(0, 5)}`;
+  const p = await get('https://photon.komoot.io/api/?limit=5&layer=house&bbox=-180,15,-60,72&q=' + encodeURIComponent(q), { timeout: 8000 });
+  const hit = (p.body?.features || []).map((f) => ({ f, pr: f.properties || {} })).find(({ pr }) => pr.countrycode === 'US' && pr.housenumber && pr.street && String(pr.postcode || '').slice(0, 5) === addr.zip.slice(0, 5)
+    && sameAddress(addr, `${pr.housenumber} ${pr.street}, ${pr.city || pr.town || pr.village || ''}, ${addr.state}, ${String(pr.postcode).slice(0, 5)}`));
+  if (!hit) return { found: false };
+  const [x, y] = hit.f.geometry.coordinates;
+  const qs = new URLSearchParams({ x, y, benchmark: 'Public_AR_Current', vintage: 'Current_Current', layers: 'Counties,Incorporated Places,Federal American Indian Reservations,States', format: 'json' });
+  const r = await get('https://geocoding.geo.census.gov/geocoder/geographies/coordinates?' + qs);
+  const g = r.body?.result?.geographies; if (!r.ok || !g) return { found: false };
+  const county = g.Counties?.[0]; const place = g['Incorporated Places']?.[0]; const resv = g['Federal American Indian Reservations']?.[0];
+  const stateFips = g.States?.[0]?.STATE;
+  if (!county || (stateFips && stateFips !== STATE_FIPS[addr.state])) return { found: false };
+  const pr = hit.pr;
+  return { found: true, unique: true, viaMap: true, reservation: resv?.NAME || '', x, y, matched: `${pr.housenumber} ${pr.street}, ${pr.city || addr.city}, ${addr.state}, ${addr.zip.slice(0, 5)}`.toUpperCase(), zip: addr.zip.slice(0, 5), state: addr.state, countyFips: county.GEOID, county: county.NAME, place: place?.NAME || '', placeFips: place?.GEOID ? String(place.GEOID).slice(2) : '' };
+}
+
 async function california(addr) {
   const qs = new URLSearchParams({ address: addr.line1, city: addr.city, zip: addr.zip.slice(0, 5) });
   const r = await get('https://services.maps.cdtfa.ca.gov/api/taxrate/GetRateByAddress?' + qs);
@@ -273,7 +294,11 @@ async function resolve(addr, date) {
     if (geo.found) {
       if (geo.state && geo.state !== addr.state) return notConfirmed(`The Census Bureau places this street in ${stateName(geo.state)}, not ${stateName(addr.state)}. Fix the address.`);
       if (!sameAddress(addr, geo.matched)) return notConfirmed(`The US Census Bureau found ${geo.matched}, which is not the address typed (${addr.line1}, ${addr.city} ${addr.zip}). Correct the address on the Customer step so the rate is for the right building.`, { suggestion: geo.matched, suggested: splitMatched(geo.matched) });
-    } else if (geo.found === false) notes.push('The Census Bureau could not find this street address. Check the street, city and ZIP.');
+    } else if (geo.found === false) {
+      const m = await mapLocate(addr).catch(() => ({ found: false }));
+      if (m.found) { geo = m; tried.push('OpenStreetMap (Photon) for the building, Census Bureau boundary map for the county and city'); notes.push(`The Census Bureau has no record of this street address. OpenStreetMap has the building, and the Census Bureau's boundary map puts it in ${[m.place, m.county].filter(Boolean).join(', ')}. The rate needs two sources that agree.`); }
+      else notes.push('The Census Bureau could not find this street address. Check the street, city and ZIP.');
+    }
   }
   base.address = { line1: addr.line1, city: addr.city, state: addr.state, zip: addr.zip, county: geo?.county || '', matched: geo?.matched || '' };
   if (FLAT[addr.state]) return done({ rate: STATE_RATES[addr.state], precision: 'address', jurisdiction: FLAT[addr.state], parts: [{ kind: 'state', name: FLAT[addr.state], rate: STATE_RATES[addr.state] }], source: `${FLAT[addr.state]} has one rate statewide and no local sales tax (checked ${CHECKED})` });
@@ -344,6 +369,7 @@ async function resolve(addr, date) {
   }
   const rates = [...new Set(found.map((f) => r6(f.rate)))];
   if (rates.length > 1) return notConfirmed(`The sources disagree: ${found.map((f) => `${(f.rate * 100).toFixed(3)}% (${f.source})`).join(' vs ')}. Check the state's own lookup.`, { candidates: found.map((f) => ({ rate: f.rate, source: f.source })) });
+  if (geo?.viaMap && found.length < 2) return notConfirmed(`The Census Bureau has no record of this street address, so the rate needs two sources that agree, and only one answered (${(found[0].rate * 100).toFixed(3)}%, ${found[0].source.split(',')[0]}). Check the state's own lookup.`, { candidates: found.map((f) => ({ rate: f.rate, source: f.source })) });
   const best = found.find((f) => f.source !== found[found.length - 1].source) || found[0];
   if (found.length > 1) notes.push(`Two independent sources agree on ${(best.rate * 100).toFixed(3)}%: ${found.map((f) => f.source.split(',')[0]).join(' and ')}.`);
   // Alaska towns and boroughs cap the tax on a single item or sale, each differently (ARSSTC
