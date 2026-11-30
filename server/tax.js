@@ -7,6 +7,9 @@
 //   2. The state's own address lookup: California CDTFA, Washington DOR.
 //   3. Official state tables applied to the county the US Census Bureau places
 //      the address in: Florida DR-15DSS, Pennsylvania, New York Publication 718.
+//      Also by county and incorporated city (server/local-tables.js): South Carolina ST-575,
+//      Virginia Tax locality table, Mississippi, Idaho and Hawaii (state rate plus the
+//      cities and counties those states list with their own tax).
 //   4. Streamlined Sales Tax member states' own rate and boundary files (server/sst.js):
 //      every street address range with its county, city and special districts.
 //   5. Geoverio Sales Tax Finder (free key in GEOVERIO_API_KEY) is a cross-check and a
@@ -18,6 +21,7 @@
 // enters the rate from that official lookup. Only street, city, state and ZIP
 // are ever sent out.
 import { sstRate, SST_LOCAL, SOURCE as SST_SOURCE } from './sst.js';
+import { localTable } from './local-tables.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -39,7 +43,7 @@ const NO_TAX_WHY = { MT: 'Montana has no state sales tax. Its local resort taxes
 // The state's own rate lookup, for the salesperson when a rate cannot be confirmed. Each link checked 30 Nov 2026.
 export const OFFICIAL_LOOKUP = {
   AL: 'https://www.revenue.alabama.gov/sales-use/tax-rates/', CA: 'https://maps.cdtfa.ca.gov/', FL: 'https://floridarevenue.com/taxes/taxesfees/Pages/discretionary.aspx',
-  GA: 'https://dor.georgia.gov/sales-tax-rates-general', HI: 'https://tax.hawaii.gov/geninfo/countysurcharge/', IL: 'https://mytax.illinois.gov/_/',
+  GA: 'https://dor.georgia.gov/sales-tax-rates-general', ID: 'https://tax.idaho.gov/taxes/sales-use/sales-tax/local-sales-tax/city-sales-tax/', SC: 'https://dor.sc.gov/sales-use-tax-index/local-sales-taxes', VA: 'https://www.tax.virginia.gov/sales-tax-rate-and-locality-code-lookup', HI: 'https://tax.hawaii.gov/geninfo/countysurcharge/', IL: 'https://mytax.illinois.gov/_/',
   KS: 'https://www.ksrevenue.gov/atrl.html', MN: 'https://www.revenue.state.mn.us/sales-tax-rate-calculator', MS: 'https://www.dor.ms.gov/business/sales-tax-rates',
   NC: 'https://www.ncdor.gov/taxes-forms/sales-and-use-tax/sales-and-use-tax-rates-other-information', NM: 'https://www.tax.newmexico.gov/governments/gross-receipts-location-code-and-tax-rate-map/',
   NV: 'https://tax.nv.gov/tax-types/sales-use-tax/', PA: 'https://www.revenue.pa.gov/TaxTypes/SUT/Pages/default.aspx', SD: 'https://dor.sd.gov/businesses/taxes/sales-use-tax/',
@@ -264,6 +268,12 @@ async function resolve(addr, date) {
       else notes.push(`${stateName(addr.state)}'s official address file: ${r.ambiguous || r.none}.`);
     } catch (e) { notes.push(`${stateName(addr.state)}'s official address file could not be read (${e.message}).`); }
   }
+  let tableBlock = null;
+  if (geo?.found && geo.countyFips?.startsWith(STATE_FIPS[addr.state])) {
+    const t = localTable(addr.state, geo);
+    if (t?.block) { tableBlock = t.block; if (t.lookup) base.officialLookup = t.lookup; }
+    else if (t) { tried.push(t.source.split(',')[0]); found.push({ ...t, precision: 'address', official: true }); }
+  }
   const gv = await geoverio(addr);
   if (!gv.off) tried.push('Geoverio Sales Tax Finder');
   let gvWhy = ''; let lead = null;
@@ -276,6 +286,7 @@ async function resolve(addr, date) {
   else found.push({ ...gv, precision: 'address' });
   if (gv.sourceUrl && !base.officialLookup) base.officialLookup = gv.sourceUrl;
 
+  if (tableBlock) return notConfirmed(`${tableBlock}. Enter the rate from the state's own source.`, { ...(gv.rate != null && gv.status === 'resolved' ? { candidates: [{ rate: gv.rate, source: 'Geoverio (a lead only; check it with the city or state)' }] } : {}) });
   if (!found.length) return notConfirmed(`No official source confirmed the full rate for this street address: ${gvWhy || 'no source covers it'}.`, { ...(gv.retryAfter ? { retryAfter: gv.retryAfter } : {}), ...(lead ? { candidates: [{ rate: lead.rate, source: 'Geoverio (a lead only; check it on the state site)' }] } : {}) });
   // Official sources outrank Geoverio: when the state's own data answers, a different Geoverio
   // figure is noted, not used (it was wrong for Wichita, KS: 9.5% against the state's 7.5%).

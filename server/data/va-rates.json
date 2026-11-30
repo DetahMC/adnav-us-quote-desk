@@ -1,0 +1,538 @@
+{
+ "localities": {
+  "51001": {
+   "name": "Accomack",
+   "rate": 0.053
+  },
+  "51003": {
+   "name": "Albemarle",
+   "rate": 0.053
+  },
+  "51005": {
+   "name": "Alleghany",
+   "rate": 0.053
+  },
+  "51007": {
+   "name": "Amelia",
+   "rate": 0.053
+  },
+  "51009": {
+   "name": "Amherst",
+   "rate": 0.053
+  },
+  "51011": {
+   "name": "Appomattox",
+   "rate": 0.053
+  },
+  "51013": {
+   "name": "Arlington",
+   "rate": 0.06
+  },
+  "51015": {
+   "name": "Augusta",
+   "rate": 0.053
+  },
+  "51017": {
+   "name": "Bath",
+   "rate": 0.053
+  },
+  "51019": {
+   "name": "Bedford",
+   "rate": 0.053
+  },
+  "51021": {
+   "name": "Bland",
+   "rate": 0.053
+  },
+  "51023": {
+   "name": "Botetourt",
+   "rate": 0.053
+  },
+  "51025": {
+   "name": "Brunswick",
+   "rate": 0.053
+  },
+  "51027": {
+   "name": "Buchanan",
+   "rate": 0.053
+  },
+  "51029": {
+   "name": "Buckingham",
+   "rate": 0.053
+  },
+  "51031": {
+   "name": "Campbell",
+   "rate": 0.053
+  },
+  "51033": {
+   "name": "Caroline",
+   "rate": 0.053
+  },
+  "51035": {
+   "name": "Carroll",
+   "rate": 0.053
+  },
+  "51036": {
+   "name": "Charles City",
+   "rate": 0.06
+  },
+  "51037": {
+   "name": "Charlotte",
+   "rate": 0.063
+  },
+  "51041": {
+   "name": "Chesterfield",
+   "rate": 0.06
+  },
+  "51043": {
+   "name": "Clarke",
+   "rate": 0.053
+  },
+  "51045": {
+   "name": "Craig",
+   "rate": 0.053
+  },
+  "51047": {
+   "name": "Culpeper",
+   "rate": 0.053
+  },
+  "51049": {
+   "name": "Cumberland",
+   "rate": 0.053
+  },
+  "51051": {
+   "name": "Dickenson",
+   "rate": 0.053
+  },
+  "51053": {
+   "name": "Dinwiddie",
+   "rate": 0.053
+  },
+  "51057": {
+   "name": "Essex 51057",
+   "rate": 0.053
+  },
+  "51059": {
+   "name": "Fairfax County",
+   "rate": 0.06
+  },
+  "51061": {
+   "name": "Fauquier",
+   "rate": 0.053
+  },
+  "51063": {
+   "name": "Floyd",
+   "rate": 0.053
+  },
+  "51065": {
+   "name": "Fluvanna",
+   "rate": 0.053
+  },
+  "51067": {
+   "name": "Franklin County",
+   "rate": 0.053
+  },
+  "51069": {
+   "name": "Frederick",
+   "rate": 0.053
+  },
+  "51071": {
+   "name": "Giles",
+   "rate": 0.053
+  },
+  "51073": {
+   "name": "Gloucester",
+   "rate": 0.063
+  },
+  "51075": {
+   "name": "Goochland",
+   "rate": 0.06
+  },
+  "51077": {
+   "name": "Grayson",
+   "rate": 0.053
+  },
+  "51079": {
+   "name": "Greene",
+   "rate": 0.053
+  },
+  "51081": {
+   "name": "Greensville",
+   "rate": 0.053
+  },
+  "51083": {
+   "name": "Halifax",
+   "rate": 0.063
+  },
+  "51085": {
+   "name": "Hanover",
+   "rate": 0.06
+  },
+  "51087": {
+   "name": "Henrico",
+   "rate": 0.06
+  },
+  "51089": {
+   "name": "Henry",
+   "rate": 0.063
+  },
+  "51091": {
+   "name": "Highland",
+   "rate": 0.053
+  },
+  "51093": {
+   "name": "Isle Of Wight",
+   "rate": 0.06
+  },
+  "51095": {
+   "name": "James City",
+   "rate": 0.07
+  },
+  "51097": {
+   "name": "King And Queen",
+   "rate": 0.053
+  },
+  "51099": {
+   "name": "King George",
+   "rate": 0.053
+  },
+  "51101": {
+   "name": "King William",
+   "rate": 0.053
+  },
+  "51103": {
+   "name": "Lancaster",
+   "rate": 0.053
+  },
+  "51105": {
+   "name": "Lee",
+   "rate": 0.053
+  },
+  "51107": {
+   "name": "Loudoun",
+   "rate": 0.06
+  },
+  "51109": {
+   "name": "Louisa",
+   "rate": 0.053
+  },
+  "51111": {
+   "name": "Lunenburg",
+   "rate": 0.053
+  },
+  "51113": {
+   "name": "Madison",
+   "rate": 0.053
+  },
+  "51115": {
+   "name": "Mathews",
+   "rate": 0.053
+  },
+  "51117": {
+   "name": "Mecklenburg",
+   "rate": 0.053
+  },
+  "51119": {
+   "name": "Middlesex",
+   "rate": 0.053
+  },
+  "51121": {
+   "name": "Montgomery",
+   "rate": 0.053
+  },
+  "51125": {
+   "name": "Nelson",
+   "rate": 0.053
+  },
+  "51127": {
+   "name": "New Kent",
+   "rate": 0.06
+  },
+  "51131": {
+   "name": "Northampton",
+   "rate": 0.063
+  },
+  "51133": {
+   "name": "Northumberland",
+   "rate": 0.053
+  },
+  "51135": {
+   "name": "Nottoway",
+   "rate": 0.053
+  },
+  "51137": {
+   "name": "Orange",
+   "rate": 0.053
+  },
+  "51139": {
+   "name": "Page",
+   "rate": 0.053
+  },
+  "51141": {
+   "name": "Patrick",
+   "rate": 0.063
+  },
+  "51143": {
+   "name": "Pittsylvania",
+   "rate": 0.063
+  },
+  "51145": {
+   "name": "Powhatan",
+   "rate": 0.06
+  },
+  "51147": {
+   "name": "Prince Edward",
+   "rate": 0.053
+  },
+  "51149": {
+   "name": "Prince George",
+   "rate": 0.053
+  },
+  "51153": {
+   "name": "Prince William",
+   "rate": 0.06
+  },
+  "51155": {
+   "name": "Pulaski",
+   "rate": 0.053
+  },
+  "51157": {
+   "name": "Rappahannock",
+   "rate": 0.053
+  },
+  "51159": {
+   "name": "Richmond County",
+   "rate": 0.053
+  },
+  "51161": {
+   "name": "Roanoke County",
+   "rate": 0.053
+  },
+  "51163": {
+   "name": "Rockbridge",
+   "rate": 0.053
+  },
+  "51165": {
+   "name": "Rockingham",
+   "rate": 0.053
+  },
+  "51167": {
+   "name": "Russell",
+   "rate": 0.053
+  },
+  "51169": {
+   "name": "Scott",
+   "rate": 0.053
+  },
+  "51171": {
+   "name": "Shenandoah",
+   "rate": 0.053
+  },
+  "51173": {
+   "name": "Smyth",
+   "rate": 0.053
+  },
+  "51175": {
+   "name": "Southampton",
+   "rate": 0.06
+  },
+  "51177": {
+   "name": "Spotsylvania",
+   "rate": 0.053
+  },
+  "51179": {
+   "name": "Stafford",
+   "rate": 0.053
+  },
+  "51181": {
+   "name": "Surry",
+   "rate": 0.053
+  },
+  "51183": {
+   "name": "Sussex",
+   "rate": 0.053
+  },
+  "51185": {
+   "name": "Tazewell",
+   "rate": 0.053
+  },
+  "51187": {
+   "name": "Warren",
+   "rate": 0.053
+  },
+  "51191": {
+   "name": "Washington",
+   "rate": 0.053
+  },
+  "51193": {
+   "name": "Westmoreland",
+   "rate": 0.053
+  },
+  "51195": {
+   "name": "Wise",
+   "rate": 0.053
+  },
+  "51197": {
+   "name": "Wythe",
+   "rate": 0.053
+  },
+  "51199": {
+   "name": "York",
+   "rate": 0.07
+  },
+  "51510": {
+   "name": "Alexandria",
+   "rate": 0.06
+  },
+  "51520": {
+   "name": "Bristol",
+   "rate": 0.053
+  },
+  "51530": {
+   "name": "Buena Vista",
+   "rate": 0.053
+  },
+  "51540": {
+   "name": "Charlottesville",
+   "rate": 0.053
+  },
+  "51550": {
+   "name": "Chesapeake",
+   "rate": 0.06
+  },
+  "51570": {
+   "name": "Colonial Heights",
+   "rate": 0.053
+  },
+  "51580": {
+   "name": "Covington",
+   "rate": 0.053
+  },
+  "51590": {
+   "name": "Danville",
+   "rate": 0.063
+  },
+  "51595": {
+   "name": "Emporia",
+   "rate": 0.053
+  },
+  "51600": {
+   "name": "Fairfax City",
+   "rate": 0.06
+  },
+  "51610": {
+   "name": "Falls Church",
+   "rate": 0.06
+  },
+  "51620": {
+   "name": "Franklin City",
+   "rate": 0.06
+  },
+  "51630": {
+   "name": "Fredericksburg",
+   "rate": 0.053
+  },
+  "51640": {
+   "name": "Galax",
+   "rate": 0.053
+  },
+  "51650": {
+   "name": "Hampton",
+   "rate": 0.06
+  },
+  "51660": {
+   "name": "Harrisonburg",
+   "rate": 0.053
+  },
+  "51670": {
+   "name": "Hopewell",
+   "rate": 0.053
+  },
+  "51678": {
+   "name": "Lexington",
+   "rate": 0.053
+  },
+  "51680": {
+   "name": "Lynchburg",
+   "rate": 0.053
+  },
+  "51683": {
+   "name": "Manassas",
+   "rate": 0.06
+  },
+  "51685": {
+   "name": "Manassas Park",
+   "rate": 0.06
+  },
+  "51690": {
+   "name": "Martinsville",
+   "rate": 0.053
+  },
+  "51700": {
+   "name": "Newport News",
+   "rate": 0.06
+  },
+  "51710": {
+   "name": "Norfolk",
+   "rate": 0.06
+  },
+  "51720": {
+   "name": "Norton",
+   "rate": 0.053
+  },
+  "51730": {
+   "name": "Petersburg",
+   "rate": 0.053
+  },
+  "51735": {
+   "name": "Poquoson",
+   "rate": 0.06
+  },
+  "51740": {
+   "name": "Portsmouth",
+   "rate": 0.06
+  },
+  "51750": {
+   "name": "Radford",
+   "rate": 0.053
+  },
+  "51760": {
+   "name": "Richmond City",
+   "rate": 0.06
+  },
+  "51770": {
+   "name": "Roanoke City",
+   "rate": 0.053
+  },
+  "51775": {
+   "name": "Salem",
+   "rate": 0.053
+  },
+  "51790": {
+   "name": "Staunton",
+   "rate": 0.053
+  },
+  "51800": {
+   "name": "Suffolk",
+   "rate": 0.06
+  },
+  "51810": {
+   "name": "Virginia Beach",
+   "rate": 0.06
+  },
+  "51820": {
+   "name": "Waynesboro",
+   "rate": 0.053
+  },
+  "51830": {
+   "name": "Williamsburg",
+   "rate": 0.07
+  },
+  "51840": {
+   "name": "Winchester",
+   "rate": 0.053
+  }
+ },
+ "source": "Virginia Tax, Sales and Use Tax Rates by Locality (Jan 2026 - Present sheet)",
+ "url": "https://www.tax.virginia.gov/sites/default/files/inline-files/sales-and-use-tax-rates-by-locality-by-date.xlsx"
+}

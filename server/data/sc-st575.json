@@ -1,0 +1,1910 @@
+{
+ "places": {
+  "ABBEVILLE": {
+   "ABBEVILLE": {
+    "codes": "LO (2005)",
+    "rate": 0.07
+   }
+  },
+  "AIKEN": {
+   "AIKEN": {
+    "codes": "CP (1002), ECI (5021)",
+    "rate": 0.08
+   }
+  },
+  "ALLENDALE": {
+   "ALLENDALE": {
+    "codes": "CP (1003), LO (2015)",
+    "rate": 0.08
+   }
+  },
+  "ANDERSON": {
+   "ANDERSON": {
+    "codes": "ECI (5040)",
+    "rate": 0.07
+   }
+  },
+  "ANDREWS": {
+   "GEORGETOWN": {
+    "codes": "CP (1022)",
+    "rate": 0.07
+   },
+   "WILLIAMSBURG": {
+    "codes": "CP (1045), LO (2026)",
+    "rate": 0.08
+   }
+  },
+  "ARCADIA LAKES": {
+   "RICHLAND": {
+    "codes": "TT (1040), LO (2030)",
+    "rate": 0.08
+   }
+  },
+  "ATLANTIC BEACH": {
+   "HORRY": {
+    "codes": "ECI (5261), TT (1026)",
+    "rate": 0.08
+   }
+  },
+  "AWENDAW": {
+   "CHARLESTON": {
+    "codes": "ECI (5101), TT (1010), LO (2038)",
+    "rate": 0.09
+   }
+  },
+  "AYNOR": {
+   "HORRY": {
+    "codes": "ECI (5261), TT (1026)",
+    "rate": 0.08
+   }
+  },
+  "BAMBERG": {
+   "BAMBERG": {
+    "codes": "CP (1005), LO (2052)",
+    "rate": 0.08
+   }
+  },
+  "BARNWELL": {
+   "BARNWELL": {
+    "codes": "CP (1006), LO (2054)",
+    "rate": 0.08
+   }
+  },
+  "BATESBURG-LEESVILLE": {
+   "LEXINGTON": {
+    "codes": "SD (5320)",
+    "rate": 0.07
+   },
+   "SALUDA": {
+    "codes": "CP (1041), LO (2057)",
+    "rate": 0.08
+   }
+  },
+  "BEAUFORT": {
+   "BEAUFORT": {
+    "codes": "No Local Tax Imposed",
+    "rate": 0.06
+   }
+  },
+  "BELTON": {
+   "ANDERSON": {
+    "codes": "ECI (5040)",
+    "rate": 0.07
+   }
+  },
+  "BENNETTSVILLE": {
+   "MARLBORO": {
+    "codes": "SD (5351), LO (2062)",
+    "rate": 0.08
+   }
+  },
+  "BETHUNE": {
+   "KERSHAW": {
+    "codes": "ECI (5281), LO (2064)",
+    "rate": 0.08
+   }
+  },
+  "BISHOPVILLE": {
+   "LEE": {
+    "codes": "CP (1031), LO (2066)",
+    "rate": 0.08
+   }
+  },
+  "BLACKSBURG": {
+   "CHEROKEE": {
+    "codes": "ECI (5111), LO (2068)",
+    "rate": 0.08
+   }
+  },
+  "BLACKVILLE": {
+   "BARNWELL": {
+    "codes": "CP (1006), LO (2070)",
+    "rate": 0.08
+   }
+  },
+  "BLENHEIM": {
+   "MARLBORO": {
+    "codes": "SD (5351), LO (2072)",
+    "rate": 0.08
+   }
+  },
+  "BLUFFTON": {
+   "BEAUFORT": {
+    "codes": "No Local Tax Imposed",
+    "rate": 0.06
+   }
+  },
+  "BLYTHEWOOD": {
+   "FAIRFIELD": {
+    "codes": "LO (2077)",
+    "rate": 0.07
+   },
+   "RICHLAND": {
+    "codes": "TT (1040), LO (2075)",
+    "rate": 0.08
+   }
+  },
+  "BONNEAU": {
+   "BERKELEY": {
+    "codes": "ECI (5081), TT (1008), LO (2076)",
+    "rate": 0.09
+   }
+  },
+  "BOWMAN": {
+   "ORANGEBURG": {
+    "codes": "CP (1038)",
+    "rate": 0.07
+   }
+  },
+  "BRANCHVILLE": {
+   "ORANGEBURG": {
+    "codes": "CP (1038)",
+    "rate": 0.07
+   }
+  },
+  "BRIARCLIFFE ACRES": {
+   "HORRY": {
+    "codes": "ECI (5261), TT (1026)",
+    "rate": 0.08
+   }
+  },
+  "BRUNSON": {
+   "HAMPTON": {
+    "codes": "LO (2082)",
+    "rate": 0.07
+   }
+  },
+  "BURNETTOWN": {
+   "AIKEN": {
+    "codes": "CP (1002), ECI (5021)",
+    "rate": 0.08
+   }
+  },
+  "CALHOUN FALLS": {
+   "ABBEVILLE": {
+    "codes": "LO (2100)",
+    "rate": 0.07
+   }
+  },
+  "CAMDEN": {
+   "KERSHAW": {
+    "codes": "ECI (5281), LO (2103)",
+    "rate": 0.08
+   }
+  },
+  "CAMERON": {
+   "CALHOUN": {
+    "codes": "CP (1009), LO (2106)",
+    "rate": 0.08
+   }
+  },
+  "CAMPOBELLO": {
+   "SPARTANBURG": {
+    "codes": "CP (1042)",
+    "rate": 0.07
+   }
+  },
+  "CARLISLE": {
+   "UNION": {
+    "codes": "LO (2112)",
+    "rate": 0.07
+   }
+  },
+  "CAYCE": {
+   "LEXINGTON": {
+    "codes": "SD (5320)",
+    "rate": 0.07
+   }
+  },
+  "CENTRAL": {
+   "PICKENS": {
+    "codes": "LO (2118)",
+    "rate": 0.07
+   }
+  },
+  "CENTRAL PACOLET": {
+   "SPARTANBURG": {
+    "codes": "CP (1042)",
+    "rate": 0.07
+   }
+  },
+  "CHAPIN": {
+   "LEXINGTON": {
+    "codes": "SD (5320)",
+    "rate": 0.07
+   }
+  },
+  "CHARLESTON": {
+   "BERKELEY": {
+    "codes": "ECI (5081), TT (1008), LO (2129)",
+    "rate": 0.09
+   },
+   "CHARLESTON": {
+    "codes": "ECI (5101), TT (1010), LO (2130)",
+    "rate": 0.09
+   }
+  },
+  "CHERAW": {
+   "CHESTERFIELD": {
+    "codes": "ECI (5131), LO (2133)",
+    "rate": 0.08
+   }
+  },
+  "CHESNEE": {
+   "CHEROKEE": {
+    "codes": "ECI (5111), LO (2137)",
+    "rate": 0.08
+   },
+   "SPARTANBURG": {
+    "codes": "CP (1042)",
+    "rate": 0.07
+   }
+  },
+  "CHESTER": {
+   "CHESTER": {
+    "codes": "CP (1012), LO (2139)",
+    "rate": 0.08
+   }
+  },
+  "CHESTERFIELD": {
+   "CHESTERFIELD": {
+    "codes": "ECI (5131), LO (2142)",
+    "rate": 0.08
+   }
+  },
+  "CLEMSON": {
+   "ANDERSON": {
+    "codes": "ECI (5040)",
+    "rate": 0.07
+   },
+   "PICKENS": {
+    "codes": "LO (2148)",
+    "rate": 0.07
+   }
+  },
+  "CLINTON": {
+   "LAURENS": {
+    "codes": "CP (1030), LO (2151)",
+    "rate": 0.08
+   }
+  },
+  "CLIO": {
+   "MARLBORO": {
+    "codes": "SD (5351), LO (2154)",
+    "rate": 0.08
+   }
+  },
+  "CLOVER": {
+   "YORK": {
+    "codes": "CP (1046)",
+    "rate": 0.07
+   }
+  },
+  "COLUMBIA": {
+   "LEXINGTON": {
+    "codes": "SD (5320)",
+    "rate": 0.07
+   },
+   "RICHLAND": {
+    "codes": "TT (1040), LO (2160)",
+    "rate": 0.08
+   }
+  },
+  "CONWAY": {
+   "HORRY": {
+    "codes": "ECI (5261), TT (1026)",
+    "rate": 0.08
+   }
+  },
+  "COPE": {
+   "ORANGEBURG": {
+    "codes": "CP (1038)",
+    "rate": 0.07
+   }
+  },
+  "CORDOVA": {
+   "ORANGEBURG": {
+    "codes": "CP (1038)",
+    "rate": 0.07
+   }
+  },
+  "COTTAGEVILLE": {
+   "COLLETON": {
+    "codes": "CP (1015), LO (2172)",
+    "rate": 0.08
+   }
+  },
+  "COWARD": {
+   "FLORENCE": {
+    "codes": "CP (1021), LO (2175)",
+    "rate": 0.08
+   }
+  },
+  "COWPENS": {
+   "SPARTANBURG": {
+    "codes": "CP (1042)",
+    "rate": 0.07
+   }
+  },
+  "CROSS HILL": {
+   "LAURENS": {
+    "codes": "CP (1030), LO (2181)",
+    "rate": 0.08
+   }
+  },
+  "DARLINGTON": {
+   "DARLINGTON": {
+    "codes": "ECI (5161), LO (2200)",
+    "rate": 0.08
+   }
+  },
+  "DENMARK": {
+   "BAMBERG": {
+    "codes": "CP (1005), LO (2204)",
+    "rate": 0.08
+   }
+  },
+  "DILLON": {
+   "DILLON": {
+    "codes": "SD (5170), LO (2208)",
+    "rate": 0.08
+   }
+  },
+  "DONALDS": {
+   "ABBEVILLE": {
+    "codes": "LO (2212)",
+    "rate": 0.07
+   }
+  },
+  "DUE WEST": {
+   "ABBEVILLE": {
+    "codes": "LO (2216)",
+    "rate": 0.07
+   }
+  },
+  "DUNCAN": {
+   "SPARTANBURG": {
+    "codes": "CP (1042)",
+    "rate": 0.07
+   }
+  },
+  "EASLEY": {
+   "ANDERSON": {
+    "codes": "ECI (5040)",
+    "rate": 0.07
+   },
+   "PICKENS": {
+    "codes": "LO (2230)",
+    "rate": 0.07
+   }
+  },
+  "EASTOVER": {
+   "RICHLAND": {
+    "codes": "TT (1040), LO (2235)",
+    "rate": 0.08
+   }
+  },
+  "EDGEFIELD": {
+   "EDGEFIELD": {
+    "codes": "CP (1019), LO (2240)",
+    "rate": 0.08
+   }
+  },
+  "EDISTO BEACH": {
+   "COLLETON": {
+    "codes": "CP (1015), LO (2243)",
+    "rate": 0.08
+   }
+  },
+  "EHRHARDT": {
+   "BAMBERG": {
+    "codes": "CP (1005), LO (2245)",
+    "rate": 0.08
+   }
+  },
+  "ELGIN": {
+   "KERSHAW": {
+    "codes": "ECI (5281), LO (2250)",
+    "rate": 0.08
+   }
+  },
+  "ELKO": {
+   "BARNWELL": {
+    "codes": "CP (1006), LO (2255)",
+    "rate": 0.08
+   }
+  },
+  "ELLOREE": {
+   "ORANGEBURG": {
+    "codes": "CP (1038)",
+    "rate": 0.07
+   }
+  },
+  "ESTILL": {
+   "HAMPTON": {
+    "codes": "LO (2265)",
+    "rate": 0.07
+   }
+  },
+  "EUTAWVILLE": {
+   "ORANGEBURG": {
+    "codes": "CP (1038)",
+    "rate": 0.07
+   }
+  },
+  "FAIRFAX": {
+   "ALLENDALE": {
+    "codes": "CP (1003), LO (2280)",
+    "rate": 0.08
+   }
+  },
+  "FLORENCE": {
+   "FLORENCE": {
+    "codes": "CP (1021), LO (2286)",
+    "rate": 0.08
+   }
+  },
+  "FOLLY BEACH": {
+   "CHARLESTON": {
+    "codes": "ECI (5101), TT (1010), LO (2292)",
+    "rate": 0.09
+   }
+  },
+  "FOREST ACRES": {
+   "RICHLAND": {
+    "codes": "TT (1040), LO (2298)",
+    "rate": 0.08
+   }
+  },
+  "FORT LAWN": {
+   "CHESTER": {
+    "codes": "CP (1012), LO (2304)",
+    "rate": 0.08
+   }
+  },
+  "FORT MILL": {
+   "YORK": {
+    "codes": "CP (1046)",
+    "rate": 0.07
+   }
+  },
+  "FOUNTAIN INN": {
+   "GREENVILLE": {
+    "codes": "No Local Tax Imposed",
+    "rate": 0.06
+   },
+   "LAURENS": {
+    "codes": "CP (1030), LO (2316)",
+    "rate": 0.08
+   }
+  },
+  "FURMAN": {
+   "HAMPTON": {
+    "codes": "LO (2320)",
+    "rate": 0.07
+   }
+  },
+  "GAFFNEY": {
+   "CHEROKEE": {
+    "codes": "ECI (5111), LO (2330)",
+    "rate": 0.08
+   }
+  },
+  "GASTON": {
+   "LEXINGTON": {
+    "codes": "SD (5320)",
+    "rate": 0.07
+   }
+  },
+  "GEORGETOWN": {
+   "GEORGETOWN": {
+    "codes": "CP (1022)",
+    "rate": 0.07
+   }
+  },
+  "GIFFORD": {
+   "HAMPTON": {
+    "codes": "LO (2336)",
+    "rate": 0.07
+   }
+  },
+  "GILBERT": {
+   "LEXINGTON": {
+    "codes": "SD (5320)",
+    "rate": 0.07
+   }
+  },
+  "GOOSE CREEK": {
+   "BERKELEY": {
+    "codes": "ECI (5081), TT (1008), LO (2342)",
+    "rate": 0.09
+   }
+  },
+  "GOVAN": {
+   "BAMBERG": {
+    "codes": "CP (1005), LO (2346)",
+    "rate": 0.08
+   }
+  },
+  "GRAY COURT": {
+   "LAURENS": {
+    "codes": "CP (1030), LO (2350)",
+    "rate": 0.08
+   }
+  },
+  "GREAT FALLS": {
+   "CHESTER": {
+    "codes": "CP (1012), LO (2354)",
+    "rate": 0.08
+   }
+  },
+  "GREELEYVILLE": {
+   "WILLIAMSBURG": {
+    "codes": "CP (1045), LO (2358)",
+    "rate": 0.08
+   }
+  },
+  "GREENVILLE": {
+   "GREENVILLE": {
+    "codes": "No Local Tax Imposed",
+    "rate": 0.06
+   }
+  },
+  "GREENWOOD": {
+   "GREENWOOD": {
+    "codes": "CP (1024)",
+    "rate": 0.07
+   }
+  },
+  "GREER": {
+   "GREENVILLE": {
+    "codes": "No Local Tax Imposed",
+    "rate": 0.06
+   },
+   "SPARTANBURG": {
+    "codes": "CP (1042)",
+    "rate": 0.07
+   }
+  },
+  "HAMPTON": {
+   "HAMPTON": {
+    "codes": "LO (2380)",
+    "rate": 0.07
+   }
+  },
+  "HANAHAN": {
+   "BERKELEY": {
+    "codes": "ECI (5081), TT (1008), LO (2382)",
+    "rate": 0.09
+   }
+  },
+  "HARDEEVILLE": {
+   "BEAUFORT": {
+    "codes": "No Local Tax Imposed",
+    "rate": 0.06
+   },
+   "JASPER": {
+    "codes": "ECI (5271), TT (1027), LO (2384)",
+    "rate": 0.09
+   }
+  },
+  "HARLEYVILLE": {
+   "DORCHESTER": {
+    "codes": "TT (1018)",
+    "rate": 0.07
+   }
+  },
+  "HARTSVILLE": {
+   "DARLINGTON": {
+    "codes": "ECI (5161), LO (2392)",
+    "rate": 0.08
+   }
+  },
+  "HEATH SPRINGS": {
+   "LANCASTER": {
+    "codes": "CP (1029), LO (2396)",
+    "rate": 0.08
+   }
+  },
+  "HEMINGWAY": {
+   "WILLIAMSBURG": {
+    "codes": "CP (1045), LO (2400)",
+    "rate": 0.08
+   }
+  },
+  "HICKORY GROVE": {
+   "YORK": {
+    "codes": "CP (1046)",
+    "rate": 0.07
+   }
+  },
+  "HILDA": {
+   "BARNWELL": {
+    "codes": "CP (1006), LO (2408)",
+    "rate": 0.08
+   }
+  },
+  "HILTON HEAD ISLAND": {
+   "BEAUFORT": {
+    "codes": "No Local Tax Imposed",
+    "rate": 0.06
+   }
+  },
+  "HODGES": {
+   "GREENWOOD": {
+    "codes": "CP (1024)",
+    "rate": 0.07
+   }
+  },
+  "HOLLY HILL": {
+   "ORANGEBURG": {
+    "codes": "CP (1038)",
+    "rate": 0.07
+   }
+  },
+  "HOLLYWOOD": {
+   "CHARLESTON": {
+    "codes": "ECI (5101), TT (1010), LO (2420)",
+    "rate": 0.09
+   }
+  },
+  "HONEA PATH": {
+   "ABBEVILLE": {
+    "codes": "LO (2425)",
+    "rate": 0.07
+   },
+   "ANDERSON": {
+    "codes": "ECI (5040)",
+    "rate": 0.07
+   }
+  },
+  "INMAN": {
+   "SPARTANBURG": {
+    "codes": "CP (1042)",
+    "rate": 0.07
+   }
+  },
+  "IRMO": {
+   "LEXINGTON": {
+    "codes": "SD (5320)",
+    "rate": 0.07
+   },
+   "RICHLAND": {
+    "codes": "TT (1040), LO (2434)",
+    "rate": 0.08
+   }
+  },
+  "ISLE OF PALMS": {
+   "CHARLESTON": {
+    "codes": "ECI (5101), TT (1010), LO (2436)",
+    "rate": 0.09
+   }
+  },
+  "IVA": {
+   "ANDERSON": {
+    "codes": "ECI (5040)",
+    "rate": 0.07
+   }
+  },
+  "JACKSON": {
+   "AIKEN": {
+    "codes": "CP (1002), ECI (5021)",
+    "rate": 0.08
+   }
+  },
+  "JAMES ISLAND": {
+   "CHARLESTON": {
+    "codes": "ECI (5101), TT (1010), LO (2441)",
+    "rate": 0.09
+   }
+  },
+  "JAMESTOWN": {
+   "BERKELEY": {
+    "codes": "ECI (5081), TT (1008), LO (2442)",
+    "rate": 0.09
+   }
+  },
+  "JEFFERSON": {
+   "CHESTERFIELD": {
+    "codes": "ECI (5131), LO (2444)",
+    "rate": 0.08
+   }
+  },
+  "JENKINSVILLE": {
+   "FAIRFIELD": {
+    "codes": "LO (2445)",
+    "rate": 0.07
+   }
+  },
+  "JOHNSONVILLE": {
+   "FLORENCE": {
+    "codes": "CP (1021), LO (2446)",
+    "rate": 0.08
+   }
+  },
+  "JOHNSTON": {
+   "EDGEFIELD": {
+    "codes": "CP (1019), LO (2448)",
+    "rate": 0.08
+   }
+  },
+  "JONESVILLE": {
+   "UNION": {
+    "codes": "LO (2450)",
+    "rate": 0.07
+   }
+  },
+  "KERSHAW": {
+   "LANCASTER": {
+    "codes": "CP (1029), LO (2460)",
+    "rate": 0.08
+   }
+  },
+  "KIAWAH ISLAND": {
+   "CHARLESTON": {
+    "codes": "ECI (5101), TT (1010), LO (2462)",
+    "rate": 0.09
+   }
+  },
+  "KINGSTREE": {
+   "WILLIAMSBURG": {
+    "codes": "CP (1045), LO (2463)",
+    "rate": 0.08
+   }
+  },
+  "KLINE": {
+   "BARNWELL": {
+    "codes": "CP (1006), LO (2466)",
+    "rate": 0.08
+   }
+  },
+  "LAKE CITY": {
+   "FLORENCE": {
+    "codes": "CP (1021), LO (2470)",
+    "rate": 0.08
+   }
+  },
+  "LAKE VIEW": {
+   "DILLON": {
+    "codes": "SD (5170), LO (2474)",
+    "rate": 0.08
+   }
+  },
+  "LAMAR": {
+   "DARLINGTON": {
+    "codes": "ECI (5161), LO (2478)",
+    "rate": 0.08
+   }
+  },
+  "LANCASTER": {
+   "LANCASTER": {
+    "codes": "CP (1029), LO (2482)",
+    "rate": 0.08
+   }
+  },
+  "LANDRUM": {
+   "SPARTANBURG": {
+    "codes": "CP (1042)",
+    "rate": 0.07
+   }
+  },
+  "LANE": {
+   "WILLIAMSBURG": {
+    "codes": "CP (1045), LO (2490)",
+    "rate": 0.08
+   }
+  },
+  "LATTA": {
+   "DILLON": {
+    "codes": "SD (5170), LO (2494)",
+    "rate": 0.08
+   }
+  },
+  "LAURENS": {
+   "LAURENS": {
+    "codes": "CP (1030), LO (2498)",
+    "rate": 0.08
+   }
+  },
+  "LEXINGTON": {
+   "LEXINGTON": {
+    "codes": "SD (5320)",
+    "rate": 0.07
+   }
+  },
+  "LIBERTY": {
+   "PICKENS": {
+    "codes": "LO (2510)",
+    "rate": 0.07
+   }
+  },
+  "LINCOLNVILLE": {
+   "CHARLESTON": {
+    "codes": "ECI (5101), TT (1010), LO (2514)",
+    "rate": 0.09
+   },
+   "DORCHESTER": {
+    "codes": "TT (1018)",
+    "rate": 0.07
+   }
+  },
+  "LITTLE MOUNTAIN": {
+   "NEWBERRY": {
+    "codes": "CP (1036)",
+    "rate": 0.07
+   }
+  },
+  "LIVINGSTON": {
+   "ORANGEBURG": {
+    "codes": "CP (1038)",
+    "rate": 0.07
+   }
+  },
+  "LOCKHART": {
+   "UNION": {
+    "codes": "LO (2526)",
+    "rate": 0.07
+   }
+  },
+  "LODGE": {
+   "COLLETON": {
+    "codes": "CP (1015), LO (2530)",
+    "rate": 0.08
+   }
+  },
+  "LORIS": {
+   "HORRY": {
+    "codes": "ECI (5261), TT (1026)",
+    "rate": 0.08
+   }
+  },
+  "LOWNDESVILLE": {
+   "ABBEVILLE": {
+    "codes": "LO (2538)",
+    "rate": 0.07
+   }
+  },
+  "LOWRYS": {
+   "CHESTER": {
+    "codes": "CP (1012), LO (2542)",
+    "rate": 0.08
+   }
+  },
+  "LURAY": {
+   "HAMPTON": {
+    "codes": "LO (2546)",
+    "rate": 0.07
+   }
+  },
+  "LYMAN": {
+   "SPARTANBURG": {
+    "codes": "CP (1042)",
+    "rate": 0.07
+   }
+  },
+  "LYNCHBURG": {
+   "LEE": {
+    "codes": "CP (1031), LO (2554)",
+    "rate": 0.08
+   }
+  },
+  "MANNING": {
+   "CLARENDON": {
+    "codes": "LO (2585)",
+    "rate": 0.07
+   }
+  },
+  "MARION": {
+   "MARION": {
+    "codes": "CP (1034), LO (2588)",
+    "rate": 0.08
+   }
+  },
+  "MAULDIN": {
+   "GREENVILLE": {
+    "codes": "No Local Tax Imposed",
+    "rate": 0.06
+   }
+  },
+  "MAYESVILLE": {
+   "SUMTER": {
+    "codes": "CP (1043), LO (2594)",
+    "rate": 0.08
+   }
+  },
+  "MCBEE": {
+   "CHESTERFIELD": {
+    "codes": "ECI (5131), LO (2570)",
+    "rate": 0.08
+   }
+  },
+  "MCCLELLANVILLE": {
+   "CHARLESTON": {
+    "codes": "ECI (5101), TT (1010), LO (2573)",
+    "rate": 0.09
+   }
+  },
+  "MCCOLL": {
+   "MARLBORO": {
+    "codes": "SD (5351), LO (2576)",
+    "rate": 0.08
+   }
+  },
+  "MCCONNELLS": {
+   "YORK": {
+    "codes": "CP (1046)",
+    "rate": 0.07
+   }
+  },
+  "MCCORMICK": {
+   "MCCORMICK": {
+    "codes": "CP (1033), LO (2582)",
+    "rate": 0.08
+   }
+  },
+  "MEGGETT": {
+   "CHARLESTON": {
+    "codes": "ECI (5101), TT (1010), LO (2597)",
+    "rate": 0.09
+   }
+  },
+  "MONCKS CORNER": {
+   "BERKELEY": {
+    "codes": "ECI (5081), TT (1008), LO (2600)",
+    "rate": 0.09
+   }
+  },
+  "MONETTA": {
+   "AIKEN": {
+    "codes": "CP (1002), ECI (5021)",
+    "rate": 0.08
+   },
+   "SALUDA": {
+    "codes": "CP (1041), LO (2602)",
+    "rate": 0.08
+   }
+  },
+  "MOUNT CROGHAN": {
+   "CHESTERFIELD": {
+    "codes": "ECI (5131), LO (2606)",
+    "rate": 0.08
+   }
+  },
+  "MOUNT PLEASANT": {
+   "CHARLESTON": {
+    "codes": "ECI (5101), TT (1010), LO (2609)",
+    "rate": 0.09
+   }
+  },
+  "MULLINS": {
+   "MARION": {
+    "codes": "CP (1034), LO (2612)",
+    "rate": 0.08
+   }
+  },
+  "MYRTLE BEACH": {
+   "HORRY": {
+    "codes": "ECI (5261), TT (1026), TD (2615)",
+    "rate": 0.09
+   }
+  },
+  "NEESES": {
+   "ORANGEBURG": {
+    "codes": "CP (1038)",
+    "rate": 0.07
+   }
+  },
+  "NEW ELLENTON": {
+   "AIKEN": {
+    "codes": "CP (1002), ECI (5021)",
+    "rate": 0.08
+   }
+  },
+  "NEWBERRY": {
+   "NEWBERRY": {
+    "codes": "CP (1036)",
+    "rate": 0.07
+   }
+  },
+  "NICHOLS": {
+   "MARION": {
+    "codes": "CP (1034), LO (2636)",
+    "rate": 0.08
+   }
+  },
+  "NINETY SIX": {
+   "GREENWOOD": {
+    "codes": "CP (1024)",
+    "rate": 0.07
+   }
+  },
+  "NORRIS": {
+   "PICKENS": {
+    "codes": "LO (2644)",
+    "rate": 0.07
+   }
+  },
+  "NORTH": {
+   "ORANGEBURG": {
+    "codes": "CP (1038)",
+    "rate": 0.07
+   }
+  },
+  "NORTH AUGUSTA": {
+   "AIKEN": {
+    "codes": "CP (1002), ECI (5021)",
+    "rate": 0.08
+   },
+   "EDGEFIELD": {
+    "codes": "CP (1019), LO (2653)",
+    "rate": 0.08
+   }
+  },
+  "NORTH CHARLESTON": {
+   "BERKELEY": {
+    "codes": "ECI (5081), TT (1008), LO (2658)",
+    "rate": 0.09
+   },
+   "CHARLESTON": {
+    "codes": "ECI (5101), TT (1010), LO (2656)",
+    "rate": 0.09
+   },
+   "DORCHESTER": {
+    "codes": "TT (1018)",
+    "rate": 0.07
+   }
+  },
+  "NORTH MYRTLE BEACH": {
+   "HORRY": {
+    "codes": "ECI (5261), TT (1026)",
+    "rate": 0.08
+   }
+  },
+  "NORWAY": {
+   "ORANGEBURG": {
+    "codes": "CP (1038)",
+    "rate": 0.07
+   }
+  },
+  "OLANTA": {
+   "FLORENCE": {
+    "codes": "CP (1021), LO (2670)",
+    "rate": 0.08
+   }
+  },
+  "OLAR": {
+   "BAMBERG": {
+    "codes": "CP (1005), LO (2674)",
+    "rate": 0.08
+   }
+  },
+  "ORANGEBURG": {
+   "ORANGEBURG": {
+    "codes": "CP (1038)",
+    "rate": 0.07
+   }
+  },
+  "PACOLET": {
+   "SPARTANBURG": {
+    "codes": "CP (1042)",
+    "rate": 0.07
+   }
+  },
+  "PAGELAND": {
+   "CHESTERFIELD": {
+    "codes": "ECI (5131), LO (2686)",
+    "rate": 0.08
+   }
+  },
+  "PAMPLICO": {
+   "FLORENCE": {
+    "codes": "CP (1021), LO (2689)",
+    "rate": 0.08
+   }
+  },
+  "PARKSVILLE": {
+   "MCCORMICK": {
+    "codes": "CP (1033), LO (2692)",
+    "rate": 0.08
+   }
+  },
+  "PATRICK": {
+   "CHESTERFIELD": {
+    "codes": "ECI (5131), LO (2695)",
+    "rate": 0.08
+   }
+  },
+  "PAWLEYS ISLAND": {
+   "GEORGETOWN": {
+    "codes": "CP (1022)",
+    "rate": 0.07
+   }
+  },
+  "PAXVILLE": {
+   "CLARENDON": {
+    "codes": "LO (2698)",
+    "rate": 0.07
+   }
+  },
+  "PEAK": {
+   "NEWBERRY": {
+    "codes": "CP (1036)",
+    "rate": 0.07
+   }
+  },
+  "PELION": {
+   "LEXINGTON": {
+    "codes": "SD (5320)",
+    "rate": 0.07
+   }
+  },
+  "PELZER": {
+   "ANDERSON": {
+    "codes": "ECI (5040)",
+    "rate": 0.07
+   }
+  },
+  "PENDLETON": {
+   "ANDERSON": {
+    "codes": "ECI (5040)",
+    "rate": 0.07
+   }
+  },
+  "PERRY": {
+   "AIKEN": {
+    "codes": "CP (1002), ECI (5021)",
+    "rate": 0.08
+   }
+  },
+  "PICKENS": {
+   "PICKENS": {
+    "codes": "LO (2716)",
+    "rate": 0.07
+   }
+  },
+  "PINE RIDGE": {
+   "LEXINGTON": {
+    "codes": "SD (5320)",
+    "rate": 0.07
+   }
+  },
+  "PINEWOOD": {
+   "SUMTER": {
+    "codes": "CP (1043), LO (2720)",
+    "rate": 0.08
+   }
+  },
+  "PLUM BRANCH": {
+   "MCCORMICK": {
+    "codes": "CP (1033), LO (2722)",
+    "rate": 0.08
+   }
+  },
+  "POMARIA": {
+   "NEWBERRY": {
+    "codes": "CP (1036)",
+    "rate": 0.07
+   }
+  },
+  "PORT ROYAL": {
+   "BEAUFORT": {
+    "codes": "No Local Tax Imposed",
+    "rate": 0.06
+   }
+  },
+  "PROSPERITY": {
+   "NEWBERRY": {
+    "codes": "CP (1036)",
+    "rate": 0.07
+   }
+  },
+  "QUINBY": {
+   "FLORENCE": {
+    "codes": "CP (1021), LO (2735)",
+    "rate": 0.08
+   }
+  },
+  "RAVENEL": {
+   "CHARLESTON": {
+    "codes": "ECI (5101), TT (1010), LO (2745)",
+    "rate": 0.09
+   }
+  },
+  "REEVESVILLE": {
+   "DORCHESTER": {
+    "codes": "TT (1018)",
+    "rate": 0.07
+   }
+  },
+  "REIDVILLE": {
+   "SPARTANBURG": {
+    "codes": "CP (1042)",
+    "rate": 0.07
+   }
+  },
+  "RICHBURG": {
+   "CHESTER": {
+    "codes": "CP (1012), LO (2755)",
+    "rate": 0.08
+   }
+  },
+  "RIDGE SPRING": {
+   "SALUDA": {
+    "codes": "CP (1041), LO (2760)",
+    "rate": 0.08
+   }
+  },
+  "RIDGELAND": {
+   "JASPER": {
+    "codes": "ECI (5271), TT (1027), LO (2765)",
+    "rate": 0.09
+   }
+  },
+  "RIDGEVILLE": {
+   "DORCHESTER": {
+    "codes": "TT (1018)",
+    "rate": 0.07
+   }
+  },
+  "RIDGEWAY": {
+   "FAIRFIELD": {
+    "codes": "LO (2775)",
+    "rate": 0.07
+   }
+  },
+  "ROCK HILL": {
+   "YORK": {
+    "codes": "CP (1046)",
+    "rate": 0.07
+   }
+  },
+  "ROCKVILLE": {
+   "CHARLESTON": {
+    "codes": "ECI (5101), TT (1010), LO (2783)",
+    "rate": 0.09
+   }
+  },
+  "ROWESVILLE": {
+   "ORANGEBURG": {
+    "codes": "CP (1038)",
+    "rate": 0.07
+   }
+  },
+  "RUBY": {
+   "CHESTERFIELD": {
+    "codes": "ECI (5131), LO (2790)",
+    "rate": 0.08
+   }
+  },
+  "SALEM": {
+   "OCONEE": {
+    "codes": "No Local Tax Imposed",
+    "rate": 0.06
+   }
+  },
+  "SALLEY": {
+   "AIKEN": {
+    "codes": "CP (1002), ECI (5021)",
+    "rate": 0.08
+   }
+  },
+  "SALUDA": {
+   "SALUDA": {
+    "codes": "CP (1041), LO (2801)",
+    "rate": 0.08
+   }
+  },
+  "SANTEE": {
+   "ORANGEBURG": {
+    "codes": "CP (1038)",
+    "rate": 0.07
+   }
+  },
+  "SCOTIA": {
+   "HAMPTON": {
+    "codes": "LO (2807)",
+    "rate": 0.07
+   }
+  },
+  "SCRANTON": {
+   "FLORENCE": {
+    "codes": "CP (1021), LO (2810)",
+    "rate": 0.08
+   }
+  },
+  "SEABROOK ISLAND": {
+   "CHARLESTON": {
+    "codes": "ECI (5101), TT (1010), LO (2812)",
+    "rate": 0.09
+   }
+  },
+  "SELLERS": {
+   "MARION": {
+    "codes": "CP (1034), LO (2813)",
+    "rate": 0.08
+   }
+  },
+  "SENECA": {
+   "OCONEE": {
+    "codes": "No Local Tax Imposed",
+    "rate": 0.06
+   }
+  },
+  "SHARON": {
+   "YORK": {
+    "codes": "CP (1046)",
+    "rate": 0.07
+   }
+  },
+  "SILVERSTREET": {
+   "NEWBERRY": {
+    "codes": "CP (1036)",
+    "rate": 0.07
+   }
+  },
+  "SIMPSONVILLE": {
+   "GREENVILLE": {
+    "codes": "No Local Tax Imposed",
+    "rate": 0.06
+   }
+  },
+  "SIX MILE": {
+   "PICKENS": {
+    "codes": "LO (2828)",
+    "rate": 0.07
+   }
+  },
+  "SMOAKS": {
+   "COLLETON": {
+    "codes": "CP (1015), LO (2831)",
+    "rate": 0.08
+   }
+  },
+  "SMYRNA": {
+   "YORK": {
+    "codes": "CP (1046)",
+    "rate": 0.07
+   }
+  },
+  "SNELLING": {
+   "BARNWELL": {
+    "codes": "CP (1006), LO (2835)",
+    "rate": 0.08
+   }
+  },
+  "SOCIETY HILL": {
+   "DARLINGTON": {
+    "codes": "ECI (5161), LO (2837)",
+    "rate": 0.08
+   }
+  },
+  "SOUTH CONGAREE": {
+   "LEXINGTON": {
+    "codes": "SD (5320)",
+    "rate": 0.07
+   }
+  },
+  "SPARTANBURG": {
+   "SPARTANBURG": {
+    "codes": "CP (1042)",
+    "rate": 0.07
+   }
+  },
+  "SPRINGDALE": {
+   "LEXINGTON": {
+    "codes": "SD (5320)",
+    "rate": 0.07
+   }
+  },
+  "SPRINGFIELD": {
+   "ORANGEBURG": {
+    "codes": "CP (1038)",
+    "rate": 0.07
+   }
+  },
+  "ST. GEORGE": {
+   "DORCHESTER": {
+    "codes": "TT (1018)",
+    "rate": 0.07
+   }
+  },
+  "ST. MATTHEWS": {
+   "CALHOUN": {
+    "codes": "CP (1009), LO (2855)",
+    "rate": 0.08
+   }
+  },
+  "ST. STEPHEN": {
+   "BERKELEY": {
+    "codes": "ECI (5081), TT (1008), LO (2858)",
+    "rate": 0.09
+   }
+  },
+  "STARR": {
+   "ANDERSON": {
+    "codes": "ECI (5040)",
+    "rate": 0.07
+   }
+  },
+  "STUCKEY": {
+   "WILLIAMSBURG": {
+    "codes": "CP (1045), LO (2864)",
+    "rate": 0.08
+   }
+  },
+  "SULLIVANS ISLAND": {
+   "CHARLESTON": {
+    "codes": "ECI (5101), TT (1010), LO (2867)",
+    "rate": 0.09
+   }
+  },
+  "SUMMERTON": {
+   "CLARENDON": {
+    "codes": "LO (2871)",
+    "rate": 0.07
+   }
+  },
+  "SUMMERVILLE": {
+   "BERKELEY": {
+    "codes": "ECI (5081), TT (1008), LO (2876)",
+    "rate": 0.09
+   },
+   "CHARLESTON": {
+    "codes": "ECI (5101), TT (1010), LO (2875)",
+    "rate": 0.09
+   },
+   "DORCHESTER": {
+    "codes": "TT (1018)",
+    "rate": 0.07
+   }
+  },
+  "SUMMIT": {
+   "LEXINGTON": {
+    "codes": "SD (5320)",
+    "rate": 0.07
+   }
+  },
+  "SUMTER": {
+   "SUMTER": {
+    "codes": "CP (1043), LO (2880)",
+    "rate": 0.08
+   }
+  },
+  "SURFSIDE BEACH": {
+   "HORRY": {
+    "codes": "ECI (5261), TT (1026)",
+    "rate": 0.08
+   }
+  },
+  "SWANSEA": {
+   "LEXINGTON": {
+    "codes": "SD (5320)",
+    "rate": 0.07
+   }
+  },
+  "SYCAMORE": {
+   "ALLENDALE": {
+    "codes": "CP (1003), LO (2889)",
+    "rate": 0.08
+   }
+  },
+  "TATUM": {
+   "MARLBORO": {
+    "codes": "SD (5351), LO (2895)",
+    "rate": 0.08
+   }
+  },
+  "TEGA CAY": {
+   "YORK": {
+    "codes": "CP (1046)",
+    "rate": 0.07
+   }
+  },
+  "TIMMONSVILLE": {
+   "FLORENCE": {
+    "codes": "CP (1021), LO (2897)",
+    "rate": 0.08
+   }
+  },
+  "TRAVELERS REST": {
+   "GREENVILLE": {
+    "codes": "No Local Tax Imposed",
+    "rate": 0.06
+   }
+  },
+  "TRENTON": {
+   "EDGEFIELD": {
+    "codes": "CP (1019), LO (2901)",
+    "rate": 0.08
+   }
+  },
+  "TROY": {
+   "GREENWOOD": {
+    "codes": "CP (1024)",
+    "rate": 0.07
+   }
+  },
+  "TURBEVILLE": {
+   "CLARENDON": {
+    "codes": "LO (2905)",
+    "rate": 0.07
+   }
+  },
+  "ULMER": {
+   "ALLENDALE": {
+    "codes": "CP (1003), LO (2910)",
+    "rate": 0.08
+   }
+  },
+  "UNION": {
+   "UNION": {
+    "codes": "LO (2915)",
+    "rate": 0.07
+   }
+  },
+  "VAN WYCK": {
+   "LANCASTER": {
+    "codes": "CP (1029), LO (2925)",
+    "rate": 0.08
+   }
+  },
+  "VANCE": {
+   "ORANGEBURG": {
+    "codes": "CP (1038)",
+    "rate": 0.07
+   }
+  },
+  "VARNVILLE": {
+   "HAMPTON": {
+    "codes": "LO (2932)",
+    "rate": 0.07
+   }
+  },
+  "WAGENER": {
+   "AIKEN": {
+    "codes": "CP (1002), ECI (5021)",
+    "rate": 0.08
+   }
+  },
+  "WALHALLA": {
+   "OCONEE": {
+    "codes": "No Local Tax Imposed",
+    "rate": 0.06
+   }
+  },
+  "WALTERBORO": {
+   "COLLETON": {
+    "codes": "CP (1015), LO (2940)",
+    "rate": 0.08
+   }
+  },
+  "WARD": {
+   "SALUDA": {
+    "codes": "CP (1041), LO (2942)",
+    "rate": 0.08
+   }
+  },
+  "WARE SHOALS": {
+   "ABBEVILLE": {
+    "codes": "LO (2944)",
+    "rate": 0.07
+   },
+   "GREENWOOD": {
+    "codes": "CP (1024)",
+    "rate": 0.07
+   },
+   "LAURENS": {
+    "codes": "CP (1030), LO (2946)",
+    "rate": 0.08
+   }
+  },
+  "WATERLOO": {
+   "LAURENS": {
+    "codes": "CP (1030), LO (2947)",
+    "rate": 0.08
+   }
+  },
+  "WELLFORD": {
+   "SPARTANBURG": {
+    "codes": "CP (1042)",
+    "rate": 0.07
+   }
+  },
+  "WEST COLUMBIA": {
+   "LEXINGTON": {
+    "codes": "SD (5320)",
+    "rate": 0.07
+   }
+  },
+  "WEST PELZER": {
+   "ANDERSON": {
+    "codes": "ECI (5040)",
+    "rate": 0.07
+   }
+  },
+  "WEST UNION": {
+   "OCONEE": {
+    "codes": "No Local Tax Imposed",
+    "rate": 0.06
+   }
+  },
+  "WESTMINSTER": {
+   "OCONEE": {
+    "codes": "No Local Tax Imposed",
+    "rate": 0.06
+   }
+  },
+  "WHITMIRE": {
+   "NEWBERRY": {
+    "codes": "CP (1036)",
+    "rate": 0.07
+   }
+  },
+  "WILLIAMS": {
+   "COLLETON": {
+    "codes": "CP (1015), LO (2965)",
+    "rate": 0.08
+   }
+  },
+  "WILLIAMSTON": {
+   "ANDERSON": {
+    "codes": "ECI (5040)",
+    "rate": 0.07
+   }
+  },
+  "WILLISTON": {
+   "BARNWELL": {
+    "codes": "CP (1006), LO (2970)",
+    "rate": 0.08
+   }
+  },
+  "WINDSOR": {
+   "AIKEN": {
+    "codes": "CP (1002), ECI (5021)",
+    "rate": 0.08
+   }
+  },
+  "WINNSBORO": {
+   "FAIRFIELD": {
+    "codes": "LO (2972)",
+    "rate": 0.07
+   }
+  },
+  "WOODFORD": {
+   "ORANGEBURG": {
+    "codes": "CP (1038)",
+    "rate": 0.07
+   }
+  },
+  "WOODRUFF": {
+   "SPARTANBURG": {
+    "codes": "CP (1042)",
+    "rate": 0.07
+   }
+  },
+  "YEMASSEE": {
+   "BEAUFORT": {
+    "codes": "No Local Tax Imposed",
+    "rate": 0.06
+   },
+   "HAMPTON": {
+    "codes": "LO (2985)",
+    "rate": 0.07
+   }
+  },
+  "YORK": {
+   "YORK": {
+    "codes": "CP (1046)",
+    "rate": 0.07
+   }
+  }
+ },
+ "source": "South Carolina DOR ST-575 (Rev. 2/5/26), checked against ST-500 effective May 1, 2026",
+ "unincorporated": {
+  "ABBEVILLE": {
+   "codes": "LO (1001)",
+   "rate": 0.07
+  },
+  "AIKEN": {
+   "codes": "CP (1002), ECI (5021)",
+   "rate": 0.08
+  },
+  "ALLENDALE": {
+   "codes": "CP (1003), LO (1003)",
+   "rate": 0.08
+  },
+  "ANDERSON": {
+   "codes": "ECI (5040)",
+   "rate": 0.07
+  },
+  "BAMBERG": {
+   "codes": "CP (1005), LO (1005)",
+   "rate": 0.08
+  },
+  "BARNWELL": {
+   "codes": "CP (1006), LO (1006)",
+   "rate": 0.08
+  },
+  "BEAUFORT": {
+   "codes": "No Local Tax Imposed",
+   "rate": 0.06
+  },
+  "BERKELEY": {
+   "codes": "ECI (5081), TT (1008), LO (1008)",
+   "rate": 0.09
+  },
+  "CALHOUN": {
+   "codes": "CP (1009), LO (1009)",
+   "rate": 0.08
+  },
+  "CHARLESTON": {
+   "codes": "ECI (5101), TT (1010), LO (1010)",
+   "rate": 0.09
+  },
+  "CHEROKEE": {
+   "codes": "ECI (5111), LO (1011)",
+   "rate": 0.08
+  },
+  "CHESTER": {
+   "codes": "CP (1012), LO (1012)",
+   "rate": 0.08
+  },
+  "CHESTERFIELD": {
+   "codes": "ECI (5131), LO (1013)",
+   "rate": 0.08
+  },
+  "CLARENDON": {
+   "codes": "LO (1014)",
+   "rate": 0.07
+  },
+  "COLLETON": {
+   "codes": "CP (1015), LO (1015)",
+   "rate": 0.08
+  },
+  "DARLINGTON": {
+   "codes": "ECI (5161), LO (1016)",
+   "rate": 0.08
+  },
+  "DILLON": {
+   "codes": "SD (5170), LO (1017)",
+   "rate": 0.08
+  },
+  "DORCHESTER": {
+   "codes": "TT (1018)",
+   "rate": 0.07
+  },
+  "EDGEFIELD": {
+   "codes": "CP (1019), LO (1019)",
+   "rate": 0.08
+  },
+  "FAIRFIELD": {
+   "codes": "LO (1020)",
+   "rate": 0.07
+  },
+  "FLORENCE": {
+   "codes": "CP (1021), LO (1021)",
+   "rate": 0.08
+  },
+  "GEORGETOWN": {
+   "codes": "CP (1022)",
+   "rate": 0.07
+  },
+  "GREENVILLE": {
+   "codes": "No Local Tax Imposed",
+   "rate": 0.06
+  },
+  "GREENWOOD": {
+   "codes": "CP (1024)",
+   "rate": 0.07
+  },
+  "HAMPTON": {
+   "codes": "LO (1025)",
+   "rate": 0.07
+  },
+  "HORRY": {
+   "codes": "ECI (5261), TT (1026)",
+   "rate": 0.08
+  },
+  "JASPER": {
+   "codes": "ECI (5271), TT (1027), LO (1027)",
+   "rate": 0.09
+  },
+  "KERSHAW": {
+   "codes": "ECI (5281), LO (1028)",
+   "rate": 0.08
+  },
+  "LANCASTER": {
+   "codes": "CP (1029), LO (1029)",
+   "rate": 0.08
+  },
+  "LAURENS": {
+   "codes": "CP (1030), LO (1030)",
+   "rate": 0.08
+  },
+  "LEE": {
+   "codes": "CP (1031), LO (1031)",
+   "rate": 0.08
+  },
+  "LEXINGTON": {
+   "codes": "SD (5320)",
+   "rate": 0.07
+  },
+  "MARION": {
+   "codes": "CP (1034), LO (1034)",
+   "rate": 0.08
+  },
+  "MARLBORO": {
+   "codes": "SD (5351), LO (1035)",
+   "rate": 0.08
+  },
+  "MCCORMICK": {
+   "codes": "CP (1033), LO (1033)",
+   "rate": 0.08
+  },
+  "NEWBERRY": {
+   "codes": "CP (1036)",
+   "rate": 0.07
+  },
+  "OCONEE": {
+   "codes": "No Local Tax Imposed",
+   "rate": 0.06
+  },
+  "ORANGEBURG": {
+   "codes": "CP (1038)",
+   "rate": 0.07
+  },
+  "PICKENS": {
+   "codes": "LO (1039)",
+   "rate": 0.07
+  },
+  "RICHLAND": {
+   "codes": "TT (1040), LO (1040)",
+   "rate": 0.08
+  },
+  "SALUDA": {
+   "codes": "CP (1041), LO (1041)",
+   "rate": 0.08
+  },
+  "SPARTANBURG": {
+   "codes": "CP (1042)",
+   "rate": 0.07
+  },
+  "SUMTER": {
+   "codes": "CP (1043), LO (1043)",
+   "rate": 0.08
+  },
+  "UNION": {
+   "codes": "LO (1044)",
+   "rate": 0.07
+  },
+  "WILLIAMSBURG": {
+   "codes": "CP (1045), LO (1045)",
+   "rate": 0.08
+  },
+  "YORK": {
+   "codes": "CP (1046)",
+   "rate": 0.07
+  }
+ },
+ "url": "https://dor.sc.gov/sites/dor/files/Documents/SCDOR%20Documents/ST575.pdf"
+}
