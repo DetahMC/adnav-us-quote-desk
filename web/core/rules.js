@@ -62,9 +62,6 @@ export function evaluate(q0) {
   const lineCount = calc.lines.length;
   if (!lineCount) blockers.push({ field: 'lines', text: 'Add at least one item.' });
   for (const l of calc.lines) if (!l.ok) blockers.push({ field: `line-${l.index}`, text: `${l.part}: ${l.check}` });
-  // Template 1.1: "[Description from the datasheet, including what is in the kit]". A part number is never used in its place.
-  for (const l of calc.lines) if (l.ok && !String(l.desc || '').trim()) blockers.push({ field: `line-${l.index}`, text: `Description for ${l.part}: type it from the datasheet` });
-  for (const l of calc.lines) if (l.ok && /-EK$|-EK-/.test(l.part) && !String(((q.lines || [])[l.index] || {}).desc || '').trim()) questions.push({ field: `line-${l.index}`, text: `Description for ${l.part}: the template asks for what is in the kit. Add it from the datasheet (the quote now says "${l.desc}").` });
   // Answers with legal or pricing effect are never assumed. Each one is the
   // salesperson's own, and the documents are shown next to it as evidence.
   const evd = dealEvidence(q0);
