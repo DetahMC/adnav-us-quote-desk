@@ -1,6 +1,6 @@
 // Runs the real tax pipeline (Census + state lookups + Geoverio) on city-hall addresses
 // and compares every answer with a rate taken from the state's own published table.
-// Needs GEOVERIO_API_KEY in the environment. Paced to stay under Geoverio's 30 requests/minute.
+// Needs GEOVERIO_API_KEY and TX_COMPTROLLER_API_KEY in the environment. Paced to stay under Geoverio's 30 requests/minute.
 //   GEOVERIO_API_KEY=... node tests/verify/tax-spotcheck.mjs > out.json
 import { taxRate } from '../../server/tax.js';
 

@@ -10,6 +10,7 @@
 //      Also by county and incorporated city (server/local-tables.js): South Carolina ST-575,
 //      Virginia Tax locality table, Arizona remote seller tables, Mississippi, Idaho and Hawaii (state rate plus the
 //      cities and counties those states list with their own tax).
+//      Texas Comptroller's quarterly address and rate files (server/texas.js).
 //   4. Streamlined Sales Tax member states' own rate and boundary files (server/sst.js):
 //      every street address range with its county, city and special districts.
 //   5. Geoverio Sales Tax Finder (free key in GEOVERIO_API_KEY) is a cross-check and a
@@ -22,6 +23,7 @@
 // are ever sent out.
 import { sstRate, SST_LOCAL, SOURCE as SST_SOURCE } from './sst.js';
 import { localTable } from './local-tables.js';
+import { texasRate, TX_SOURCE } from './texas.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -268,6 +270,14 @@ async function resolve(addr, date) {
       if (r.rate != null) found.push({ rate: r.rate, precision: 'address', jurisdiction: [geo.place, geo.county, stateName(addr.state)].filter(Boolean).join(', '), parts: r.parts.map((p) => p.kind === 'state' ? { ...p, name: stateName(addr.state) } : p), source: `${stateName(addr.state)}'s official rate and boundary file (${r.file}, Streamlined Sales Tax, matched by ${r.how})`, official: true });
       else notes.push(`${stateName(addr.state)}'s official address file: ${r.ambiguous || r.none}.`);
     } catch (e) { notes.push(`${stateName(addr.state)}'s official address file could not be read (${e.message}).`); }
+  }
+  if (addr.state === 'TX' && geo?.found && geo.countyFips?.startsWith('48')) {
+    try {
+      const r = await texasRate({ street: geo.matched, zip: addr.zip.slice(0, 5), countyFips: geo.countyFips, date, suffixes: SUFFIX });
+      tried.push(TX_SOURCE);
+      if (r.rate != null) found.push({ rate: r.rate, precision: 'address', jurisdiction: [geo.place, geo.county, 'Texas'].filter(Boolean).join(', '), parts: r.parts, source: `${TX_SOURCE}, ${r.file}, matched by ${r.how}`, official: true });
+      else notes.push(`Texas Comptroller's address file: ${r.ambiguous || r.none}.`);
+    } catch (e) { notes.push(`The Texas Comptroller's address file could not be read (${e.message}).`); }
   }
   let tableBlock = null;
   if (geo?.found && geo.countyFips?.startsWith(STATE_FIPS[addr.state])) {

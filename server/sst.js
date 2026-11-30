@@ -53,7 +53,7 @@ async function download(kind, name) {
 }
 
 // Lines of a .csv, or of the first file inside a .zip (read straight from the zip, no unzip tool).
-function lines(file) {
+export function lines(file) {
   if (!/\.zip$/i.test(file)) return readline.createInterface({ input: fs.createReadStream(file), crlfDelay: Infinity });
   const fd = fs.openSync(file, 'r'); const size = fs.fstatSync(fd).size;
   const tail = Buffer.alloc(Math.min(size, 66000)); fs.readSync(fd, tail, 0, tail.length, size - tail.length);
