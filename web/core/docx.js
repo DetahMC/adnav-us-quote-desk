@@ -178,7 +178,7 @@ export function fillTemplate(doc, header, q, ev, opts = {}) {
   const contactLine = [q.contact.phone, q.contact.email].filter(Boolean).join('  |  ');
   resolveRed(billTc, (t) => ({
     '[Buyer name]': q.contact.name || undefined,
-    '[Customer legal name]': q.billTo.company || cust,
+    '[Customer legal name]': cust,
     '[Billing address]': billAddr.join('\n') || undefined,
     '[Phone and email]': contactLine || undefined,
   })[t]);

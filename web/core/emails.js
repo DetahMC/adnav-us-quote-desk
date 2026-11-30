@@ -37,7 +37,7 @@ function qp(s) { // quoted-printable body, UTF-8
 function contactsText(q) {
   const one = (c) => [c.name, c.title, c.email, c.phone].filter(Boolean).join(', ');
   const sc = q.shipContact || {};
-  const other = q.billSame === false && sc.name && sc.name.trim() !== String(q.contact.name || '').trim();
+  const other = q.contactSame === false && sc.name && sc.name.trim() !== String(q.contact.name || '').trim();
   return other ? `Bill-to contact: ${one(q.contact) || 'not stated'}. Ship-to contact: ${one(sc)}.` : `Contact: ${one(q.contact) || 'not stated'}.`;
 }
 
