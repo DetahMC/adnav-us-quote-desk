@@ -10,6 +10,7 @@
 //      Also by county and incorporated city (server/local-tables.js): South Carolina ST-575,
 //      Virginia Tax locality table, Arizona remote seller tables, Mississippi, Idaho and Hawaii (state rate plus the
 //      cities and counties those states list with their own tax).
+//      New Mexico TRD gross receipts tax location map (public ArcGIS service).
 //      Texas Comptroller's quarterly address and rate files (server/texas.js).
 //   4. Streamlined Sales Tax member states' own rate and boundary files (server/sst.js):
 //      every street address range with its county, city and special districts.
@@ -117,7 +118,7 @@ async function census(addr) {
   const county = row.geographies?.Counties?.[0];
   const place = row.geographies?.['Incorporated Places']?.[0];
   const resv = row.geographies?.['Federal American Indian Reservations']?.[0];
-  return { found: true, unique: m.length === 1, reservation: resv?.NAME || '', matched: row.matchedAddress, zip: row.addressComponents?.zip, state: row.addressComponents?.state, countyFips: county?.GEOID, county: county?.NAME, place: place?.NAME || '', placeFips: place?.GEOID ? String(place.GEOID).slice(2) : '' };
+  return { found: true, unique: m.length === 1, reservation: resv?.NAME || '', x: row.coordinates?.x, y: row.coordinates?.y, matched: row.matchedAddress, zip: row.addressComponents?.zip, state: row.addressComponents?.state, countyFips: county?.GEOID, county: county?.NAME, place: place?.NAME || '', placeFips: place?.GEOID ? String(place.GEOID).slice(2) : '' };
 }
 
 async function california(addr) {
@@ -177,6 +178,28 @@ async function geoverio(addr) {
     source: `Geoverio Sales Tax Finder, from ${t.source || 'the state'} data${t.official_source_url ? ' (' + t.official_source_url + ')' : ''}`,
     dataset: t.source || '', sourceUrl: t.official_source_url || '', dataAsOf: b.fetched_at || '', effective: t.effective_date || '', matched: b.geo?.matched_address || '', sourceNote: t.notes || '',
   };
+}
+
+// New Mexico Taxation and Revenue Department's gross receipts tax map (its public ArcGIS service):
+// the location code area at the Census point for the address, checked 40 m around the point so an
+// address near a boundary between two rates is never guessed. Tribal areas and areas the map marks
+// with a schedule note go to a person. The tax passed on is not itself gross receipts (NMSA 7-9-3.5).
+const NM_MAP = 'https://services5.arcgis.com/f4lpEvI6fkgVYigk/arcgis/rest/services/New_Mexico_gross_receipts_tax_July_2026_June_2027_pub_WM/FeatureServer/2/query';
+SRC.NM = 'New Mexico Taxation and Revenue Department gross receipts tax location code map, July 2026 to June 2027';
+async function newMexico(geo) {
+  if (typeof geo?.x !== 'number') return null;
+  const qs = new URLSearchParams({ geometry: `${geo.x},${geo.y}`, geometryType: 'esriGeometryPoint', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', distance: '40', units: 'esriSRUnit_Meter', outFields: 'name,county,locat_cdr,locat_cd1,locat_cd2,grt_rate,grt_rate2,note_key', returnGeometry: 'false', f: 'json' });
+  const r = await get(NM_MAP + '?' + qs);
+  const f = (r.body?.features || []).map((x) => x.attributes);
+  if (!r.ok || !f.length) return { none: 'the state map has no area at this address' };
+  const rates = [...new Set(f.map((a) => a.grt_rate))];
+  if (f.length > 1 && rates.length > 1) return { ambiguous: `the address is within 40 m of the line between ${f.map((a) => `${a.name} (${a.grt_rate}%)`).join(' and ')}` };
+  const a = f[0];
+  if ((a.locat_cd1 || '').trim() || (a.locat_cd2 || '').trim() || a.grt_rate2) return { ambiguous: `${a.name} is a tribal area with more than one rate` };
+  if ((a.note_key || '').trim()) return { ambiguous: `the state map marks ${a.name} with a rate schedule note (${a.note_key.trim()})` };
+  if (!(a.grt_rate > 0) || !(a.locat_cdr || '').trim()) return { ambiguous: `the state map gives no rate for ${a.name}` };
+  const rate = r6(a.grt_rate / 100);
+  return { rate, precision: 'address', jurisdiction: `${a.name}, ${a.county} County, New Mexico (location code ${a.locat_cdr})`, parts: [{ kind: 'state', name: 'New Mexico', rate: 0.04875 }, { kind: 'local', name: a.name, rate: r6(rate - 0.04875) }], source: `${SRC.NM}, location code ${a.locat_cdr}`, official: true };
 }
 
 // Same street? House number, direction and street name must match after the usual
@@ -270,6 +293,9 @@ async function resolve(addr, date) {
       if (r.rate != null) found.push({ rate: r.rate, precision: 'address', jurisdiction: [geo.place, geo.county, stateName(addr.state)].filter(Boolean).join(', '), parts: r.parts.map((p) => p.kind === 'state' ? { ...p, name: stateName(addr.state) } : p), source: `${stateName(addr.state)}'s official rate and boundary file (${r.file}, Streamlined Sales Tax, matched by ${r.how})`, official: true });
       else notes.push(`${stateName(addr.state)}'s official address file: ${r.ambiguous || r.none}.`);
     } catch (e) { notes.push(`${stateName(addr.state)}'s official address file could not be read (${e.message}).`); }
+  }
+  if (addr.state === 'NM' && geo?.found) {
+    try { const r = await newMexico(geo); tried.push(SRC.NM); if (r?.rate != null) found.push(r); else if (r) notes.push(`New Mexico's gross receipts tax map: ${r.ambiguous || r.none}.`); } catch { notes.push("New Mexico's gross receipts tax map did not respond."); }
   }
   if (addr.state === 'TX' && geo?.found && geo.countyFips?.startsWith('48')) {
     try {
