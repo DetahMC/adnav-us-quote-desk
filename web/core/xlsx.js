@@ -58,7 +58,7 @@ export function calculatorInputs(q, ev) {
   const qc = {
     C4: q.customer, C5: q.sfQuote, C6: excelSerial(q.quoteDate), C8: q.preparedBy || (q.accountManager && q.accountManager.name) || '',
     C9: [q.shipTo.city, stateName(q.shipTo.state)].filter(Boolean).join(', '), C10: q.shipTo.zip || '',
-    C11: DELIVERY_TERMS[q.deliveryTerm].xl, C12: q.dutyFree ? 'Yes' : 'No', C13: pay.xl, C14: q.paymentApprover || '',
+    C11: (DELIVERY_TERMS[q.deliveryTerm] || {}).xl || '', C12: q.dutyFree ? 'Yes' : 'No', C13: pay.xl, C14: q.paymentApprover || '',
     C15: q.earlierPrice ? 'Yes' : 'No', C16: q.earlierPrice ? excelSerial(q.earlierPriceDate) : null,
     C17: num(q.feeDefault) !== null ? num(q.feeDefault) / 100 : null, C18: q.feeSetBy || '',
     K39: calc.taxConfirmed ?? 0, K40: q.deliveryTerm === 'FCA' ? 0 : (num(q.shipping.amount) ?? 0),

@@ -1,7 +1,8 @@
 // Business rules from the US Pricing and Bid Policy v1, the Quote Filing Guide,
 // the Quote Desk Guide and the calculator. Everything a salesperson would
 // otherwise have to know is decided here.
-import { calculate, money, paymentDays, isService } from './pricing.js';
+import { calculate, money, paymentDays, isService, warrantyFamily } from './pricing.js';
+import { evidenceFor } from './evidence.js';
 import { zipState, validZip } from './zipstate.js';
 import { stateName } from './model.js';
 
@@ -30,19 +31,16 @@ export function isFullPath(q, calc) {
   return reasons;
 }
 
-// Defense or commercial. A commercial quote never carries government-contract
-// wording: no DPAS rating, no FAR or DFARS flowdowns, no DFARS duty-free entry.
-const DEFENSE_NAMES = /\b(leidos|l3harris|l3 ?harris|lockheed|raytheon|rtx|northrop|general dynamics|bae systems|boeing|anduril|huntington ingalls|saic|v2x|vectrus|kratos|aerovironment|shield ai|general atomics|textron|sierra nevada|elbit|teledyne flir|caci|booz allen|mantech|parsons|army|navy|air force|marine corps|space force|dod|department of defense|darpa|devcom|navair|navsea|afrl|socom)\b/i;
-/** Best guess from what the request says; the salesperson confirms it with one click. */
-export function guessDealType(q, text = '') {
-  const why = [];
-  if (q.flowdowns || q.flowdownsOn) why.push('their request lists FAR or DFARS clauses');
-  if (q.dutyFree) why.push('it mentions DFARS duty-free entry');
-  if (q.dpas) why.push(`it has a DPAS rating (${q.dpas})`);
-  const m = DEFENSE_NAMES.exec(`${q.customer || ''} ${q.program || ''}`) || DEFENSE_NAMES.exec(text || '');
-  if (m) why.push(`${m[0]} is a defense customer or program`);
-  return why.length ? { type: 'defense', why: why.join('; ') } : { type: 'commercial', why: 'no defense clauses, ratings or customers in the request' };
-}
+// Defense or commercial is always the salesperson's own choice: nothing is
+// picked for them. What the request says is shown as evidence (evidence.js), and
+// a Commercial quote is blocked while the request carries defense contract
+// wording, until they pick Defense or write down why it does not apply.
+export const DEAL_TYPES = {
+  defense: 'The order is for a defense or government program, or comes under a government prime contract (our Defense lane: Fires, UAS, counter-UAS, Land, NGC2, Maritime). The quote carries the DPAS rating, FAR and DFARS flowdowns and duty-free entry where the request has them.',
+  commercial: 'The order is for civil use with no government contract behind it (our Commercial lane: Mining, Energy, Rail, Marine, Aero, Comms). The quote carries no DPAS, FAR or DFARS wording.',
+};
+export function dealEvidence(q) { return evidenceFor(q, (p) => warrantyFamily(p) === 'prototype'); }
+const uniq = (a) => [...new Set(a)];
 /** The quote as it is issued: commercial quotes drop every defense-only item. */
 export function effectiveQuote(q) {
   if (q.dealType !== 'commercial') return q;
@@ -61,7 +59,27 @@ export function evaluate(q0) {
   const lineCount = calc.lines.length;
   if (!lineCount) blockers.push({ field: 'lines', text: 'Add at least one item.' });
   for (const l of calc.lines) if (!l.ok) blockers.push({ field: `line-${l.index}`, text: `${l.part}: ${l.check}` });
-  if (!q.dealType) blockers.push({ field: 'dealType', text: 'Defense or commercial deal' });
+  // Answers with legal or pricing effect are never assumed. Each one is the
+  // salesperson's own, and the documents are shown next to it as evidence.
+  const evd = dealEvidence(q0);
+  const hard = (kind) => evd.filter((e) => e.kind === kind && e.hard);
+  const said = (kind) => evd.filter((e) => e.kind === kind);
+  const labels = (list) => uniq(list.map((e) => `${e.label} "${e.found}"`)).slice(0, 4).join(', ');
+  const answered = q0.answered || {};
+  if (!q.dealType) blockers.push({ field: 'dealType', text: 'Choose Defense or Commercial. Nothing is picked for you.' });
+  else if (q.dealType === 'commercial' && hard('defense').length && !String(q0.commercialReason || '').trim()) blockers.push({ field: 'dealType', text: `Commercial was chosen, but the request has defense contract wording: ${labels(hard('defense'))}. Choose Defense, or write down why this wording does not apply to this order.` });
+  if (!q.terms) blockers.push({ field: 'terms', text: 'Which terms govern the quote: ours, terms already agreed, or theirs' });
+  else if (q.terms === 'standard' && hard('terms').length && !String(q0.standardTermsReason || '').trim()) blockers.push({ field: 'terms', text: `Our standard terms were chosen, but the request refers to their own terms: ${labels(hard('terms'))}. Choose "Their own terms", or write down why they do not apply.` });
+  if (!q.deliveryTerm) blockers.push({ field: 'deliveryTerm', text: 'Delivery term: FCA, CPT or DAP' });
+  else if (q.deliveryTerm !== 'FCA' && !q.residential) blockers.push({ field: 'residential', text: 'Is the delivery address a business or a home? (FedEx charges more for homes)' });
+  if (!q.taxExempt) blockers.push({ field: 'taxExempt', text: `Is ${q.customer || 'the customer'} exempt from sales tax on this order? Answer yes or no.` });
+  if (q.dealType === 'defense') {
+    if (!answered.flowdownsOn) blockers.push({ field: 'flowdownsOn', text: 'Prime contract flowdowns: keep or remove' });
+    if (!answered.dutyFree) blockers.push({ field: 'dutyFree', text: 'Duty-free entry under DFARS 252.225-7013: yes or no' });
+  }
+  for (const [k, kind, text] of [['acceptanceBlock', 'signature', 'Their documents mention a signed acceptance: keep or remove the signature block'], ['budgetary', 'budgetary', 'Their documents mention budgetary pricing: keep or remove the budgetary section'], ['prototype', 'prototype', 'Prototype units are mentioned or quoted: keep or remove the prototype terms']]) {
+    if (!answered[k] && said(kind).length) blockers.push({ field: k, text });
+  }
   if (!q.customer) blockers.push({ field: 'customer', text: 'Customer legal name' });
   const email = String((q.contact && q.contact.email) || '').trim();
   if (email && !/^[^\s@,;]+@[^\s@,;]+\.[A-Za-z]{2,}$/.test(email)) blockers.push({ field: 'contact', text: `Contact email "${email}" does not look right` });
@@ -74,7 +92,7 @@ export function evaluate(q0) {
     if (!q.shipTo.zip) blockers.push({ field: 'shipTo', text: 'Ship-to ZIP code' });
     else if (!validZip(q.shipTo.zip)) blockers.push({ field: 'shipTo', text: `Ship-to ZIP code "${q.shipTo.zip}" should be 5 digits` });
     else if (q.shipTo.state && zipState(q.shipTo.zip) && zipState(q.shipTo.zip) !== q.shipTo.state) questions.push({ field: 'shipTo', text: `Ship-to ZIP ${q.shipTo.zip} is a ${stateName(zipState(q.shipTo.zip))} ZIP, but the state is ${stateName(q.shipTo.state)}. Check the ZIP and the state: tax and shipping depend on them.` });
-    if (q.shipping.status !== 'confirmed') blockers.push({ field: 'shipping', text: q.shipping.missing ? `Shipping could not be worked out: ${q.shipping.missing}` : 'Shipping charge, Huntsville to customer' });
+    if (q.deliveryTerm && q.shipping.status !== 'confirmed') blockers.push({ field: 'shipping', text: q.shipping.missing ? `Shipping could not be worked out: ${q.shipping.missing}` : 'Shipping charge, Huntsville to customer' });
   }
   const days = paymentDays(q.paymentTerms);
   if (days > 45) approvals.push({ who: 'Troy Spier, Mike Cohen, Ted Evans, Carlos Aguirre or Chuck Matheny', what: `Payment terms of ${q.paymentTerms}`, field: 'paymentApprover', have: q.paymentApprover });
@@ -121,12 +139,15 @@ export function evaluate(q0) {
   else approvals.splice(1, 0, { who: 'US President or delegate (Mike Cohen)', what: `Gates 3 and 4 (full bid path: ${fullReasons.join('; ')})`, always: true });
   if (calc.over1M) approvals.push({ who: 'US President', what: 'Gate 4 approval for a quote over about US$1 million (the US board also approves above a higher amount that is not set yet)' });
 
-  return { calc, blockers, questions, approvals, info, path, fullReasons, ready: blockers.length === 0 };
+  const overrides = [];
+  if (q.dealType === 'commercial' && hard('defense').length && String(q0.commercialReason || '').trim()) overrides.push(`Quoted as COMMERCIAL although the request has defense contract wording (${labels(hard('defense'))}). Reason given: ${q0.commercialReason.trim()}. BD Operations confirms in the review.`);
+  if (q.terms === 'standard' && hard('terms').length && String(q0.standardTermsReason || '').trim()) overrides.push(`Quoted on OUR STANDARD TERMS although the request refers to their own terms (${labels(hard('terms'))}). Reason given: ${q0.standardTermsReason.trim()}. BD Operations confirms in the review.`);
+  return { calc, blockers, questions, approvals, info, path, fullReasons, evidence: evd, overrides, ready: blockers.length === 0 };
 }
 
 // Stable fingerprint of everything that changes the quote content.
 // Approvals carry the hash they were given against, so any later edit voids them.
-const HASH_SKIP = new Set(['approvals', 'id', 'createdAt', 'notes', 'updatedAt', 'step', 'issuedAt', 'submittedHash', 'importNotes', 'filing', 'taxExemptAsked', 'visited', 'done', 'answered', 'fromEmailAnswers', 'missionTag', 'termsAskedAt']);
+const HASH_SKIP = new Set(['approvals', 'id', 'createdAt', 'notes', 'updatedAt', 'step', 'issuedAt', 'submittedHash', 'importNotes', 'filing', 'taxExemptAsked', 'visited', 'done', 'answered', 'fromEmailAnswers', 'missionTag', 'termsAskedAt', 'evidence', 'deliveryTermSource', 'paymentTermsSource']);
 export function contentHash(q) {
   // Only what changes the quote's content counts: bookkeeping (save time, the
   // step the user is on, lookups in progress, filing answers) never voids an approval.

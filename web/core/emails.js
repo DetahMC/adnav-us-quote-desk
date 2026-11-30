@@ -4,6 +4,7 @@ import { money, longDate, pct } from './pricing.js';
 import { addressLines, destination, quoteRef } from './model.js';
 import { paymentText, deliveryHeader } from './docx.js';
 import { CONFLICTS } from './rules.js';
+import { evidenceText } from './evidence.js';
 
 const CRLF = '\r\n';
 function b64(bytes) {
@@ -83,6 +84,12 @@ export function shippingStatusText(q, calc) {
   return 'Outstanding: no freight figure yet.';
 }
 
+function dealWording(ev) {
+  const d = (ev.evidence || []).filter((e) => e.kind === 'defense');
+  if (!d.length) return 'No defense contract wording or defense customer found in the request documents.';
+  const hard = d.filter((e) => e.hard); const soft = d.filter((e) => !e.hard);
+  return [hard.length ? `Defense contract wording in the request: ${hard.slice(0, 6).map(evidenceText).join('; ')}.` : 'No defense contract wording in the request.', soft.length ? `Defense hints: ${soft.slice(0, 4).map(evidenceText).join('; ')}.` : ''].filter(Boolean).join(' ');
+}
 export function reviewEmail(q, ev, ctx) {
   const c = ev.calc;
   const subject = `Quote review: ${q.customer} | ${q.request || quoteRef(q)} | ${q.sfQuote || quoteRef(q) + ' (no Salesforce quote yet)'} | ${money(c.total)}`;
@@ -111,6 +118,9 @@ export function reviewEmail(q, ev, ctx) {
     'Hello BD Operations,',
     '',
     `Please review the attached quote for ${q.customer}. The draft quote and the price calculator are attached.`,
+    '',
+    ...((ev.overrides || []).length ? ['PLEASE CONFIRM FIRST:', ...ev.overrides.map((o) => '  - ' + o), ''] : []),
+    `Deal type: ${q.dealType === 'commercial' ? 'Commercial' : 'Defense'}, chosen by ${(q.accountManager && q.accountManager.name) || 'the salesperson'}. ${dealWording(ev)}`,
     '',
     `1. ${q.dealType === 'commercial' ? 'Commercial' : q.dealType === 'defense' ? 'Defense' : ''} customer: ${q.customer}${q.division && q.division !== q.customer ? ', ' + q.division : ''}. Contact: ${[q.contact.name, q.contact.title, q.contact.email, q.contact.phone].filter(Boolean).join(', ') || 'not stated'}. ${q.sfQuote ? 'Salesforce quote ' + q.sfQuote + '.' : `No Salesforce quote yet (policy asks for one on every offer); the quote goes out as ${quoteRef(q)} until one is created.`}`,
     `2. Request: ${q.request || 'not stated'}${q.customerRef ? ' (customer reference ' + q.customerRef + ')' : ''}. Answer needed by: ${q.responseDue ? longDate(q.responseDue) : 'not stated'}.`,

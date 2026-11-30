@@ -7,6 +7,8 @@ import { allParts } from '../web/core/pricing.js';
 import { parseRequestEmail, readEml } from '../web/core/intake.js';
 import { fromEmail, quoteRef } from '../web/core/model.js';
 import { buildPackage } from '../web/core/package.js';
+import { evaluate, dealEvidence } from '../web/core/rules.js';
+import { scanText } from '../web/core/evidence.js';
 
 const parts = allParts().map((x) => x.part);
 const today = '2026-11-29';
@@ -54,6 +56,7 @@ test('quote from an email with no Salesforce number builds a complete package', 
   q.quoteDate = '2026-11-29';
   q.accountManager = { name: 'Test Person', title: 'Account Executive', email: 'test@example.com', phone: '' };
   q.shipping = { status: 'confirmed', amount: 40, source: 'test' };
+  Object.assign(q, { dealType: 'commercial', terms: 'standard', deliveryTerm: 'CPT', residential: 'no', taxExempt: 'no' });
   assert.equal(q.sfQuote || '', '');
   assert.equal(quoteRef(q), '2026-4471', 'customer reference stands in for the quote number');
   const out = await buildPackage(q, env);
@@ -66,7 +69,7 @@ test('quote from an email with no Salesforce number builds a complete package', 
   assert.ok(Object.keys(z.files).some((k) => /03 [^/]*\//.test(k)), 'request folder present');
 });
 
-test('contract paperwork in the email answers the questions for the salesperson', () => {
+test('contract paperwork in the email is shown as evidence, never answered for the salesperson', () => {
   const raw = `From: Lee Park <lee.park@example.com>
 Subject: RFQ 7781-B
 
@@ -82,18 +85,58 @@ Lee Park
 Buyer, Orbital Test Co`;
   const r = parseRequestEmail(raw, parts, { today });
   const q = fromEmail(r.fields, {});
-  assert.equal(q.flowdownsOn, true);
+  // Nothing answered for them.
+  assert.equal(q.dealType, ''); assert.equal(q.terms, ''); assert.equal(q.deliveryTerm, ''); assert.equal(q.taxExempt, '');
+  assert.equal(!!q.flowdownsOn, false); assert.equal(!!q.dutyFree, false); assert.equal(!!q.acceptanceBlock, false);
+  // The wording is ready if they keep the section.
   assert.match(q.flowdowns, /DFARS 252\.225-7013, DFARS 252\.204-7012, FAR 52\.204-21/);
-  assert.equal(q.dutyFree, true);
-  assert.equal(q.terms, 'customer');
-  assert.equal(q.acceptanceBlock, true);
-  assert.equal(q.taxExemptHint, true);
-  assert.deepEqual(q.fromEmailAnswers.sort(), ['acceptanceBlock', 'customerTerms', 'dutyFree', 'flowdownsOn']);
+  // Every finding is shown, word for word, with where it was found.
+  q.evidence = { email: scanText(raw, 'Their email') };
+  const ev = dealEvidence(q);
+  const has = (kind, found) => ev.some((e) => e.kind === kind && e.found === found && /Their email, line 9|Their email, line 10/.test(e.where));
+  assert.ok(has('defense', '252.225-7013') && has('defense', '252.204-7012') && has('defense', '52.204-21'), JSON.stringify(ev.map((e) => [e.kind, e.found, e.where])));
+  assert.ok(has('dutyFree', '252.225-7013'));
+  assert.ok(has('terms', 'attached terms and conditions'));
+  assert.ok(has('signature', 'sign and return'));
+  assert.ok(has('taxExempt', 'tax exempt'));
+  // Each of those questions blocks until answered.
+  const fields = evaluate(q).blockers.map((b) => b.field);
+  for (const f of ['dealType', 'terms', 'deliveryTerm', 'taxExempt', 'acceptanceBlock']) assert.ok(fields.includes(f), f);
 });
 
-test('a plain request answers nothing by itself', () => {
+test('Commercial is blocked while the request has defense contract wording, until Defense is chosen or a reason is given', () => {
+  const q = fromEmail(parseRequestEmail(read('tests/fixtures/emails/rfq-paperwork.txt').toString(), parts, { today }).fields, {});
+  q.evidence = { email: scanText(read('tests/fixtures/emails/rfq-paperwork.txt').toString(), 'Their email') };
+  q.dealType = 'commercial';
+  const block = () => evaluate(q).blockers.find((b) => b.field === 'dealType');
+  assert.match(block().text, /defense contract wording: .*252\.225-7013/);
+  q.commercialReason = 'Clauses are in their standard footer; this order is for a civil survey vessel.';
+  assert.equal(block(), undefined);
+  assert.match(evaluate(q).overrides[0], /COMMERCIAL although the request has defense contract wording .*Reason given: Clauses are in their standard footer/);
+  q.commercialReason = ''; q.dealType = 'defense';
+  assert.equal(block(), undefined);
+  // A defense quote must answer flowdowns and duty-free itself.
+  const fields = evaluate(q).blockers.map((b) => b.field);
+  assert.ok(fields.includes('flowdownsOn') && fields.includes('dutyFree'));
+});
+
+test('Our standard terms are blocked while their documents send their own terms, until changed or a reason is given', () => {
+  const q = fromEmail(parseRequestEmail(read('tests/fixtures/emails/rfq-paperwork.txt').toString(), parts, { today }).fields, {});
+  q.evidence = { email: scanText('Our attached terms and conditions apply.', 'Their email') };
+  q.terms = 'standard';
+  assert.ok(evaluate(q).blockers.some((b) => b.field === 'terms'));
+  q.standardTermsReason = 'Leah confirmed those terms were for a past order';
+  assert.ok(!evaluate(q).blockers.some((b) => b.field === 'terms'));
+  q.terms = 'customer'; q.standardTermsReason = '';
+  assert.ok(!evaluate(q).blockers.some((b) => b.field === 'terms'));
+});
+
+test('a plain commercial request has no defense evidence and no conflict', () => {
   const q = fromEmail(parseRequestEmail(plain, parts, { today }).fields, {});
-  assert.equal(!!q.flowdownsOn, false); assert.equal(q.terms, 'standard'); assert.equal(!!q.acceptanceBlock, false); assert.equal(!!q.dutyFree, false);
+  q.evidence = { email: scanText(plain, 'Their email') };
+  assert.deepEqual(dealEvidence(q).filter((e) => e.kind === 'defense' && e.hard), []);
+  q.dealType = 'commercial';
+  assert.ok(!evaluate(q).blockers.some((b) => b.field === 'dealType'));
 });
 
 test('phone comes from the signature, never a DFARS clause number', () => {
@@ -106,6 +149,8 @@ test('phone comes from the signature, never a DFARS clause number', () => {
 test('duty-free quote from an email: no reference to a duties line anywhere, readable descriptions', async () => {
   const q = fromEmail(parseRequestEmail(read('tests/fixtures/emails/rfq-paperwork.txt').toString(), parts, { today }).fields, {});
   q.quoteDate = '2026-11-29'; q.customerTermsDoc = 'Orbital Test Co Terms OT-100 Rev C';
+  // The salesperson's answers, given on screen with the email's wording beside each one.
+  Object.assign(q, { dealType: 'defense', terms: 'customer', deliveryTerm: 'DAP', residential: 'no', taxExempt: 'yes', flowdownsOn: true, dutyFree: true, acceptanceBlock: true, answered: { flowdownsOn: true, dutyFree: true, acceptanceBlock: true } });
   q.accountManager = { name: 'Test Person', title: 'Account Manager', email: 'test@example.com', phone: '256-555-0100' };
   q.shipping = { status: 'confirmed', amount: 24.82, source: 'test' };
   const out = await buildPackage(q, env);

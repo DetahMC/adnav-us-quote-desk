@@ -19,9 +19,19 @@ const { chromium } = require('playwright'); const path = require('path'); const 
   if (await page.$('#own_email')) await page.fill('#own_email', 'sales.person@example.com');
   if (await page.$('#own_phone')) await page.fill('#own_phone', '256-555-0100');
   if (await page.$('[data-action="save-owner"]')) { await page.click('[data-action="save-owner"]'); await page.waitForTimeout(800); }
+  // Nothing is picked for the salesperson: they choose the deal type, and see that the Salesforce PDF has no defense wording.
+  if (await page.$('.deal.on')) errors.push('a deal type was picked for the salesperson');
+  await page.click('.deals [data-action="deal"][data-v="defense"]'); await page.waitForTimeout(400);
   await go('items');
-  await go('delivery'); await page.waitForTimeout(6000);
+  await go('delivery');
+  // CPT comes from the Salesforce quote, and says so.
+  if (!/Salesforce quote: "CPT/.test(await page.$eval('#step', (e) => e.innerText))) errors.push('delivery term source not shown');
+  await page.click('[data-action="resi"][data-v="no"]'); await page.click('[data-action="exempt"][data-v="no"]'); await page.waitForTimeout(6000);
+  await go('questions');
+  await page.click('label.choice:has(input[data-action="set-terms"][value="standard"])'); await page.waitForTimeout(300);
+  for (const k of ['flowdownsOn', 'dutyFree']) { await page.click(`[data-action="yn"][data-k="${k}"][data-v="no"]`); await page.waitForTimeout(300); }
   await go('review'); await page.waitForTimeout(4000); await page.screenshot({ path: `${out}/review.png`, fullPage: true });
+  { const st = await page.$eval('#step', (e) => e.innerText.replace(/\s+/g, ' ').slice(0, 300)); console.log('REVIEW', st); if (!/The quote is complete/.test(st)) errors.push('Leidos quote not complete: ' + st); }
   await dl('[data-action="dl"][data-what="docx"]', 'docx'); await dl('[data-action="dl"][data-what="xlsx"]', 'xlsx'); await dl('[data-action="dl"][data-what="pdf"]', 'pdf');
   await go('approval'); await page.waitForTimeout(2500);
   await dl('[data-action="download-zip"].primary', 'zip'); await dl('[data-action="dl"][data-what="review"]', 'review');

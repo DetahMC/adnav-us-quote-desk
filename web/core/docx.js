@@ -348,7 +348,7 @@ export function fillTemplate(doc, header, q, ev, opts = {}) {
       if (t === '[customer terms, revision and date]') return q.customerTermsDoc || `${cust}'s terms and conditions supplied with the request`;
       return generic(t);
     });
-    if (q.terms === 'standard') {
+    if ((q.terms || 'standard') === 'standard') {
       if (!q.prototype) replaceInRuns(p, ' Section 5 applies to prototype units.', '');
       else replaceInRuns(p, 'Section 5 applies', `${secRef(5)} applies`);
     }

@@ -7,7 +7,8 @@ import { parseSalesforceItems, US_STATES } from './core/salesforce.js';
 import { newQuote, fromSalesforce, fromEmail, deriveNames, todayISO, stateName, quoteRef, destination } from './core/model.js';
 import { parseRequestEmail } from './core/intake.js';
 import { zipState } from './core/zipstate.js';
-import { evaluate, contentHash, guessDealType } from './core/rules.js';
+import { evaluate, contentHash, DEAL_TYPES, dealEvidence } from './core/rules.js';
+import { scanText, scanFileName } from './core/evidence.js';
 import { buildPackage, sharepointPath, approvalKey, isApproved, safe, NUMBERED_FOLDERS } from './core/package.js';
 window.NUMBERED_FOLDERS = NUMBERED_FOLDERS;
 import { loadPackaging, packOrder, setPackagingOverrides, packagingInfo, guideGroupFor } from './core/packaging.js';
@@ -35,6 +36,7 @@ const STEPS = [
 const stepIndex = (id) => STEPS.findIndex((s) => s.id === id);
 function stepOf(field) {
   const f = String(field || '');
+  if (/^(deliveryTerm|residential|taxExempt)$/.test(f)) return 'delivery';
   if (/^(dealType|customer$|customerRef|customerFolder|sfQuote|quoteDate|shipTo|billTo|contact|owner|accountManager|request|responseDue|program|dpas)/.test(f)) return 'customer';
   if (/^(lines|line-|leadTime)/.test(f)) return 'items';
   if (/^(shipping|paymentApprover|tax)/.test(f)) return 'delivery';
@@ -174,6 +176,15 @@ function stage(q, ev) {
   return ev && ev.ready ? ['Ready for review', 'info'] : ['In progress', 'neutral'];
 }
 
+/** PDF text items back into lines, one string per page, for the evidence scan. */
+function pageTexts(items) {
+  const pages = [];
+  for (const it of items) {
+    const pg = (pages[it.page - 1] ||= new Map()); const y = Math.round(it.y / 3);
+    if (!pg.has(y)) pg.set(y, []); pg.get(y).push(it);
+  }
+  return pages.map((pg) => [...(pg || new Map()).entries()].sort((a, b) => b[0] - a[0]).map(([, row]) => row.sort((a, b) => a.x - b.x).map((r) => r.str).join(' ').replace(/\s+/g, ' ').trim()).join('\n'));
+}
 async function importSalesforce(file) {
   if (/\.(eml|txt)$/i.test(file.name) || file.type === 'message/rfc822') return renderIntake(await file.text(), file.name);
   if (/\.msg$/i.test(file.name)) return toast('Outlook .msg files cannot be read in the browser. In Outlook, select the email text and paste it instead, or use File > Save As > .eml.', 8000);
@@ -186,11 +197,13 @@ async function importSalesforce(file) {
     const items = [];
     for (let p = 1; p <= doc.numPages; p++) { const tc = await (await doc.getPage(p)).getTextContent(); for (const it of tc.items) items.push({ page: p, x: it.transform[4], y: it.transform[5], str: it.str }); }
     parsed = parseSalesforceItems(items);
+    parsed.pages = pageTexts(items);
   } catch (e) {
     renderHome(); return homeError(`This PDF could not be read (${e.message}). It may be a scanned image. Start the quote with "Type it in" instead.`);
   }
   if (!parsed.ok) { renderHome(); return homeError(parsed.error || `This does not look like a Salesforce quote (could not find ${parsed.missing.join(', ')}). Start the quote with "Type it in" instead.`); }
   const q = fromSalesforce(parsed.fields, file.name, {});
+  q.evidence = { salesforce: scanText(parsed.pages, 'Salesforce quote PDF') };
   q.importNotes = [...parsed.warnings, ...parsed.missing.map((m) => `Not found in the PDF: ${m}. Please fill it in.`)];
   initQuote(q);
   learnDescriptions(q);
@@ -230,7 +243,7 @@ function readIntake() {
 async function startFromIntake() {
   const r = INTAKE && INTAKE.result; if (!r) return;
   const q = fromEmail(r.fields, {});
-  q._srcText = INTAKE.text || '';
+  q.evidence = { email: scanText(INTAKE.text || '', 'Their email') };
   q.importNotes = r.missing.map((m) => `Not in the email: ${m}. Please fill it in.`);
   initQuote(q);
   store.saveQuote(q);
@@ -248,12 +261,12 @@ function homeError(msg) { const d = document.createElement('div'); d.className =
 function initQuote(q) {
   q.ownerId = ''; // always chosen by the salesperson: no default
   q.rates = { ...q.rates, ...CFG.rates };
-  { const g = guessDealType(q, q._srcText || ''); q.dealType = g.type; q.dealTypeWhy = g.why; delete q._srcText; }
+  q.dealType = ''; // always the salesperson's own choice (see dealCard)
   q.billSame = JSON.stringify(q.billTo.street) === JSON.stringify(q.shipTo.street) && q.billTo.zip === q.shipTo.zip;
   const known = customerMemory(q.customer);
   if (known) {
     q.customerFolder = known.customerFolder || q.customerFolder; q.division = known.division || q.division;
-    if (known.taxExempt) { q.taxExempt = known.taxExempt; q.taxExemptNote = known.taxExemptNote || ''; }
+    if (known.taxExempt) { q.taxExempt = known.taxExempt; q.taxExemptNote = known.taxExemptNote || ''; q.taxExemptSource = `Your answer on ${known.lastQuote || 'the last quote'} for this customer`; }
     if (!q.contact.email && known.contact && known.contact.name === q.contact.name) q.contact = { ...q.contact, ...known.contact };
     q.filing = { ...(q.filing || {}), newCustomer: false };
   }
@@ -339,7 +352,7 @@ async function runTax(force) {
   refresh(true);
 }
 async function runFreight(force) {
-  if (!Q || !SERVER.ok || Q.deliveryTerm === 'FCA') return;
+  if (!Q || !SERVER.ok || !Q.deliveryTerm || Q.deliveryTerm === 'FCA') return;
   const { ev, pack } = packagesNow();
   if (!/^\d{5}/.test(Q.shipTo.zip || '') || !pack.boxes.length || pack.unknown.length) { Q._freight = null; return refresh(); }
   const key = freightKeyOf(); const fl = Q._freight || {};
@@ -444,8 +457,7 @@ function field(path, label, opts = {}) {
 }
 const stateOpts = [['', 'Choose a state'], ...Object.entries(US_STATES).map(([k, v]) => [k, v])];
 function yesNo(key, on, question, help, inner) {
-  const fromEmail = on && (Q.fromEmailAnswers || []).includes(key) ? ' <span class="pill info">From their email</span>' : '';
-  return `<div class="q ${on ? 'open' : ''}"><div class="q-row"><div class="q-text"><b>${question}${fromEmail}</b>${help ? `<span>${help}</span>` : ''}</div>
+  return `<div class="q ${on ? 'open' : ''}"><div class="q-row"><div class="q-text"><b>${question}</b>${help ? `<span>${help}</span>` : ''}</div>
     <div class="seg" role="group" aria-label="${esc(question)}"><button class="${!on ? 'on' : ''}" data-action="yn" data-k="${key}" data-v="no" aria-pressed="${!on}">No</button><button class="${on ? 'on' : ''}" data-action="yn" data-k="${key}" data-v="yes" aria-pressed="${on}">Yes</button></div></div>
     ${on && inner ? `<div class="q-more grid">${inner}</div>` : ''}</div>`;
 }
@@ -613,22 +625,24 @@ function stepDelivery(ev) {
       ${choice('CPT', 'We ship it', 'Most quotes. We send it by FedEx and charge for it. The customer carries the risk once it leaves us (CPT).')}
       ${choice('FCA', 'They collect it', 'They use their own carrier account, or they are in Huntsville (FCA).')}
       ${choice('DAP', 'Delivered to their site', 'Their purchase order says "FOB Destination" or they ask for it. We carry the risk until delivery (DAP), so the shipment is insured for its value.')}
-    </div>${Q.sfShippingRaw ? `<p class="small muted">Salesforce said: ${esc(Q.sfShippingRaw)}.</p>` : ''}
-    ${term !== 'FCA' ? `<div class="q-row plain"><div class="q-text"><b>Is the delivery address a business or a home?</b><span>FedEx charges more for homes.</span></div><div class="seg"><button class="${Q.residential !== 'yes' ? 'on' : ''}" data-action="resi" data-v="no">Business</button><button class="${Q.residential === 'yes' ? 'on' : ''}" data-action="resi" data-v="yes">Home</button></div></div>` : ''}`)}
+    </div>${Q.deliveryTermSource && term ? `<p class="small muted">${esc(Q.deliveryTermSource)}.</p>` : !term ? '<p class="small muted">Nothing is picked for you: the delivery term decides the shipping charge and who carries the risk in transit.</p>' : ''}
+    ${evidenceList(['delivery'], { none: '' })}
+    ${term && term !== 'FCA' ? `<div class="q-row plain ${!Q.residential ? 'need' : ''}"><div class="q-text"><b>Is the delivery address a business or a home?${!Q.residential ? ' <span class="pill warn">Your answer</span>' : ''}</b><span>FedEx charges more for homes.</span></div><div class="seg"><button class="${Q.residential === 'no' ? 'on' : ''}" data-action="resi" data-v="no">Business</button><button class="${Q.residential === 'yes' ? 'on' : ''}" data-action="resi" data-v="yes">Home</button></div></div>` : ''}`)}
   ${card('Shipping charge', ship, { aside: term !== 'FCA' && Q.shipping.status === 'confirmed' ? `<b class="subtotal">${money(c.shippingQuoted)}</b>` : '' })}
   ${card('Payment and validity', `<div class="grid">
     ${field('paymentTerms', 'Payment terms', { cls: 'c6', options: PAYMENT_TERMS.map((p) => [p.value, p.label]) })}
     ${c.paymentDays > 45 ? field('paymentApprover', `Who approved ${Q.paymentTerms}?`, { cls: 'c6', need: true, options: [['', 'Choose'], ...APPROVERS_PRICE.map((a) => [a, a])] }) : ''}
     ${field('rates.validityDays', 'Prices valid for', { cls: 'c6', options: [[30, '30 days (standard)'], [45, '45 days (needs Finance approval)'], [60, '60 days (needs Finance approval)'], [90, '90 days (needs Finance approval)']] })}
-  </div>${Q.sfPaymentRaw ? `<p class="small muted">Salesforce said: ${esc(Q.sfPaymentRaw)}.</p>` : ''}${c.paymentDays > 45 && !c.costOfMoneyRateSet ? note('info', 'A cost of money charge applies above Net 45, but Finance has not set the rate yet, so none is added.') : ''}`)}
+  </div><p class="small muted">${Q.paymentTermsSource ? esc(Q.paymentTermsSource) + '.' : 'Net 30 and 30 days are the policy standard (sections 7 and 10). Change them only if the customer asked.'}</p>${c.paymentDays > 45 && !c.costOfMoneyRateSet ? note('info', 'A cost of money charge applies above Net 45, but Finance has not set the rate yet, so none is added.') : ''}`)}
   ${card('Sales tax', taxHtml(ev), { aside: Q.tax.status === 'calculated' || Q.tax.status === 'confirmed' ? `<b class="subtotal">${money(c.tax)}</b>` : '' })}`;
 }
 function taxHtml(ev) {
   const t = Q.tax; const c = ev.calc; const st = Q.shipTo.state;
   const r = (Q._taxLookup || {}).result;
   const exemptQ = `<div class="q-row plain"><div class="q-text"><b>Is ${esc(Q.customer || 'the customer')} exempt from sales tax on this order?</b><span>For example a resale certificate or a government exemption. The answer is remembered for this customer.</span></div>
-    <div class="seg"><button class="${Q.taxExempt !== 'yes' ? 'on' : ''}" data-action="exempt" data-v="no">No</button><button class="${Q.taxExempt === 'yes' ? 'on' : ''}" data-action="exempt" data-v="yes">Yes</button></div></div>
-    ${Q.taxExemptHint && Q.taxExempt !== 'yes' ? note('info', 'Their email mentions a tax exemption. If they have a certificate, answer Yes; if not, leave No.') : ''}
+    <div class="seg"><button class="${Q.taxExempt === 'no' ? 'on' : ''}" data-action="exempt" data-v="no">No</button><button class="${Q.taxExempt === 'yes' ? 'on' : ''}" data-action="exempt" data-v="yes">Yes</button></div></div>
+    ${!Q.taxExempt ? '<p class="small muted">Nothing is picked for you. Answer Yes only if they have, or will send, an exemption certificate.</p>' : Q.taxExemptSource ? `<p class="small muted">${esc(Q.taxExemptSource)}. Change it if that has changed.</p>` : ''}
+    ${evidenceList(['taxExempt'])}
     ${Q.taxExempt === 'yes' ? `<div class="grid">${field('taxExemptNote', 'Which certificate?', { cls: 'c12', ph: 'For example: Mississippi resale certificate on file, or "certificate to follow"' })}</div>` : ''}`;
   let body = '';
   if (Q.taxManual && Q.taxManual.on) {
@@ -658,19 +672,23 @@ function taxHtml(ev) {
 // Every optional part of the bid template in plain language. Each one is
 // already set from the quote; the salesperson only flips a switch to change it.
 // Nobody edits the Word file by hand.
-function keepRow(key, on, title, desc, wording, inner, labels = ['Remove', 'Keep']) {
-  const fromEmail = on && (Q.fromEmailAnswers || []).includes(key) ? ' <span class="pill info">From their email</span>' : '';
-  return `<div class="q ${on ? 'open' : ''}"><div class="q-row"><div class="q-text"><b>${title}${fromEmail}</b><span>${desc}</span>${wording ? `<details class="wording"><summary>See the wording</summary><p>${wording}</p></details>` : ''}</div>
-    <div class="seg" role="group" aria-label="${esc(title)}"><button class="${!on ? 'on' : ''}" data-action="yn" data-k="${key}" data-v="no" aria-pressed="${!on}">${labels[0]}</button><button class="${on ? 'on' : ''}" data-action="yn" data-k="${key}" data-v="yes" aria-pressed="${on}">${labels[1]}</button></div></div>
-    ${on && inner ? `<div class="q-more grid">${inner}</div>` : ''}</div>`;
+function keepRow(key, on, title, desc, wording, inner, labels = ['Remove', 'Keep'], opts = {}) {
+  // opts.ask: the salesperson must answer (nothing shown as chosen until they do).
+  const open = !opts.ask || (Q.answered || {})[key];
+  const need = opts.ask && !open;
+  return `<div class="q ${on && open ? 'open' : ''} ${need ? 'need' : ''}"><div class="q-row"><div class="q-text"><b>${title}${need ? ' <span class="pill warn">Your answer</span>' : ''}</b><span>${desc}</span>${wording ? `<details class="wording"><summary>See the wording</summary><p>${wording}</p></details>` : ''}${opts.evidence || ''}</div>
+    <div class="seg" role="group" aria-label="${esc(title)}"><button class="${open && !on ? 'on' : ''}" data-action="yn" data-k="${key}" data-v="no" aria-pressed="${open && !on}">${labels[0]}</button><button class="${open && on ? 'on' : ''}" data-action="yn" data-k="${key}" data-v="yes" aria-pressed="${open && on}">${labels[1]}</button></div></div>
+    ${on && open && inner ? `<div class="q-more grid">${inner}</div>` : ''}</div>`;
 }
 function autoRow(title, state, why) {
   return `<li><span class="auto-ico">${ICON.check}</span><span class="grow"><b>${title}</b>: ${state}<small>${why}</small></span></li>`;
 }
 function stepQuestions(ev) {
+  const evd = (kind) => dealEvidence(Q).some((e) => e.kind === kind);
   const docs = Object.entries(FILES).filter(([k]) => k.startsWith('doc:'));
   const c = ev.calc; const cust = esc(Q.customer || 'the customer');
-  const t = Q.terms || 'standard';
+  const t = Q.terms || '';
+  const termsHard = dealEvidence(Q).filter((e) => e.kind === 'terms' && e.hard);
   const termChoice = (val, title, text) => `<label class="choice ${t === val ? 'on' : ''}"><input type="radio" name="gt" data-action="set-terms" value="${val}" ${t === val ? 'checked' : ''}><b>${title}</b><span>${text}</span></label>`;
   const termsMore = t === 'agreed' ? `<div class="grid">${field('agreedTerms', 'Name and revision of the agreed terms', { cls: 'c8', need: true, ph: 'For example: Master Supply Agreement MSA-2025-14 Rev 2' })}${field('agreedTermsDate', 'Agreed on', { cls: 'c4', type: 'date' })}</div>`
     : t === 'customer' ? `<div class="grid">${field('customerTermsDoc', 'Their terms (name, revision, date)', { cls: 'c12', ph: `Optional. Left blank, the quote says "${Q.customer || 'the customer'}'s terms and conditions supplied with the request"` })}</div>
@@ -692,22 +710,24 @@ function stepQuestions(ev) {
   ${card('Which terms govern the quote?', `<div class="choices">
       ${termChoice('standard', 'Our standard terms', 'Most quotes. A first quote to them, or they sent no terms of their own.')}
       ${termChoice('agreed', 'Terms already agreed', 'They have a signed agreement with us, such as a master supply agreement.')}
-      ${termChoice('customer', 'Their own terms', `They sent terms and conditions with the request.${t === 'customer' && (Q.fromEmailAnswers || []).includes('customerTerms') ? ' <span class="pill info">From their email</span>' : ''}`)}
-    </div>${termsMore}`, { lead: 'The quote keeps the paragraph you pick and removes the other two.' })}
+      ${termChoice('customer', 'Their own terms', 'They sent terms and conditions with the request.')}
+    </div>${evidenceList(['terms'], { none: 'Nothing in their documents mentions their own terms.' })}
+    ${t === 'standard' && termsHard.length ? `<div class="note bad"><span class="note-ico">${ICON.bad}</span><div><b>Blocked: their documents refer to their own terms, but our standard terms are chosen.</b> Choose "Their own terms", or, if those terms really do not apply to this order, say why. BD Operations sees your reason in the review email.<div class="grid" style="margin-top:8px">${field('standardTermsReason', 'Why their terms do not apply', { cls: 'c12', area: true, need: !String(Q.standardTermsReason || '').trim(), ph: 'For example: the terms mentioned are from an older order; this quote answers a new request with no terms attached.' })}</div></div></div>` : ''}
+    ${termsMore}`, { lead: t ? 'The quote keeps the paragraph you pick and removes the other two.' : 'Nothing is picked for you. The quote keeps the paragraph you pick and removes the other two.' })}
   ${card('Optional sections', `
-    ${Q.dealType === 'commercial' ? '' : keepRow('flowdownsOn', !!Q.flowdownsOn, 'Prime contract flowdowns', 'Lists the FAR or DFARS clauses from their government contract. Removed, the quote says the request had none.', 'This request did not include prime contract flowdowns. <i>(or the clauses listed)</i>', field('flowdowns', 'What the quote says about them', { cls: 'c12', area: true, ph: 'For example: Flowdowns FAR 52.204-21 and DFARS 252.204-7012 noted; no exceptions.' }))}
-    ${Q.dealType === 'commercial' ? '' : keepRow('dutyFree', !!Q.dutyFree, 'Duty-free entry instead of duties', 'Their purchase order flows down DFARS 252.225-7013, so the duties line comes off. BD Operations confirms it in the review.', `Duty-free entry under DFARS 252.225-7013: duties and tariffs are not charged on this quotation because ${cust}'s prime contract includes DFARS 252.225-7013, flowed down into the purchase order…`, '', ['No', 'Yes'])}
-    ${keepRow('acceptanceBlock', !!Q.acceptanceBlock, 'Signature block for the customer', 'Only when they ask for a signed acceptance. We never add our own signature.', `Accepted for and on behalf of ${cust} · Signature · Name and title · Date`)}
-    ${keepRow('budgetary', !!Q.budgetary, 'Budgetary prices for planning', 'A section 1.2 marked "for planning only, not an offer".', `BUDGETARY PRICING FOR PLANNING PURPOSES ONLY. This section is not an offer, and an award cannot be made from it.`, field('budgetaryText', 'Quantities and prices for planning', { cls: 'c12', area: true, need: true, ph: 'For example: 50 units in 2027: $X per unit' }))}
-    ${keepRow('prototype', !!Q.prototype, 'Prototype unit terms', 'For development or prototype units: sold as-is, no warranty, limited liability. Makes it a full bid.', 'The units are engineering units built to a prototype specification… sold as-is… liability limited to the price paid for the unit…', field('prototypeProduct', 'Which product is the prototype?', { cls: 'c8', need: true, ph: 'For example: Chimera Air Release 2' }))}
-  `, { lead: 'Each one is already set from the quote. Change one with a click; the Word quote follows.' })}
+    ${Q.dealType === 'commercial' ? '' : keepRow('flowdownsOn', !!Q.flowdownsOn, 'Prime contract flowdowns', 'Lists the FAR or DFARS clauses from their government contract. Removed, the quote says the request had none.', 'This request did not include prime contract flowdowns. <i>(or the clauses listed)</i>', field('flowdowns', 'What the quote says about them', { cls: 'c12', area: true, ph: 'For example: Flowdowns FAR 52.204-21 and DFARS 252.204-7012 noted; no exceptions.' }), undefined, { ask: true, evidence: evidenceList(['defense'], { hardOnly: true, none: 'No FAR or DFARS clauses or flowdowns found in their documents.' }) })}
+    ${Q.dealType === 'commercial' ? '' : keepRow('dutyFree', !!Q.dutyFree, 'Duty-free entry instead of duties', 'Their purchase order flows down DFARS 252.225-7013, so the duties line comes off. BD Operations confirms it in the review.', `Duty-free entry under DFARS 252.225-7013: duties and tariffs are not charged on this quotation because ${cust}'s prime contract includes DFARS 252.225-7013, flowed down into the purchase order…`, '', ['No', 'Yes'], { ask: true, evidence: evidenceList(['dutyFree'], { none: 'DFARS 252.225-7013 is not in their documents.' }) })}
+    ${keepRow('acceptanceBlock', !!Q.acceptanceBlock, 'Signature block for the customer', 'Only when they ask for a signed acceptance. We never add our own signature.', `Accepted for and on behalf of ${cust} · Signature · Name and title · Date`, '', undefined, { ask: evd('signature'), evidence: evidenceList(['signature']) })}
+    ${keepRow('budgetary', !!Q.budgetary, 'Budgetary prices for planning', 'A section 1.2 marked "for planning only, not an offer".', `BUDGETARY PRICING FOR PLANNING PURPOSES ONLY. This section is not an offer, and an award cannot be made from it.`, field('budgetaryText', 'Quantities and prices for planning', { cls: 'c12', area: true, need: true, ph: 'For example: 50 units in 2027: $X per unit' }), undefined, { ask: evd('budgetary'), evidence: evidenceList(['budgetary']) })}
+    ${keepRow('prototype', !!Q.prototype, 'Prototype unit terms', 'For development or prototype units: sold as-is, no warranty, limited liability. Makes it a full bid.', 'The units are engineering units built to a prototype specification… sold as-is… liability limited to the price paid for the unit…', field('prototypeProduct', 'Which product is the prototype?', { cls: 'c8', need: true, ph: 'For example: Chimera Air Release 2' }), undefined, { ask: evd('prototype'), evidence: evidenceList(['prototype']) })}
+  `, { lead: 'Anything with legal effect, or that their documents mention, waits for your answer. Sections nobody asked for stay out, as the template says.' })}
   ${card('Set for you', `<ul class="auto-list">${autos}</ul>`, { lead: 'These follow the numbers and your answers. Nothing to do.' })}
   ${card('Pricing', `
     ${yesNo('earlierPrice', !!Q.earlierPrice, 'Did we quote these items to this customer before, at a different price?', '', field('earlierPriceDate', 'Date of that earlier quote', { cls: 'c4', type: 'date', need: true }) + `<div class="c8 small muted end">${c.earlierPriceAgeDays !== null ? `It is ${c.earlierPriceAgeDays} days old. ` + (c.earlierPriceAgeDays <= 31 && Q.earlierPriceDate >= '2026-10-01' ? 'It can be honored once: enter it as a special price on the product line.' : 'Too old to honor without approval; the review email asks for it.') : ''}</div>`)}
     ${yesNo('feeOn', !!Q.feeOn, 'Did Carlos or Ted set a fee for this quote?', 'Built into the unit prices. Never shown as its own line.', field('feeDefault', 'Fee on every line (%)', { cls: 'c4', type: 'number', step: '0.1', need: true }) + field('feeSetBy', 'Set by', { cls: 'c4', need: true, options: [['', 'Choose'], ...FEE_SETTERS.map((a) => [a, a])] }))}
     ${yesNo('nonCatalog', !!Q.nonCatalog, 'Is any of it non-routine?', 'Development work, services, a data deliverable, a new certification, a formal RFP, a white paper or a multi-year agreement.', field('nonCatalogReason', 'What makes it non-routine?', { cls: 'c12', need: true }))}
   `, { lead: 'Most quotes leave these at No.' })}
-  ${card('Documents from the customer', `${docs.length ? `<ul class="files">${docs.map(([k, f]) => `<li>${ICON.file}<span class="grow">${esc(f.name)}</span><button class="btn link danger" data-action="del-doc" data-k="${esc(k)}">Remove</button></li>`).join('')}</ul>` : '<p class="small muted">None added yet. Add the RFQ, drawings, their terms or their emails. They are filed in folder 03 and attached to the review email.</p>'}
+  ${card('Documents from the customer', `${docs.length ? `<ul class="files">${docs.map(([k, f]) => `<li>${ICON.file}<span class="grow">${esc(f.name)}${((Q.evidence || {})[k] || []).some((e) => e.kind === 'unread') ? ' <span class="pill warn">Could not be read: check it yourself</span>' : (Q.evidence || {})[k] ? ' <span class="pill ok">Checked</span>' : ''}</span><button class="btn link danger" data-action="del-doc" data-k="${esc(k)}">Remove</button></li>`).join('')}</ul>` : '<p class="small muted">None added yet. Add the RFQ, drawings, their terms or their emails. They are filed in folder 03 and attached to the review email.</p>'}
     <label class="btn">${ICON.plus} Add documents<input type="file" multiple hidden data-action="add-docs"></label>`)}`;
 }
 function exceptionsEditor() {
@@ -865,17 +885,29 @@ function stepSend(ev) {
   return `${Q.issuedAt ? note('ok', '<b>Done.</b> The quote is sent and filed.') : ''}${taskList(ev, 'send', bodies)}`;
 }
 
-// Defense or commercial: the first choice, guessed from the request. It decides
-// which wording and options exist at all, and which mission tags apply.
+// Defense or commercial: the first choice, and always the salesperson's own.
+// Nothing is picked for them. What their documents say is shown word for word,
+// with where it was found, and a Commercial quote is blocked while the request
+// carries defense contract wording, until they pick Defense or write down why.
+function evidenceList(kinds, opts = {}) {
+  const list = dealEvidence(Q).filter((e) => kinds.includes(e.kind) && (!opts.hardOnly || e.hard));
+  if (!list.length) return opts.none ? `<p class="small muted evid-none">${opts.none}</p>` : '';
+  return `<div class="evid ${opts.cls || ''}"><div class="evid-hd">${opts.title || 'What their documents say'}</div><ul>${list.map((e) => `<li class="${e.hard ? 'hard' : ''}"><q>${esc(e.snippet.before)}<mark>${esc(e.snippet.match)}</mark>${esc(e.snippet.after)}</q><small>${esc(e.label)} · ${esc(e.where)}</small></li>`).join('')}</ul></div>`;
+}
 function dealCard() {
   const d = Q.dealType || '';
-  const opt = (v, title, text) => `<button type="button" class="deal ${d === v ? 'on' : ''}" data-action="deal" data-v="${v}" aria-pressed="${d === v}"><span class="deal-ico">${v === 'defense' ? ICON.shield : ICON.globe}</span><b>${title}</b><span>${text}</span></button>`;
+  const opt = (v, title) => `<button type="button" class="deal ${d === v ? 'on' : ''}" data-action="deal" data-v="${v}" aria-pressed="${d === v}"><span class="deal-ico">${v === 'defense' ? ICON.shield : ICON.globe}</span><b>${title}</b><span>${esc(DEAL_TYPES[v])}</span></button>`;
   const tags = (MISSION_TAGS.find(([g]) => g.toLowerCase() === d) || [null, []])[1];
-  return card('What kind of deal is this?', `<div class="deals">
-      ${opt('commercial', 'Commercial', 'Industry customers: mining, energy, rail, marine, aerospace, communications. No government contract wording.')}
-      ${opt('defense', 'Defense', 'Primes, government or programs: adds DPAS ratings, FAR and DFARS flowdowns and duty-free entry where they apply.')}
-    </div>
-    ${Q.dealTypeWhy && !Q.dealTypeChosen ? `<p class="small muted guess">${ICON.check} Picked for you: ${esc(Q.dealTypeWhy)}. Change it with one click.</p>` : ''}
+  const ev = dealEvidence(Q).filter((e) => e.kind === 'defense');
+  const hard = ev.filter((e) => e.hard);
+  const conflict = d === 'commercial' && hard.length;
+  return card('Is this a defense or a commercial deal?', `
+    <div class="deals">${opt('defense', 'Defense')}${opt('commercial', 'Commercial')}</div>
+    ${!d ? `<p class="small muted">Nothing is picked for you: this decides which legal wording the quote carries. Not sure? Ask BD Operations at sales@adnav.us before you choose.</p>` : ''}
+    ${evidenceList(['defense'], { title: ev.length ? `What the request says (${hard.length ? 'defense contract wording found' : 'hints only, no contract wording'})` : '', none: Q.source === 'manual' ? 'Typed in by hand, so there is no request document to check. Add their documents on the Wording step and they are checked too.' : 'No DPAS rating, FAR or DFARS clauses, flowdowns, government contract or defense customer found in the request.', cls: conflict ? 'bad' : '' })}
+    ${conflict ? `<div class="note bad"><span class="note-ico">${ICON.bad}</span><div><b>Blocked: the request has defense contract wording, but Commercial is chosen.</b> A commercial quote leaves all of it out. Choose Defense, or, if this wording really does not apply to this order, say why below. BD Operations sees your reason at the top of the review email.
+      <div class="grid" style="margin-top:8px">${field('commercialReason', 'Why this wording does not apply', { cls: 'c12', area: true, need: !String(Q.commercialReason || '').trim(), ph: 'For example: the DFARS clauses are in their standard email footer; this order is for a mining customer with no government contract.' })}</div>
+      <button type="button" class="btn" data-action="deal" data-v="defense">Switch to Defense</button></div></div>` : ''}
     ${d ? `<div class="tagrow"><span class="small muted">Mission tag for Salesforce (optional):</span>${tags.map((t) => `<button type="button" class="tag ${Q.missionTag === t ? 'on' : ''}" data-action="tag" data-v="${t}">${t}</button>`).join('')}</div>` : ''}`);
 }
 
@@ -1014,7 +1046,7 @@ function onChange(e) {
     // Text fields were applied on input. On leaving a field, remember what can be reused and look things up.
     if (/^lines\.\d+\.desc$/.test(path)) learnDescriptions(Q);
     if (/^(customer|contact\.|shipTo\.|billTo\.)/.test(path)) rememberCustomer();
-    if (/^(customer|program|dpas|flowdowns)$/.test(path) && !Q.dealTypeChosen) { const g = guessDealType(Q); Q.dealType = g.type; Q.dealTypeWhy = g.why; save(); if (STEP === 'customer') return rerenderStep(); }
+    if (/^(customer|program|dpas|flowdowns)$/.test(path)) { save(); if (STEP === 'customer' || STEP === 'questions') return rerenderStep(); }
     if (/^(shipTo\.|lines\.)/.test(path)) autoLookups(0);
     if (path === 'taxManual.rate') { save(); return rerenderStep(); }
     if (STEP === 'delivery') refresh();
@@ -1068,14 +1100,14 @@ async function onClick(e) {
     case 'show-exc': Q.lines[Number(b.dataset.i)].showExc = true; rerenderStep(); break;
     case 'add-exc': (Q.exceptions ||= []).push({ clause: '', change: '', reason: '' }); save(); rerenderStep(); break;
     case 'deal': {
-      Q.dealType = b.dataset.v; Q.dealTypeChosen = true;
+      Q.dealType = b.dataset.v;
       if (!(MISSION_TAGS.find(([g]) => g.toLowerCase() === Q.dealType) || [null, []])[1].includes(Q.missionTag)) Q.missionTag = '';
       save(); rerenderStep(); break;
     }
     case 'tag': Q.missionTag = Q.missionTag === b.dataset.v ? '' : b.dataset.v; save(); rerenderStep(); break;
     case 'copy-opp': { const t = oppName(); try { await navigator.clipboard.writeText(t); toast('Copied the opportunity name.'); } catch { toast(t); } break; }
     case 'del-exc': Q.exceptions.splice(Number(b.dataset.i), 1); save(); rerenderStep(); break;
-    case 'del-doc': delete FILES[b.dataset.k]; await store.delFile(Q.id, b.dataset.k); rerenderStep(); break;
+    case 'del-doc': delete FILES[b.dataset.k]; if (Q.evidence) delete Q.evidence[b.dataset.k]; save(); await store.delFile(Q.id, b.dataset.k); rerenderStep(); break;
     case 'lead-manual': Q.leadTimeAuto = false; save(); rerenderStep(); document.getElementById('f_leadTime')?.focus(); break;
     case 'lead-auto': Q.leadTimeAuto = true; save(); rerenderStep(); break;
     case 'use-zip': Q.shipTo.zip = b.dataset.zip; if (Q.billSame !== false) Q.billTo = clone(Q.shipTo); rememberCustomer(); save(); rerenderStep(); autoLookups(0); break;
@@ -1086,7 +1118,7 @@ async function onClick(e) {
     case 'tax-manual': Q.taxManual = { on: true, rate: '', amount: '', source: '' }; save(); rerenderStep(); document.getElementById('f_taxManual_rate')?.focus(); break;
     case 'tax-auto': Q.taxManual = null; save(); rerenderStep(); autoLookups(0); break;
     case 'tax-retry': runTax(true); break;
-    case 'exempt': Q.taxExempt = b.dataset.v; save(); rememberCustomer(); rerenderStep(); break;
+    case 'exempt': Q.taxExempt = b.dataset.v; Q.taxExemptSource = ''; save(); rememberCustomer(); rerenderStep(); break;
     case 'filing': Q.filing = { ...(Q.filing || {}), [b.dataset.k]: b.dataset.v === 'true' }; save(); rerenderStep(); break;
     case 'save-owner': return saveOwnerProfile();
     case 'add-owner': return addOwner();
@@ -1163,8 +1195,29 @@ function recordApproval(key) {
   if (isApproved(Q, evaluate(Q), contentHash(Q))) toast('All approvals recorded. Continue to Send.');
 }
 async function addDocs(list) {
-  for (const f of list) { const k = 'doc:' + Date.now() + ':' + f.name; FILES[k] = { name: f.name, bytes: new Uint8Array(await f.arrayBuffer()), mime: f.type || 'application/octet-stream' }; await store.putFile(Q.id, k, FILES[k]); }
-  rerenderStep();
+  for (const f of list) {
+    const k = 'doc:' + Date.now() + ':' + f.name; FILES[k] = { name: f.name, bytes: new Uint8Array(await f.arrayBuffer()), mime: f.type || 'application/octet-stream' }; await store.putFile(Q.id, k, FILES[k]);
+    // Read what the document says, so the answers that depend on it show the wording.
+    let found = scanFileName(f.name);
+    try { const pages = await docText(FILES[k]); if (pages) found = [...found, ...scanText(pages, f.name)]; } catch { found.push({ kind: 'unread', hard: false, label: 'Could not be read', found: f.name, snippet: { before: '', match: f.name, after: '' }, where: 'Read it yourself before answering the questions' }); }
+    (Q.evidence ||= {})[k] = found;
+  }
+  save(); rerenderStep();
+}
+
+async function docText(file) {
+  const n = file.name.toLowerCase();
+  if (/\.(txt|eml|csv|md|htm|html)$/.test(n)) return new TextDecoder().decode(file.bytes);
+  if (/\.pdf$/.test(n) && window.pdfjsLib) {
+    const doc = await window.pdfjsLib.getDocument({ data: file.bytes.slice() }).promise; const items = [];
+    for (let p = 1; p <= doc.numPages; p++) { const tc = await (await doc.getPage(p)).getTextContent(); for (const it of tc.items) items.push({ page: p, x: it.transform[4], y: it.transform[5], str: it.str }); }
+    return pageTexts(items);
+  }
+  if (/\.docx$/.test(n) && window.JSZip) {
+    const z = await window.JSZip.loadAsync(file.bytes); const x = await z.file('word/document.xml').async('string');
+    return x.replace(/<\/w:p>/g, '\n').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'");
+  }
+  return null;
 }
 
 // ------------------------------------------------------------------ files

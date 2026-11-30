@@ -20,14 +20,32 @@ const { chromium } = require('playwright'); const path = require('path'); const 
   if (await page.$('#own_email')) await page.fill('#own_email', 'sales.person@example.com');
   if (await page.$('#own_phone')) await page.fill('#own_phone', '256-555-0100');
   if (await page.$('[data-action="save-owner"]')) { await page.click('[data-action="save-owner"]'); await page.waitForTimeout(800); }
-  // deal-check: the request lists DFARS clauses, so it is guessed as defense.
+  // Nothing is picked for the salesperson; the DFARS clauses are shown as evidence.
+  if (await page.$('.deal.on')) errors.push('a deal type was picked for the salesperson');
+  const evid = await page.$eval('.evid', (e) => e.innerText).catch(() => ''); console.log('EVIDENCE', evid.replace(/\s+/g, ' ').slice(0, 300));
+  if (!/252\.225-7013/.test(evid) || !/Their email, line \d+/.test(evid)) errors.push('defense evidence not shown with its place: ' + evid);
+  // Commercial is blocked while the request has defense contract wording.
+  await page.click('.deals [data-action="deal"][data-v="commercial"]'); await page.waitForTimeout(400);
+  const blocked = await page.$eval('#step', (e) => e.innerText); if (!/Blocked: the request has defense contract wording/.test(blocked)) errors.push('Commercial was not blocked');
+  await page.screenshot({ path: `${out}/1a-commercial-blocked.png`, fullPage: true });
+  await page.click('.note [data-action="deal"][data-v="defense"]'); await page.waitForTimeout(400);
   const deal = await page.$eval('.deal.on b', (e) => e.innerText); console.log('DEAL', deal);
-  if (deal !== 'Defense') errors.push('deal type guess: ' + deal);
+  if (deal !== 'Defense') errors.push('switch to defense: ' + deal);
   await wide('customer'); await page.screenshot({ path: `${out}/1-customer.png`, fullPage: true });
   await go('items'); await page.screenshot({ path: `${out}/2-items.png`, fullPage: true });
-  await go('delivery'); await page.waitForTimeout(9000); await page.screenshot({ path: `${out}/3-delivery.png`, fullPage: true });
+  await go('delivery');
+  if (await page.$('label.choice.on input[data-path="deliveryTerm"]')) errors.push('a delivery term was picked for the salesperson');
+  await page.click('label.choice:has(input[data-path="deliveryTerm"][value="DAP"])'); await page.waitForTimeout(500);
+  await page.click('[data-action="resi"][data-v="no"]'); await page.waitForTimeout(300);
+  await page.click('[data-action="exempt"][data-v="no"]'); await page.waitForTimeout(9000); await page.screenshot({ path: `${out}/3-delivery.png`, fullPage: true });
   console.log('TAX', (await page.$eval('#step', (e) => e.innerText)).replace(/\s+/g, ' ').match(/Sales tax.{0,220}/)?.[0]);
   await go('questions'); await page.screenshot({ path: `${out}/4-questions.png`, fullPage: true });
+  if (await page.$('label.choice.on input[data-action="set-terms"]')) errors.push('governing terms were picked for the salesperson');
+  // Their email sends their own terms, so our standard terms are blocked.
+  await page.click('label.choice:has(input[data-action="set-terms"][value="standard"])'); await page.waitForTimeout(400);
+  if (!/Blocked: their documents refer to their own terms/.test(await page.$eval('#step', (e) => e.innerText))) errors.push('standard terms were not blocked');
+  await page.click('label.choice:has(input[data-action="set-terms"][value="customer"])'); await page.waitForTimeout(400);
+  for (const [k, v] of [['flowdownsOn', 'yes'], ['dutyFree', 'yes'], ['acceptanceBlock', 'yes']]) { await page.click(`[data-action="yn"][data-k="${k}"][data-v="${v}"]`); await page.waitForTimeout(300); }
   await page.fill('[data-path="customerTermsDoc"]', 'Orbital Test Co Terms OT-100 Rev C, 1 June 2026'); await page.waitForTimeout(400);
   // Their terms need no extra step; an exception from the terms check goes straight into the quote.
   const side = await page.$eval('.status-card', (e) => e.innerText);

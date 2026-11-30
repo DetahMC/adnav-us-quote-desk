@@ -500,3 +500,18 @@ body { background: linear-gradient(180deg, #e8eef8 0, var(--bg) 360px) no-repeat
 .btn.primary:hover { background: linear-gradient(180deg, #5a91fa, #3a74ef); }
 .ft-folders > li .ft-note, .ft-note { text-align: left; }
 .qhead h1 { color: var(--navy); }
+
+/* Evidence: what the customer's documents say, word for word, next to the question. */
+.evid { margin: 10px 0 4px; border: 1px solid var(--line-2); border-left: 3px solid #6b8bb8; border-radius: 10px; background: #f6f9fd; padding: 8px 12px; }
+.evid.bad { border-left-color: var(--bad); background: #fffafa; }
+.evid-hd { font-size: 12px; font-weight: 700; letter-spacing: .02em; text-transform: uppercase; color: var(--navy-3); margin-bottom: 4px; }
+.evid ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.evid li { display: flex; flex-direction: column; gap: 1px; font-size: 13px; }
+.evid q { quotes: none; color: #26364d; overflow-wrap: anywhere; }
+.evid q::before { content: '“'; color: #8a98ad; } .evid q::after { content: '”'; color: #8a98ad; }
+.evid mark { background: #ffe9a8; color: inherit; padding: 0 2px; border-radius: 3px; font-weight: 600; }
+.evid li.hard mark { background: #ffd2cc; }
+.evid small { color: #5b6b82; font-size: 12px; }
+.evid-none { margin: 8px 0 0; }
+.q.need, .q-row.plain.need { background: linear-gradient(90deg, var(--warn-soft), transparent 70%); border-radius: 8px; padding-left: 8px; }
+.note .btn { margin-top: 8px; }

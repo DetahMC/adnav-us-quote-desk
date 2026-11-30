@@ -22,6 +22,8 @@ function base(over = {}) {
     lines: [{ part: 'CERTUS-MINI-D', qty: 2, desc: '' }, { part: 'AN-CABLE-M12-ETHERNET', qty: 2, desc: '' }],
     shipping: { status: 'confirmed', amount: 42.5, source: 'FedEx account rate' },
     tax: { status: 'calculated', rate: 0.0825, jurisdiction: 'Austin, Texas', source: 'test', precision: 'address', shippingTaxable: true, parts: [] },
+    // The answers a salesperson gives on screen.
+    terms: 'standard', deliveryTerm: 'CPT', residential: 'no', taxExempt: 'no', answered: { flowdownsOn: true, dutyFree: true },
   });
   q.billTo = { ...q.shipTo };
   return Object.assign(q, over);

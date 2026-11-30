@@ -33,7 +33,10 @@ export function newQuote(settings = {}) {
     preparedBy: settings.preparedBy || '',
     accountManager: settings.accountManager || { name: '', title: '', email: '', phone: '' },
     secondContact: settings.secondContact || { name: '', title: '', email: '' },
-    deliveryTerm: 'CPT',
+    dealType: '',                // 'defense' | 'commercial': always the salesperson's own choice
+    commercialReason: '',        // why defense wording in the request does not apply (goes to BD Operations)
+    deliveryTerm: '',            // 'FCA' | 'CPT' | 'DAP': from Salesforce, or chosen; never assumed
+    deliveryTermSource: '',
     shipVia: '',
     dutyFree: false,
     paymentTerms: 'Net 30',
@@ -47,7 +50,11 @@ export function newQuote(settings = {}) {
     tax: { status: 'unresolved', amount: '', source: '', note: '', rate: null }, // 'confirmed' | 'exempt' | 'not-collected' | 'wording' | 'unresolved'
     rates: { ...DEFAULT_RATES, ...(settings.rates || {}) },
     leadTime: '',                // never stated on a quote: lead times change
-    terms: 'standard',           // 'standard' | 'agreed' | 'customer'
+    terms: '',                   // 'standard' | 'agreed' | 'customer': always chosen, never assumed
+    standardTermsReason: '',     // why their terms named in the request do not apply
+    taxExempt: '',               // 'yes' | 'no': always answered (or carried from this customer's last quote)
+    evidence: {},                // what their documents say, by source (evidence.js)
+    answered: {},
     agreedTerms: '', agreedTermsDate: '',
     customerTermsDoc: '',
     exceptions: [],              // [{clause, change, reason}]
@@ -82,9 +89,11 @@ export function fromSalesforce(fields, fileName, settings = {}) {
   q.billTo = { company: billBody[0] || q.customer, street: billBody.slice(1), city: bill.city || '', state: bill.state || '', zip: bill.zip || '', country: bill.country || 'United States', phone: '' };
   const shipBody = (ship.body || []).slice();
   q.shipTo = { company: shipBody[0] || q.customer, street: shipBody.slice(1), city: ship.city || '', state: ship.state || '', zip: ship.zip || '', country: ship.country || 'United States', phone: '' };
-  q.deliveryTerm = normalizeDelivery(fields.shippingTermsRaw) || 'CPT';
+  q.deliveryTerm = normalizeDelivery(fields.shippingTermsRaw) || '';
+  q.deliveryTermSource = q.deliveryTerm ? `Salesforce quote: "${fields.shippingTermsRaw}"` : '';
   q.shipVia = fields.shippingVia || '';
   q.paymentTerms = normalizePayment(fields.paymentTermsRaw) || 'Net 30';
+  q.paymentTermsSource = normalizePayment(fields.paymentTermsRaw) ? `Salesforce quote: "${fields.paymentTermsRaw}"` : '';
   q.lines = (fields.lines || []).map((l) => ({ part: l.part, desc: l.desc, qty: l.qty, specialPrice: '', approver: '', fee: '', accessory: null, sfUnit: l.sfUnit, sfDisc: l.sfDisc }));
   deriveNames(q);
   return q;
@@ -104,15 +113,11 @@ export function fromEmail(f, settings = {}) {
   q.requestDate = f.requestDate || '';
   q.responseDue = f.responseDue || '';
   q.dpas = f.dpas || '';
-  if (f.deliveryTerm) q.deliveryTerm = f.deliveryTerm;
-  if (f.budgetary) q.budgetary = true;
-  if (f.flowdowns) { q.flowdownsOn = true; q.flowdowns = f.flowdowns; }
-  if (f.dutyFree) q.dutyFree = true;
-  if (f.customerTerms) q.terms = 'customer';
-  if (f.acceptanceBlock) q.acceptanceBlock = true;
+  // What the email says about delivery, terms, flowdowns, duty-free, signature,
+  // budgetary pricing and tax exemption is shown as evidence next to each
+  // question. None of it is answered for the salesperson.
+  if (f.flowdowns) q.flowdowns = f.flowdowns; // wording ready if they keep the flowdowns section
   if (f.taxExemptHint) q.taxExemptHint = true;
-  // Which answers came from the email, so the Questions step can say so.
-  q.fromEmailAnswers = ['flowdownsOn', 'dutyFree', 'customerTerms', 'acceptanceBlock', 'budgetary'].filter((k) => ({ flowdownsOn: f.flowdowns, dutyFree: f.dutyFree, customerTerms: f.customerTerms, acceptanceBlock: f.acceptanceBlock, budgetary: f.budgetary })[k]);
   q.lines = [
     ...(f.lines || []).map((l) => ({ part: l.part, desc: '', qty: l.qty, specialPrice: '', approver: '', fee: '', accessory: null })),
     // Parts the customer named that are not on the price list come in flagged, so nobody misses them.

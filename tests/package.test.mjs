@@ -16,6 +16,8 @@ const base = () => {
   const q = fromSalesforce(parsed.fields, 'Q-030347.pdf', { accountManager: { name: 'Max Van Lancker', title: 'Account Manager', email: 'max.vanlancker@adnav.us' } });
   q.quoteDate = '2026-11-25';
   q.shipping = { status: 'confirmed', amount: 125, source: "Our own figure" };
+  // The answers the salesperson gives on screen (none is assumed by the import).
+  Object.assign(q, { dealType: 'defense', terms: 'standard', residential: 'no', taxExempt: 'no', answered: { flowdownsOn: true, dutyFree: true } });
   return q;
 };
 
