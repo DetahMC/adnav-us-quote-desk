@@ -520,10 +520,12 @@ function stepCustomer() {
   const owners = (CFG.owners || []).filter((o) => o.active !== false);
   const o = owners.find((x) => x.id === Q.ownerId);
   const missing = o ? ['title', 'email', 'phone'].filter((k) => !(k === 'title' ? ownerTitle(o) : o[k])) : [];
-  const imp = Q.importNotes || [];
+  // A "not found" line goes away as soon as that field is filled in.
+  const filled = { 'Ship-to ZIP code': () => /^\d{5}/.test(Q.shipTo.zip || ''), 'Ship-to address': () => (Q.shipTo.street || []).some(Boolean) && Q.shipTo.city, 'Customer name': () => Q.customer, 'Quote number': () => Q.sfQuote, 'Line items': () => (Q.lines || []).some((l) => l.part) };
+  const imp = (Q.importNotes || []).filter((n) => { const m = /^Not (?:found in the PDF|in the email): (.+?)\. Please fill it in\.$/.exec(n); return !(m && filled[m[1]] && filled[m[1]]()); });
   const sameAddr = Q.billSame !== false;
   return `
-  ${Q.source === 'salesforce' ? note('info', `Read from <b>${esc(Q.sourceFileName)}</b>. Check the details and fill in anything marked.${imp.length ? '<ul>' + imp.map((n) => `<li>${esc(n)}</li>`).join('') + '</ul>' : ''}`) : ''}
+  ${Q.source === 'salesforce' ? note('info', `Read from <b>${esc(Q.sourceFileName)}</b>. ${imp.length ? 'Check the details and fill in anything marked.' : 'Check the details.'}${imp.length ? '<ul>' + imp.map((n) => `<li>${esc(n)}</li>`).join('') + '</ul>' : ''}`) : ''}
   ${dealCard()}
   ${card('Quote from', `<p class="lead">The account manager, AE or SDR whose name, email and phone go on the quote and sign the emails.</p><div class="grid">
     ${field('ownerId', 'Who is this quote from?', { cls: 'c6', options: [['', 'Choose a person'], ...owners.map((x) => [x.id, ownerTitle(x) ? `${x.name}, ${ownerTitle(x)}` : x.name]), ['__new', '+ Someone not on the list']], need: true })}

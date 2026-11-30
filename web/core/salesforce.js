@@ -32,12 +32,20 @@ const iso = (y, m, d) => `${y}-${String(m).padStart(2, '0')}-${String(d).padStar
 const money = (s) => { const n = Number(String(s).replace(/[$,%\s]/g, '')); return Number.isFinite(n) ? n : null; };
 
 // "Long Beach, Mississippi, 39532" / "Huntsville, AL 35824" / "Austin, TX, 78701-1234"
+// Also: "Dayton OH 45431", "Dayton, OH 454311234", "Dayton, OH 45431 United States".
 export function parseCityLine(line) {
-  const m = /^(.+?),\s*([A-Za-z .]+?),?\s+(\d{5})(?:-\d{4})?$/.exec((line || '').trim());
+  const t = String(line || '').trim().replace(/\s+(United States( of America)?|USA|US)$/i, '').replace(/\s+/g, ' ');
+  let m = /^(.+?),\s*([A-Za-z .]+?),?\s+(\d{5})(?:-?\d{4})?$/.exec(t);
+  if (m && stateCode(m[2])) return { city: m[1].trim(), state: stateCode(m[2]), zip: m[3] };
+  // No comma after the city: try the last one to three words before the ZIP as the state.
+  m = /^(.+?),?\s+(\d{5})(?:-?\d{4})?$/.exec(t);
   if (!m) return null;
-  const st = stateCode(m[2]);
-  if (!st) return null;
-  return { city: m[1].trim(), state: st, zip: m[3] };
+  const words = m[1].replace(/,/g, ' ').trim().split(' ');
+  for (let k = Math.min(3, words.length - 1); k >= 1; k--) {
+    const st = stateCode(words.slice(-k).join(' '));
+    if (st) return { city: words.slice(0, -k).join(' '), state: st, zip: m[2] };
+  }
+  return null;
 }
 
 /** Group items into lines (same page, y within 2pt), top to bottom, left to right. */
@@ -60,7 +68,9 @@ function addressBlock(rawLines) {
   if (idx >= 0 && /^(United States|USA|US|United States of America)$/i.test(lines[idx])) { out.country = 'United States'; idx--; }
   else if (idx >= 0 && !parseCityLine(lines[idx])) { out.country = lines[idx]; idx--; }
   if (idx >= 0) {
-    const c = parseCityLine(lines[idx]);
+    let c = parseCityLine(lines[idx]);
+    // The ZIP printed on its own line under "City, State".
+    if (!c && idx >= 1 && /^\d{5}(-?\d{4})?$/.test(lines[idx])) { c = parseCityLine(`${lines[idx - 1]} ${lines[idx]}`); if (c) idx--; }
     if (c) { Object.assign(out, c); idx--; }
   }
   out.body = lines.slice(0, idx + 1); // name lines + street lines
