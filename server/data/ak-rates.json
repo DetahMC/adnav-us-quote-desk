@@ -1,0 +1,664 @@
+{
+"source": "Alaska Remote Seller Sales Tax Commission rate sheet (1 November 2026)",
+"boroughs": {
+"Haines Borough": {
+"rate": 0.045,
+"code": 800032
+},
+"Haines Borough - Rural": {
+"rate": 0.03,
+"code": 800034
+},
+"Juneau, City and Borough": {
+"rate": 0.05,
+"code": 9033
+},
+"Kenai Peninsula Borough": {
+"rate": 0.03,
+"code": 9036
+},
+"Ketchikan Gateway Borough": {
+"rate": 0.025,
+"code": 9038
+},
+"Petersburg Borough": {
+"rate": 0.06,
+"code": 9069
+},
+"Skagway, Municipality of": {
+"rate": 0.03,
+"code": 9090
+},
+"Sitka, City and Borough": {
+"rate": 0.05,
+"code": 9089
+},
+"Wrangell, City and Borough": {
+"rate": 0.07,
+"code": 9105
+},
+"Yakutat, City and Borough": {
+"rate": 0.05,
+"code": 9106
+}
+},
+"cities": {
+"ADAK": {
+"name": "Adak City",
+"rate": 0.04,
+"code": 9001,
+"borough": "Aleutians West"
+},
+"SAINT PAUL": {
+"name": "Saint Paul City",
+"rate": 0.035,
+"code": 9078,
+"borough": "Aleutians West"
+},
+"UNALASKA": {
+"name": "Unalaska City",
+"rate": 0.03,
+"code": 9100,
+"borough": "Aleutians West"
+},
+"ANIAK": {
+"name": "Aniak",
+"rate": 0.02,
+"code": 9007,
+"borough": "Bethel"
+},
+"BETHEL": {
+"name": "Bethel City",
+"rate": 0.06,
+"code": 9008,
+"borough": "Bethel"
+},
+"MEKORYUK": {
+"name": "Mekoryuk City",
+"rate": 0.04,
+"code": 9052,
+"borough": "Bethel"
+},
+"NAPASKIAK": {
+"name": "Napaskiak",
+"rate": 0.03,
+"code": 9055,
+"borough": "Bethel"
+},
+"TOKSOOK BAY": {
+"name": "Toksook Bay City",
+"rate": 0.02,
+"code": 9098,
+"borough": "Bethel"
+},
+"QUINHAGAK": {
+"name": "Quinhagak",
+"rate": 0.03,
+"code": 9074,
+"borough": "Bethel"
+},
+"CORDOVA": {
+"name": "Cordova City",
+"rate": 0.07,
+"code": 9026,
+"borough": "Chugach Census Tract"
+},
+"ALEKNAGIK": {
+"name": "Aleknagik",
+"rate": 0.05,
+"code": 9004,
+"borough": "Dillingham Census Tract"
+},
+"DILLINGHAM": {
+"name": "Dillingham City",
+"rate": 0.06,
+"code": 9017,
+"borough": "Dillingham Census Tract"
+},
+"TOGIAK": {
+"name": "Togiak City",
+"rate": 0.02,
+"code": 9097,
+"borough": "Dillingham Census Tract"
+},
+"NORTH POLE": {
+"name": "North Pole",
+"rate": 0.055,
+"code": 9062,
+"borough": "Fairbanks North Start Borough"
+},
+"EXCURSION INLET": {
+"name": "Excursion Inlet",
+"rate": 0.025,
+"code": 800036,
+"borough": "Haines Borough"
+},
+"GUSTAVUS": {
+"name": "Gustavus City",
+"rate": 0.03,
+"code": 9110,
+"borough": "Hoonah-Angoon Census Tract"
+},
+"PELICAN": {
+"name": "Pelican City",
+"rate": 0.04,
+"code": 9068,
+"borough": "Hoonah-Angoon Census Tract"
+},
+"TENAKEE SPRINGS": {
+"name": "Tenakee Springs City",
+"rate": 0.02,
+"code": 9095,
+"borough": "Hoonah-Angoon Census Tract"
+},
+"HOMER": {
+"name": "Homer City",
+"rate": 0.0485,
+"code": 9028,
+"borough": "Kenai Peninsula Borough"
+},
+"KENAI": {
+"name": "Kenai City",
+"rate": 0.03,
+"code": 9035,
+"borough": "Kenai Peninsula Borough"
+},
+"SELDOVIA": {
+"name": "Seldovia City",
+"rate": 0.02,
+"code": 9084,
+"borough": "Kenai Peninsula Borough"
+},
+"SEWARD": {
+"name": "Seward City",
+"rate": 0.04,
+"code": 9085,
+"borough": "Kenai Peninsula Borough"
+},
+"SOLDOTNA": {
+"name": "Soldotna City",
+"rate": 0.03,
+"code": 9091,
+"borough": "Kenai Peninsula Borough"
+},
+"KETCHIKAN": {
+"name": "Ketchikan City",
+"rate": 0.03,
+"code": 9037,
+"borough": "Ketchikan Gateway Borough"
+},
+"SAXMAN": {
+"name": "Saxman City",
+"rate": 0.04,
+"code": 9081,
+"borough": "Ketchikan Gateway Borough"
+},
+"KODIAK": {
+"name": "Kodiak City",
+"rate": 0.07,
+"code": 9044,
+"borough": "Kodiak Island Borough"
+},
+"OLD HARBOR": {
+"name": "Old Harbor",
+"rate": 0.03,
+"code": 9065,
+"borough": "Kodiak Island Borough"
+},
+"OUZINKIE": {
+"name": "Ouzinkie City",
+"rate": 0.06,
+"code": 9066,
+"borough": "Kodiak Island Borough"
+},
+"MOUNTAIN VILLAGE": {
+"name": "Mountain Village City",
+"rate": 0.03,
+"code": 9053,
+"borough": "Kusilvak Census Tract"
+},
+"SCAMMON BAY": {
+"name": "Scammon Bay",
+"rate": 0.06,
+"code": 9082,
+"borough": "Kusilvak Census Tract"
+},
+"CHIGNIK": {
+"name": "Chignik City",
+"rate": 0.0,
+"code": 800042,
+"borough": "Lake and Peninsula Borough"
+},
+"PALMER": {
+"name": "Palmer City",
+"rate": 0.04,
+"code": 9067,
+"borough": "Matanuska-Susitna Borough"
+},
+"WASILLA": {
+"name": "Wasilla City",
+"rate": 0.025,
+"code": 9102,
+"borough": "Matanuska-Susitna Borough"
+},
+"HOUSTON": {
+"name": "Houston City",
+"rate": 0.02,
+"code": 9031,
+"borough": "Matanuska-Susitna Borough"
+},
+"ELIM": {
+"name": "Elim City",
+"rate": 0.03,
+"code": 9020,
+"borough": "Nome Census Tract"
+},
+"NOME": {
+"name": "Nome City",
+"rate": 0.06,
+"code": 9059,
+"borough": "Nome Census Tract"
+},
+"UNALAKLEET": {
+"name": "Unalakleet",
+"rate": 0.05,
+"code": 9099,
+"borough": "Nome Census Tract"
+},
+"WHITE MOUNTAIN": {
+"name": "White Mountain",
+"rate": 0.03,
+"code": 9103,
+"borough": "Nome Census Tract"
+},
+"KOTZEBUE": {
+"name": "Kotzebue",
+"rate": 0.06,
+"code": 9046,
+"borough": "Northwest Arctic Borough"
+},
+"SELAWIK": {
+"name": "Selawik City",
+"rate": 0.065,
+"code": 9083,
+"borough": "Northwest Arctic Borough"
+},
+"SHUNGNAK": {
+"name": "Shungnak City",
+"rate": 0.02,
+"code": 9088,
+"borough": "Northwest Arctic Borough"
+},
+"CRAIG": {
+"name": "Craig City",
+"rate": 0.06,
+"code": 9015,
+"borough": "Prince of Wales-Hyder Census Tract"
+},
+"KAKE": {
+"name": "Kake City",
+"rate": 0.05,
+"code": 9034,
+"borough": "Prince of Wales-Hyder Census Tract"
+},
+"THORNE BAY": {
+"name": "Thorne Bay City",
+"rate": 0.06,
+"code": 9096,
+"borough": "Prince of Wales-Hyder Census Tract"
+},
+"GALENA": {
+"name": "Galena",
+"rate": 0.03,
+"code": 9024,
+"borough": "Yukon-Koyukuk Census Tract"
+},
+"NENANA": {
+"name": "Nenana",
+"rate": 0.04,
+"code": 9056,
+"borough": "Yukon-Koyukuk Census Tract"
+}
+},
+"caps": {
+"ADAK": {
+"name": "Adak, City of",
+"cite": "https://adak.municipalcodeonline.com/book?type=ordinances#name=4.06.005_Sales_Tax_Levy",
+"item": null,
+"txn": null
+},
+"ALEKNAGIK": {
+"name": "Aleknagik, City of",
+"cite": "https://aleknagikak.gov/ord/Chapter%2013-20.html#5.16.030",
+"item": null,
+"txn": null
+},
+"ANCHORAGE": {
+"name": "Anchorage, Municipality of",
+"cite": "N/A"
+},
+"ANIAK": {
+"name": "Aniak, City of",
+"cite": "City of Aniak, Alaska Code of Ordin. sec. 5.30.050(A)(15)",
+"item": 1000,
+"txn": 1000
+},
+"BETHEL": {
+"name": "Bethel, City of",
+"cite": "https://bethel.municipal.codes/BMC/4.16.160",
+"item": 10000,
+"txn": null
+},
+"CHIGNIK": {
+"name": "Chignik, City of",
+"cite": "",
+"item": null,
+"txn": null
+},
+"CORDOVA": {
+"name": "Cordova, City of",
+"cite": "https://library.municode.com/ak/cordova/codes/code_of_ordinances?nodeId=TIT5REFI_CH5.40SATA_5.40.030EXEN",
+"item": 5000,
+"txn": 5000
+},
+"CRAIG": {
+"name": "Craig, City of",
+"cite": "https://www.craigak.com/sites/default/files/fileattachments/city_clerk/page/6241/title_3-revenue_and_finance.pdf",
+"item": null,
+"txn": null
+},
+"DILLINGHAM": {
+"name": "Dillingham, City of",
+"cite": "https://www.codepublishing.com/AK/Dillingham/#!/Dillingham04/Dillingham0420.html#4.20.050",
+"item": 3500,
+"txn": 3500
+},
+"ELIM": {
+"name": "Elim, City of",
+"cite": "No online code link",
+"item": null,
+"txn": null
+},
+"GALENA": {
+"name": "Galena, City of",
+"cite": "https://library.municode.com/ak/galena/codes/code_of_ordinances?nodeId=TIT3REFI_CH3.08SATA",
+"item": null,
+"txn": null
+},
+"GUSTAVUS": {
+"name": "Gustavus, City of",
+"cite": "https://library.municode.com/ak/gustavus/codes/code_of_ordinances?nodeId=CD_ORD_TIT4REFI_CH4.15SATA_S4.15.030IMSATA",
+"item": null,
+"txn": null
+},
+"HAINES": {
+"name": "Haines Borough",
+"cite": "https://hainesborough.borough.codes/HBC/3.80.050",
+"item": 10000,
+"txn": null
+},
+"HOMER": {
+"name": "Homer, City of",
+"cite": "https://www.codepublishing.com/AK/Homer/#!/Homer03/Homer0316.html#3.16",
+"item": 500,
+"txn": 500
+},
+"HOUSTON": {
+"name": "Houston, City of",
+"cite": "https://www.codepublishing.com/AK/Houston/#!/Houston04/Houston0420.html#4.20",
+"item": 500,
+"txn": 500
+},
+"JUNEAU": {
+"name": "Juneau, City and Borough of",
+"cite": "https://library.municode.com/ak/juneau/codes/code_of_ordinances?nodeId=COLABOJUALVOII_TIT69RETA_CH69.05UNSATA_69.05.040EX",
+"item": 50000,
+"txn": null
+},
+"KAKE": {
+"name": "Kake, City of",
+"cite": "",
+"item": null,
+"txn": null
+},
+"KENAI PENINSULA": {
+"name": "Kenai Peninsula Borough",
+"cite": "https://library.municode.com/ak/kenai_peninsula_borough/codes/code_of_ordinances?nodeId=TIT5REFI_CH5.18SATA_5.18.430COAXTA",
+"item": 500,
+"txn": 500
+},
+"KENAI": {
+"name": "Kenai, City of",
+"cite": "https://library.municode.com/ak/kenai_peninsula_borough/codes/code_of_ordinances?nodeId=TIT5REFI_CH5.18SATA_5.18.430COAXTA",
+"item": 500,
+"txn": 500
+},
+"KETCHIKAN": {
+"name": "Ketchikan, City of",
+"cite": "https://www.codepublishing.com/AK/Ketchikan/#!/Ketchikan03/Ketchikan0312.html#3.12",
+"item": 2000,
+"txn": null
+},
+"KETCHIKAN GATEWAY": {
+"name": "Ketchikan Gateway Borough",
+"cite": "https://www.codepublishing.com/AK/KetchikanGatewayBorough/#!/KetchikanGatewayBorough04/KetchikanGatewayBorough0450.html#4.50.030",
+"item": 2000,
+"txn": null
+},
+"KODIAK": {
+"name": "Kodiak, City of",
+"cite": "https://www.codepublishing.com/AK/Kodiak/#!/Kodiak03/Kodiak0308.html#3.08.120",
+"item": 3000,
+"txn": 3000
+},
+"KOTZEBUE": {
+"name": "Kotzebue, City of",
+"cite": "https://library.municode.com/ak/kotzebue/codes/code_of_ordinances?nodeId=TIT3REFI_CH3.20SATA",
+"item": null,
+"txn": null
+},
+"MEKORYUK": {
+"name": "Mekoryuk, City of",
+"cite": "",
+"item": null,
+"txn": null
+},
+"MOUNTAIN VILLAGE": {
+"name": "Mountain Village, City of",
+"cite": "",
+"item": null,
+"txn": null
+},
+"NAPASKIAK": {
+"name": "Napaskiak, City of",
+"cite": "",
+"item": null,
+"txn": null
+},
+"NENANA": {
+"name": "Nenana, City of",
+"cite": "https://www.cityofnenana.com/city-docs",
+"item": null,
+"txn": null
+},
+"NOME": {
+"name": "Nome, City of",
+"cite": "https://www.codepublishing.com/AK/Nome/#!/Nome17/Nome1710.html#17.10.020",
+"item": null,
+"txn": null
+},
+"NORTH POLE": {
+"name": "North Pole, City of",
+"cite": "",
+"item": 300,
+"txn": 300
+},
+"OLD HARBOR": {
+"name": "Old Harbor, City of",
+"cite": "City of Old Harbor Alaska Ordinance No. 26-03",
+"item": 5000,
+"txn": 5000
+},
+"OUZINKIE": {
+"name": "Ouzinkie, City of",
+"cite": "",
+"item": null,
+"txn": null
+},
+"PALMER": {
+"name": "Palmer, City of",
+"cite": "https://palmer.municipal.codes/PMC/3.16.033",
+"item": 1000,
+"txn": 1000
+},
+"PELICAN": {
+"name": "Pelican, City of",
+"cite": "",
+"item": null,
+"txn": null
+},
+"PETERSBURG": {
+"name": "Petersburg Borough",
+"cite": "https://library.municode.com/ak/petersburg/codes/borough_code_of_ordinances?nodeId=TIT4REFI_CH4.28SATA_4.28.120EX",
+"item": 1200,
+"txn": 1200
+},
+"QUINHAGAK": {
+"name": "Quinhagak, City of",
+"cite": "City of Quinhagak, Alaska Code of Ordin. secs. 06.01.020, 06.01.030, 06.01.050.",
+"item": null,
+"txn": null
+},
+"SAINT PAUL": {
+"name": "Saint Paul, City of",
+"cite": "https://saintpaul.municipal.codes/CCO/4.25",
+"item": null,
+"txn": null
+},
+"SAXMAN": {
+"name": "Saxman, City of",
+"cite": "https://www.codepublishing.com/AK/Saxman/#!/Saxman03/Saxman0330.html#3.30.120",
+"item": 2000,
+"txn": null
+},
+"SCAMMON BAY": {
+"name": "Scammon Bay, City of",
+"cite": "",
+"item": null,
+"txn": null
+},
+"SELAWIK": {
+"name": "Selawik, City of",
+"cite": "",
+"item": null,
+"txn": null
+},
+"SELDOVIA": {
+"name": "Seldovia, City of",
+"cite": "https://library.municode.com/ak/kenai_peninsula_borough/codes/code_of_ordinances?nodeId=TIT5REFI_CH5.18SATA_5.18.430COAXTA",
+"item": 500,
+"txn": 500
+},
+"SEWARD": {
+"name": "Seward, City of",
+"cite": "https://library.municode.com/ak/seward/codes/code_of_ordinances?nodeId=CD_ORD_TIT5REFI_CH5.35SATA",
+"item": 500,
+"txn": 500
+},
+"SHUNGNAK": {
+"name": "Shungnak, City of",
+"cite": "",
+"item": null,
+"txn": null
+},
+"SITKA": {
+"name": "Sitka, City and Borough of",
+"cite": "https://www.codepublishing.com/AK/Sitka/",
+"item": 12000,
+"txn": 12000
+},
+"SKAGWAY": {
+"name": "Skagway, Municipality of",
+"cite": "",
+"item": null,
+"txn": null
+},
+"SOLDOTNA": {
+"name": "Soldotna, City of",
+"cite": "https://library.municode.com/ak/soldotna/codes/code_of_ordinances?nodeId=TIT3REFI",
+"item": 500,
+"txn": 500
+},
+"TENAKEE SPRINGS": {
+"name": "Tenakee Springs, City of",
+"cite": "http://www.tenakeespringsak.com/uploads/4/9/8/2/49826515/title_9_revenue_and_finance.pdf",
+"item": 7500,
+"txn": 7500
+},
+"THORNE BAY": {
+"name": "Thorne Bay, City of",
+"cite": "https://thornebay-ak.gov/wp-content/uploads/2020/07/Title-3-Sales-Tax-Codified-July-2020.pdf",
+"item": 7500,
+"txn": null
+},
+"TOGIAK": {
+"name": "Togiak, City of",
+"cite": "https://www.commerce.alaska.gov/web/Portals/4/pub/Togiak%20Code%20of%20Ordinances.pdf",
+"item": null,
+"txn": null
+},
+"TOKSOOK BAY": {
+"name": "Toksook Bay, City of",
+"cite": "",
+"item": null,
+"txn": null
+},
+"UNALAKLEET": {
+"name": "Unalakleet, City of",
+"cite": "",
+"item": null,
+"txn": null
+},
+"UNALASKA": {
+"name": "Unalaska, City of",
+"cite": "https://codelibrary.amlegal.com/codes/unalaska/latest/unalaska_ak/0-0-0-24278#JD_6.40.020",
+"item": null,
+"txn": null
+},
+"WASILLA": {
+"name": "Wasilla, City of",
+"cite": "https://wasilla.municipal.codes/WMC/5.16.035",
+"item": 500,
+"txn": 500
+},
+"WHITE MOUNTAIN": {
+"name": "White Mountain, City of",
+"cite": "",
+"item": null,
+"txn": null
+},
+"WRANGELL": {
+"name": "Wrangell, City and Borough of",
+"cite": "https://www.codepublishing.com/AK/Wrangell/#!/Wrangell05/Wrangell0508.html#5.08",
+"item": 5000,
+"txn": 5000
+},
+"YAKUTAT": {
+"name": "Yakutat, City and Borough of",
+"cite": "https://yakutatak.govoffice2.com/vertical/sites/%7B6349CA29-2633-4DA2-A860-125A317CCB51%7D/uploads/Title_6_Revenue_and_Finance_-_December_2020.pdf",
+"item": null,
+"txn": null
+}
+},
+"seasonal": [
+"CHIGNIK",
+"CRAIG",
+"EXCURSION INLET",
+"HAINES",
+"KETCHIKAN",
+"PELICAN",
+"SELDOVIA",
+"SITKA",
+"SKAGWAY"
+]
+}

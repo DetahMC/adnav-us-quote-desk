@@ -28,6 +28,7 @@ import { localTable } from './local-tables.js';
 import { texasRate, TX_SOURCE } from './texas.js';
 import { alabamaRate, AL_SOURCE, AL_LOOKUP, alabamaMonth } from './alabama.js';
 import { missouriRate, MO_SOURCE, MO_LOOKUP } from './missouri.js';
+import { alaskaRate, AK_LOOKUP, akSource } from './alaska.js';
 import { illinoisRate, IL_SOURCE } from './illinois.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -350,6 +351,13 @@ async function resolve(addr, date) {
       else { base.officialLookup = MO_LOOKUP; notes.push(`Missouri's rate and boundary file: ${r.ambiguous || r.none}.`); }
     } catch (e) { notes.push(`Missouri's rate and boundary file could not be read (${e.message}).`); }
   }
+  let akBlock = '';
+  if (addr.state === 'AK' && geo?.found && geo.countyFips?.startsWith('02')) {
+    const r = alaskaRate(geo);
+    tried.push('Alaska Remote Seller Sales Tax Commission rate sheet');
+    if (r.block) { akBlock = r.block; base.officialLookup = AK_LOOKUP; }
+    else found.push({ rate: r.rate, precision: 'address', jurisdiction: r.jurisdiction, parts: r.layers.map((l) => ({ kind: 'local', name: l.name, rate: l.rate })), akLayers: r.layers, source: akSource(), official: true });
+  }
   let alUninc = false;
   if (addr.state === 'AL' && geo?.found && geo.countyFips?.startsWith('01')) {
     try {
@@ -399,8 +407,10 @@ async function resolve(addr, date) {
   if (found.length > 1) notes.push(`Two independent sources agree on ${(best.rate * 100).toFixed(3)}%: ${found.map((f) => f.source.split(',')[0]).join(' and ')}.`);
   // Alaska towns and boroughs cap the tax on a single item or sale, each differently (ARSSTC
   // "Tax Caps" sheet), so a rate alone can overcharge. The salesperson enters the amount.
-  if (addr.state === 'AK' && best.rate > 0) return notConfirmed(`The rate here is ${(best.rate * 100).toFixed(3)}%, but Alaska towns limit the tax on a single item or sale and each limit is different. Work out the amount with the ARSSTC rate sheet's "Tax Caps" page and enter it as the tax amount.`, { officialLookup: 'https://arsstc.org/business-sellers/tax-rates/', candidates: found.map((f) => ({ rate: f.rate, source: f.source })) });
+  if (addr.state === 'AK' && akBlock) return notConfirmed(`${akBlock}. Work out the tax from the ARSSTC rate sheet and enter it.`);
+  if (addr.state === 'AK' && best.rate > 0 && !best.akLayers) return notConfirmed(`The rate here is ${(best.rate * 100).toFixed(3)}%, but the Commission's rate sheet could not place the address, and Alaska towns limit the tax on a single item or sale differently. Work out the amount from the ARSSTC rate sheet and enter it.`);
+  const ak = best.akLayers ? { akCaps: best.akLayers } : {};
   // Tennessee taxes only part of an expensive single item locally (TN DOR single article rules).
   const tn = addr.state === 'TN' ? { localLimit: tnLocalLimit(geo), stateRate: 0.07, singleArticleRate: 0.0275, singleArticleFrom: 1600, singleArticleTo: 3200, source: 'Tennessee DOR, Single Article and Special Tax Rates (single_article.pdf)' } : null;
-  return done({ ...best, agreeing: found.length, ...(tn ? { tnSingleArticle: tn } : {}) });
+  return done({ ...best, agreeing: found.length, ...ak, ...(tn ? { tnSingleArticle: tn } : {}) });
 }

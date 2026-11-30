@@ -44,7 +44,7 @@ export function deriveTax(q, cfg) {
   if (r.confirmed === false || typeof r.rate !== 'number') return { status: 'unresolved', note: r.reason || 'the rate could not be confirmed', officialLookup: r.officialLookup || '', candidates: r.candidates || [], suggestion: r.suggestion || '', suggested: r.suggested || null };
   return {
     status: 'calculated', rate: r.rate, jurisdiction: r.jurisdiction, source: r.source, precision: r.precision, checked: r.checked,
-    parts: r.parts || [], floridaSurtax: r.floridaSurtax || 0, tnSingleArticle: r.tnSingleArticle || null, azSingleItem: r.azSingleItem || null, noTax: !!r.noTax,
+    parts: r.parts || [], floridaSurtax: r.floridaSurtax || 0, tnSingleArticle: r.tnSingleArticle || null, azSingleItem: r.azSingleItem || null, akCaps: r.akCaps || null, noTax: !!r.noTax,
     dutiesTaxable,
     ...(r.noTax ? { shippingTaxedAmount: 0, shippingTaxable: false } : shippingPart(q, st)),
   };

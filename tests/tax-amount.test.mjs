@@ -34,3 +34,15 @@ test('Arizona: city tax at the full rate only on the first part of each single i
   const want = Math.round((0.063 * p + 0.028 * 14338 + 0.02 * (p - 14338) + 100 * 0.091) * 100) / 100;
   assert.equal(c.taxConfirmed, want);
 });
+test('Alaska caps: Kenai Peninsula Borough 3% and Homer 4.85%, each only on the first $500 of the sale', () => {
+  const caps = [{ name: 'Kenai Peninsula Borough', rate: 0.03, item: 500, txn: 500 }, { name: 'Homer City', rate: 0.0485, item: 500, txn: 500 }];
+  const c = calculate(q({ status: 'calculated', rate: 0.0785, shippingTaxable: true, dutiesTaxable: true, akCaps: caps }, [{ part: 'CERTUS', qty: 2, desc: '' }]));
+  assert.equal(c.taxConfirmed, Math.round((0.03 * 500 + 0.0485 * 500) * 100) / 100);
+  assert.equal(c.taxRange, null);
+});
+test('Alaska caps: an item-only cap where spreading shipping over the items changes the tax blocks with both amounts', () => {
+  const caps = [{ name: 'Ketchikan Gateway Borough', rate: 0.025, item: 2000, txn: null }];
+  const c = calculate(q({ status: 'calculated', rate: 0.025, shippingTaxable: true, dutiesTaxable: true, akCaps: caps }, [{ part: 'AN-CABLE-M12-ETHERNET', qty: 1, desc: '' }, { part: 'CERTUS', qty: 1, desc: '' }]));
+  assert.ok(c.lines[0].unit < 2000 && c.lines[1].unit > 2000);
+  assert.equal(c.taxConfirmed, null); assert.ok(c.taxRange.low < c.taxRange.high);
+});

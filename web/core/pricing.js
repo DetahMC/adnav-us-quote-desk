@@ -215,6 +215,32 @@ export function calculate(q) {
     const dutyNotInItems = (t.dutiesTaxable === false || q.dutyFree) ? 0 : duties - lines.reduce((a, l) => a + (l.ext || 0) * dutyShare, 0);
     taxConfirmed = round2(itemTax + (ship + Math.max(0, dutyNotInItems)) * t.rate);
   }
+  // Alaska tax caps (ARSSTC rate sheet): each town or borough taxes only the first part of each
+  // item's price and/or of the whole sale. Duties and shipping are part of the price; where an
+  // item cap applies, how they are spread over the items can change the tax, so both ends are
+  // worked out and the quote blocks if they differ (taxRange).
+  let taxRange = null;
+  const ak = t.status === 'calculated' && Array.isArray(t.akCaps) ? t.akCaps : null;
+  if (ak) {
+    const units = []; for (const l of lines) { const qty = l.qty || 0; if (!qty || !l.ext) continue; for (let k = 0; k < qty; k++) units.push(l.ext / qty); }
+    const itemsTotal = units.reduce((a, p) => a + p, 0);
+    const extras = (t.dutiesTaxable === false || q.dutyFree ? 0 : duties) + shipTaxed;
+    let lo = 0; let hi = 0;
+    for (const L of ak) {
+      let baseLo; let baseHi;
+      if (L.item != null) {
+        const capped = units.reduce((a, p) => a + Math.min(p, L.item), 0);
+        const room = units.map((p) => Math.max(0, L.item - p));
+        baseHi = capped + Math.min(extras, room.reduce((a, r) => a + r, 0));
+        baseLo = capped + Math.min(extras, room.length ? Math.min(...room) : 0);
+      } else { baseLo = baseHi = itemsTotal + extras; }
+      if (L.txn != null) { baseLo = Math.min(baseLo, L.txn); baseHi = Math.min(baseHi, L.txn); }
+      lo += L.rate * baseLo; hi += L.rate * baseHi;
+    }
+    lo = round2(lo); hi = round2(hi);
+    taxBase = round2(itemsTotal + extras);
+    if (lo === hi) taxConfirmed = lo; else { taxConfirmed = null; taxRange = { low: lo, high: hi }; }
+  }
   const tax = taxConfirmed ?? 0; // 0 when the standard tax wording is used
   const days = paymentDays(q.paymentTerms);
   const comRate = num(rates.costOfMoneyRate);
@@ -229,7 +255,7 @@ export function calculate(q) {
   const specialApplied = lines.some((l) => l.special !== null);
 
   return {
-    rates, dutyRate, lines, subtotal, duties, tax, taxConfirmed, taxBase, shippingEntered, shippingQuoted,
+    rates, dutyRate, lines, subtotal, duties, tax, taxConfirmed, taxBase, taxRange, shippingEntered, shippingQuoted,
     paymentDays: days, costOfMoney, costOfMoneyRateSet: !!comRate, total, totalDutyFree,
     anyFee, volumeApplied, specialApplied, over1M: total > 1000000,
     validUntil: q.quoteDate ? addDays(q.quoteDate, rates.validityDays) : '',
