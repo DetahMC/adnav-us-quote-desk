@@ -341,7 +341,7 @@ test('[Shipping guide] Every quantity 1 to 30 of every item group packs exactly 
   assert.ok(n >= 150, `${n} rows`);
   // Certus Mini evaluation kits are "Small evaluation kits" in the guide.
   assert.deepEqual(packOrder([{ part: 'CERTUS-MINI-D-EK', qty: 2 }]).boxes.map((x) => [x.box, x.count]), [['Medium', 1]]);
-  const KITS = { Hydrus: 'HYDRUS-300-02', 'Boreas Kit': 'BOREAS-D90-EK', 'Boreas Unit': 'BOREAS-D90', 'Subsonus Evaluation Kit': 'SUBSONUS-EK', 'Subsonus Surface Only Kit': 'SUBSONUS-SURFACE-KIT', 'Subsonus Tag Evaluation Kit': 'SUBSONUS-TAG-EK' };
+  const KITS = { Hydrus: 'HYDRUS-300-02', 'Boreas Kit': 'BOREAS-D90-EK', 'Boreas Unit': 'BOREAS-D90', 'Subsonus Evaluation Kit': 'SUBSONUS-EK', 'Subsonus Surface Only Kit': 'SUBSONUS-SURFACE-KIT', 'Subsonus Tag Evaluation Kit': 'SUBSONUS-TAG-EK', 'GNSS Compass Evaluation Kit': 'GC2-EK-POE' };
   const head = g['Kits & Systems'][0];
   for (const r of g['Kits & Systems'].slice(1)) {
     const b = Object.fromEntries(packOrder([{ part: KITS[r[0]], qty: 1 }]).boxes.map((x) => [x.box, x.count]));

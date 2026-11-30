@@ -70,7 +70,7 @@ export function packOrder(lines) {
     if (g === 'none') continue;
     if (!OVR[String(l.part).toUpperCase()] && !inGuide(l.part)) assumed.push({ part: String(l.part).toUpperCase(), packedAs: groupLabel(g) });
     byGroup[g] = (byGroup[g] || 0) + qty;
-    // A kit whose cables pack with other cables (GNSS Compass evaluation kit).
+    // A group whose boxes also add boxes of another group (none in the guide today).
     const grp = PK.groups[g];
     if (grp && grp.adds) for (const [g2, k] of Object.entries(grp.adds)) byGroup[g2] = (byGroup[g2] || 0) + k * qty;
   }
