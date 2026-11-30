@@ -22,7 +22,6 @@
     "collect": "all",
     "states": ["AL"],
     "dutiesTaxable": true,
-    "shippingTaxable": ["AR", "CT", "DC", "GA", "HI", "IN", "KS", "KY", "MI", "MN", "MS", "NE", "NJ", "NM", "NY", "NC", "ND", "OH", "PA", "RI", "SC", "SD", "TN", "TX", "VT", "WA", "WI", "WV"],
     "confirmedBy": "",
     "confirmedOn": ""
   },

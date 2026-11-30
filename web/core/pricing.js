@@ -173,9 +173,11 @@ export function calculate(q) {
   // (the standard tax wording is used instead).
   const t = q.tax || {};
   let taxConfirmed = null; let taxBase = null;
+  // The part of the shipping line the state taxes (all, none, or what is charged above our cost).
+  const shipTaxed = isFCA ? 0 : Math.min(shippingQuoted, num(t.shippingTaxedAmount) ?? (t.shippingTaxable ? shippingQuoted : 0));
   if (t.status === 'confirmed') taxConfirmed = num(t.amount);
   else if (t.status === 'calculated' && typeof t.rate === 'number') {
-    const other = (t.dutiesTaxable === false ? 0 : duties) + (t.shippingTaxable ? shippingQuoted : 0);
+    const other = (t.dutiesTaxable === false ? 0 : duties) + shipTaxed;
     taxBase = round2(subtotal + other);
     const s = Number(t.floridaSurtax) || 0; // Florida county surtax applies to the first $5,000 of each item only
     const capped = s ? lines.reduce((a, l) => a + Math.min(l.ext || 0, 5000 * (l.qty || 0)), 0) + other : 0;
@@ -192,7 +194,7 @@ export function calculate(q) {
         const p = (l.ext / qty) * (1 + dutyShare);
         itemTax += qty * (tn.stateRate * p + local * Math.min(p, tn.localLimit) + tn.singleArticleRate * Math.min(Math.max(p - tn.singleArticleFrom, 0), tn.singleArticleTo - tn.singleArticleFrom));
       }
-      const ship = t.shippingTaxable ? shippingQuoted : 0;
+      const ship = shipTaxed;
       const dutyNotInItems = (t.dutiesTaxable === false || q.dutyFree) ? 0 : duties - lines.reduce((a, l) => a + (l.ext || 0) * dutyShare, 0);
       taxConfirmed = round2(itemTax + (ship + Math.max(0, dutyNotInItems)) * t.rate);
     }
@@ -209,7 +211,7 @@ export function calculate(q) {
       const p = (l.ext / qty) * (1 + dutyShare);
       itemTax += qty * ((t.rate - az.cityRate) * p + az.cityRate * Math.min(p, az.over) + az.overRate * Math.max(p - az.over, 0));
     }
-    const ship = t.shippingTaxable ? shippingQuoted : 0;
+    const ship = shipTaxed;
     const dutyNotInItems = (t.dutiesTaxable === false || q.dutyFree) ? 0 : duties - lines.reduce((a, l) => a + (l.ext || 0) * dutyShare, 0);
     taxConfirmed = round2(itemTax + (ship + Math.max(0, dutyNotInItems)) * t.rate);
   }

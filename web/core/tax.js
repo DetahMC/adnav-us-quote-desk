@@ -6,13 +6,19 @@
 // A rate that is not confirmed for the street address blocks the quote until
 // the salesperson enters it from the state's own lookup (Sean, 30 Nov).
 import { stateName } from './model.js';
+import { shippingTaxBase } from './shipping-tax.js';
 
 export function collects(cfg, state) {
   const t = (cfg && cfg.tax) || {};
   if (t.collect === 'list') return (t.states || []).includes(state);
   return true;
 }
-export function shippingTaxable(cfg, state) { return ((cfg && cfg.tax && cfg.tax.shippingTaxable) || []).includes(state); }
+// Shipping: each state's own rule, with its citation (web/core/shipping-tax.js). Needs q.shipping
+// worked out first. shippingNeed = a question still open, which blocks the quote (rules.js).
+function shippingPart(q, st) {
+  const b = shippingTaxBase(q, st);
+  return { shippingTaxedAmount: b.need ? 0 : b.amount, shippingTaxable: !b.need && b.amount > 0, shippingNeed: b.need || '', shippingRule: b.summary || '', shippingCite: b.cite || '', shippingUrl: b.url || '', shippingText: b.text || '' };
+}
 
 /** q._taxLookup = {key, result, error, pending}. Returns the q.tax object. */
 export function deriveTax(q, cfg) {
@@ -27,7 +33,7 @@ export function deriveTax(q, cfg) {
   // A combined rate typed in by the salesperson counts only with the official lookup it came from.
   if (m && m.on && has(m.rate) && Number(m.rate) >= 0 && Number(m.rate) < 20) {
     if (!String(m.source || '').trim()) return { status: 'unresolved', note: 'say which official state lookup the rate you typed came from' };
-    return { status: 'calculated', rate: Number(m.rate) / 100, jurisdiction: stateName(st), source: `rate entered by hand from ${m.source}`, precision: 'address', manual: true, dutiesTaxable, shippingTaxable: shippingTaxable(cfg, st), parts: [] };
+    return { status: 'calculated', rate: Number(m.rate) / 100, jurisdiction: stateName(st), source: `rate entered by hand from ${m.source}`, precision: 'address', manual: true, dutiesTaxable, ...shippingPart(q, st), parts: [] };
   }
   const lk = q._taxLookup || {};
   if (lk.pending && !lk.result) return { status: 'unresolved', note: 'looking up the rate', pending: true };
@@ -40,8 +46,6 @@ export function deriveTax(q, cfg) {
     status: 'calculated', rate: r.rate, jurisdiction: r.jurisdiction, source: r.source, precision: r.precision, checked: r.checked,
     parts: r.parts || [], floridaSurtax: r.floridaSurtax || 0, tnSingleArticle: r.tnSingleArticle || null, azSingleItem: r.azSingleItem || null, noTax: !!r.noTax,
     dutiesTaxable,
-    // The state's rule for a separately stated carrier charge, from the address lookup when it gives one.
-    shippingTaxable: typeof r.shipping?.taxable === 'boolean' ? r.shipping.taxable : shippingTaxable(cfg, st),
-    shippingRule: typeof r.shipping?.taxable === 'boolean' ? [r.shipping.summary, r.shipping.citation].filter(Boolean).join(' ') : '',
+    ...(r.noTax ? { shippingTaxedAmount: 0, shippingTaxable: false } : shippingPart(q, st)),
   };
 }

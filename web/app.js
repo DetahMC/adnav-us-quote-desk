@@ -14,6 +14,7 @@ window.NUMBERED_FOLDERS = NUMBERED_FOLDERS;
 import { loadPackaging, packOrder, quotePacking, boxesText, setPackagingOverrides, packagingInfo, guideGroupFor } from './core/packaging.js';
 import { loadLeadTimes, suggestLeadTime, leadTimeSource } from './core/leadtime.js';
 import { deriveTax } from './core/tax.js';
+import { SHIPPING_TAX } from './core/shipping-tax.js';
 import * as store from './core/store.js';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -36,7 +37,7 @@ const STEPS = [
 const stepIndex = (id) => STEPS.findIndex((s) => s.id === id);
 function stepOf(field) {
   const f = String(field || '');
-  if (/^(deliveryTerm|residential|taxExempt)$/.test(f)) return 'delivery';
+  if (/^(deliveryTerm|residential|taxExempt|shipTax|shipOptional|shipCost)$/.test(f)) return 'delivery';
   if (/^(dealType|customer$|customerRef|customerFolder|sfQuote|quoteDate|shipTo|billTo|contact|shipContact|owner|accountManager|request|responseDue|program|dpas)/.test(f)) return 'customer';
   if (/^(lines|line-|leadTime)/.test(f)) return 'items';
   if (/^(shipping|paymentApprover|tax)/.test(f)) return 'delivery';
@@ -343,8 +344,8 @@ function sync() {
   Q.uei = CFG.company.uei || '';
   if (Q.rates.costOfMoneyRate == null && CFG.rates.costOfMoneyRate != null) Q.rates.costOfMoneyRate = CFG.rates.costOfMoneyRate;
   Q.leadTime = ''; // Lead times change, so quotes never state one (Sean, 30 Nov 2026).
-  Q.tax = deriveTax(Q, CFG);
   Q.shipping = deriveShipping();
+  Q.tax = deriveTax(Q, CFG); // after shipping: the shipping rule needs the charge and our cost
 }
 function save() { if (Q && !store.saveQuote(Q)) toast('Could not save on this computer (storage full or blocked). Download the files to keep your work.', 7000); }
 
@@ -421,7 +422,7 @@ async function runFreight(force) {
 function deriveShipping() {
   if (Q.deliveryTerm === 'FCA') return { status: 'confirmed', amount: '', source: 'FCA: customer collects' };
   const m = Q.shippingManual;
-  if (m && m.on) return m.amount !== '' && m.amount != null ? { status: 'confirmed', amount: Number(m.amount), source: m.source || 'figure entered by hand' } : { status: 'unresolved', amount: '', missing: 'enter the shipping figure' };
+  if (m && m.on) return m.amount !== '' && m.amount != null ? { status: 'confirmed', amount: Number(m.amount), source: m.source || 'figure entered by hand', cost: Q.shipCost !== '' && Q.shipCost != null ? Number(Q.shipCost) : '', costSource: 'entered by hand' } : { status: 'unresolved', amount: '', missing: 'enter the shipping figure' };
   const { pack, ev } = packagesNow();
   const badParts = ev.calc.lines.filter((l) => !l.entry).map((l) => l.part);
   if (badParts.length) return { status: 'unresolved', amount: '', missing: `${badParts.join(', ')} ${badParts.length > 1 ? 'are' : 'is'} not on the price list. Fix the part number on the Products step first` };
@@ -436,7 +437,9 @@ function deriveShipping() {
   if (!r.ok) return { status: 'unresolved', amount: '', missing: (r.missing || []).join('; ') || 'FedEx could not rate this shipment' };
   const svc = r.services.find((s) => s.id === Q.shipService) || r.services.find((s) => s.id === r.recommended) || r.services[0];
   const detail = `${r.cartons} box${r.cartons === 1 ? '' : 'es'}: ${money(svc.base ?? svc.amount)} base${svc.surcharges.map((x) => ` + ${x.label} ${money(x.amount)}`).join('')}.`;
-  return { status: 'confirmed', amount: svc.amount, source: `${r.label}, ${svc.name}`, service: svc.id, mode: r.mode, detail, declaredValue: Q.deliveryTerm === 'DAP' };
+  // Our own cost (FedEx account rate) matters where a state taxes only what is charged above cost.
+  const cost = r.mode !== 'list' && typeof svc.accountAmount === 'number' ? svc.accountAmount : (Q.shipCost !== '' && Q.shipCost != null ? Number(Q.shipCost) : '');
+  return { status: 'confirmed', amount: svc.amount, cost, costSource: r.mode !== 'list' && typeof svc.accountAmount === 'number' ? 'FedEx account rate' : cost !== '' ? 'entered by hand' : '', source: `${r.label}, ${svc.name}`, service: svc.id, mode: r.mode, detail, declaredValue: Q.deliveryTerm === 'DAP' };
 }
 
 // ------------------------------------------------------------------ rendering
@@ -726,6 +729,16 @@ function stepDelivery(ev) {
   </div><p class="small muted">${Q.paymentTermsSource ? esc(Q.paymentTermsSource) + '.' : 'Net 30 and 30 days are the policy standard (sections 7 and 10). Change them only if the customer asked.'}</p>${c.paymentDays > 45 && !c.costOfMoneyRateSet ? note('info', 'A cost of money charge applies above Net 45, but Finance has not set the rate yet, so none is added.') : ''}`)}
   ${card('Sales tax', taxHtml(ev), { aside: Q.tax.status === 'calculated' || Q.tax.status === 'confirmed' ? `<b class="subtotal">${money(c.tax)}</b>` : '' })}`;
 }
+// Is the shipping line taxed? The state's own rule, its source, and the one question some states need.
+function shipTaxHtml(t, st) {
+  if (!t.shippingCite) return Q.deliveryTerm === 'FCA' ? '' : `<p class="small muted">${esc(t.shippingRule || '')}</p>`;
+  const yn = (v) => `<button class="${Q.shipOptional === v ? 'on' : ''}" data-action="ship-optional" data-v="${v}">${v === 'yes' ? 'Yes' : 'No'}</button>`;
+  const rule = SHIPPING_TAX[st] || { rule: [] };
+  let h = `<div class="ship-tax"><p class="small"><b>Shipping in ${esc(stateName(st))}:</b> ${esc(t.shippingNeed ? t.shippingText : t.shippingRule)} <a href="${esc(t.shippingUrl)}" target="_blank" rel="noopener" class="muted">${esc(t.shippingCite)}</a></p>`;
+  if (rule.rule.includes('if-optional') && Q.shipping.amount) h += `<div class="q-row plain"><div class="q-text"><b>Could ${esc(Q.customer || 'the customer')} have collected it, or used its own carrier?</b><span>${esc(stateName(st))} does not tax shipping the customer could have avoided. Answer Yes if they could have picked it up or sent their own FedEx or UPS account.</span></div><div class="seg">${yn('no')}${yn('yes')}</div></div>`;
+  if (rule.rule.includes('exempt-to-cost') && Q.shipping.amount && Q.shipping.costSource !== 'FedEx account rate' && !(rule.rule.includes('if-title-first') && Q.deliveryTerm === 'DAP') && !(rule.rule.includes('if-optional') && Q.shipOptional === 'no')) h += `<div class="grid">${field('shipCost', 'What this shipment costs us (USD)', { cls: 'c6', type: 'number', step: '0.01', need: true, hint: `${stateName(st)} taxes only what is charged above our cost. Use the FedEx account rate from fedex.com or the shipping team.` })}</div>`;
+  return h + '</div>';
+}
 function taxHtml(ev) {
   const t = Q.tax; const c = ev.calc; const st = Q.shipTo.state;
   const r = (Q._taxLookup || {}).result;
@@ -738,7 +751,8 @@ function taxHtml(ev) {
   if (Q.taxManual && Q.taxManual.on) {
     body = `<p class="small muted">Enter the combined rate for the delivery address from the state's own rate lookup (the desk works out the amount), or a tax amount Finance gave you. Say where it came from: it goes to BD Operations in the review email.</p>
       <div class="grid">${field('taxManual.rate', 'Combined rate (%)', { cls: 'c3', type: 'number', step: '0.001', ph: 'e.g. 8.25' })}${field('taxManual.amount', 'or tax amount (USD)', { cls: 'c3', type: 'number', step: '0.01' })}${field('taxManual.source', 'Which official lookup, and when', { cls: 'c6', need: true, ph: 'For example: Texas Comptroller rate lookup, 1 Dec 2026' })}</div>`;
-    if (t.status === 'calculated') body += `<p class="small" style="margin:10px 0 4px">Tax on the quote: <b>${money(c.tax)}</b> (${pctTxt(t.rate)} on ${money(c.taxBase)}).</p>`;
+    if (t.status === 'calculated') body += `<p class="small" style="margin:10px 0 4px">Tax on the quote: <b>${money(c.tax)}</b> (${pctTxt(t.rate)} on ${money(c.taxBase)}).</p>`
+    if (t.status === 'calculated') body += shipTaxHtml(t, st);
     body += '<button class="btn link" data-action="tax-auto">Use the automatic rate instead</button>';
   }
   else if (t.status === 'exempt') body = note('ok', `No sales tax on this quote. Keep the exemption certificate in ${esc(Q.customerFolder || Q.customer)}'s SharePoint folder; the filing steps remind you.`);
@@ -746,9 +760,9 @@ function taxHtml(ev) {
   else if (t.pending) body = `<div class="loading-line"><span class="spinner sm"></span> Looking up the rate for ${esc(Q.shipTo.city || 'the address')}…</div>`;
   else if (t.status === 'calculated') {
     body = `<div class="tax-result"><div class="tax-rate"><span class="big">${pctTxt(t.rate)}</span><span class="muted">${esc(t.jurisdiction || stateName(st))}</span></div>
-      <div class="tax-amt"><span class="small muted">Tax on the quote</span><b>${money(c.tax)}</b><span class="small muted">on ${money(c.taxBase)}: equipment${t.dutiesTaxable ? ', duties' : ''}${t.shippingTaxable ? ', shipping' : ''}</span></div></div>
+      <div class="tax-amt"><span class="small muted">Tax on the quote</span><b>${money(c.tax)}</b><span class="small muted">on ${money(c.taxBase)}: equipment${t.dutiesTaxable ? ', duties' : ''}${t.shippingTaxable ? (t.shippingTaxedAmount < Q.shipping.amount ? `, ${money(t.shippingTaxedAmount)} of shipping` : ', shipping') : ''}</span></div></div>
       ${t.parts && t.parts.length > 1 ? `<div class="parts">${t.parts.map((p) => `<span>${esc(p.name)} <b>${pctTxt(p.rate)}</b></span>`).join('')}</div>` : ''}
-      <p class="small muted">Source: ${esc(t.source)}${t.noTax ? '' : t.precision === 'zip' ? ' (rate for the ZIP code)' : ' (rate for the street address)'}, checked ${esc(longDate(t.checked))}.${t.noTax ? '' : ` Shipping is ${t.shippingTaxable ? '' : 'not '}taxed in ${esc(stateName(st))}${t.shippingRule ? `: ${esc(t.shippingRule)}` : ' under the company tax setup'}.`}</p>`;
+      <p class="small muted">Source: ${esc(t.source)}${t.noTax ? '' : t.precision === 'zip' ? ' (rate for the ZIP code)' : ' (rate for the street address)'}, checked ${esc(longDate(t.checked))}.</p>${t.noTax ? '' : shipTaxHtml(t, st)}`;
     if (r && r.notes && r.notes.length) body += r.notes.filter((n) => !/Census Bureau lists ZIP/.test(n)).map((n) => note(/busy|could not/i.test(n) ? 'warn' : 'info', esc(n))).join('');
   } else {
     const link = t.officialLookup ? `<a href="${esc(t.officialLookup)}" target="_blank" rel="noopener">${esc(stateName(st) || 'the state')}'s official rate lookup</a>` : `${esc(stateName(st) || 'the state')}'s tax department rate lookup`;
@@ -1236,6 +1250,7 @@ async function onClick(e) {
     case 'tax-manual': Q.taxManual = { on: true, rate: '', amount: '', source: '' }; save(); rerenderStep(); document.getElementById('f_taxManual_rate')?.focus(); break;
     case 'tax-auto': Q.taxManual = null; save(); rerenderStep(); autoLookups(0); break;
     case 'tax-retry': runTax(true); break;
+    case 'ship-optional': Q.shipOptional = b.dataset.v; save(); rerenderStep(); break;
     case 'exempt': Q.taxExempt = b.dataset.v; Q.taxExemptSource = ''; save(); rememberCustomer(); rerenderStep(); break;
     case 'filing': Q.filing = { ...(Q.filing || {}), [b.dataset.k]: b.dataset.v === 'true' }; save(); rerenderStep(); break;
     case 'save-owner': return saveOwnerProfile();

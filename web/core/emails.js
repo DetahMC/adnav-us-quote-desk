@@ -76,7 +76,7 @@ function linesText(calc) {
 export function taxStatusText(q, calc) {
   switch (q.tax.status) {
     case 'confirmed': return `Entered by hand: ${money(calc.taxConfirmed)}${q.tax.source ? ' (' + q.tax.source + ')' : ''}, shown as its own line.`;
-    case 'calculated': return `${money(calc.taxConfirmed)}, shown as its own line: ${pct(q.tax.rate, 3)} for ${q.tax.jurisdiction || 'the ship-to address'} (${q.tax.source}${q.tax.precision === 'zip' ? ', ZIP-level rate' : ''}) on ${money(calc.taxBase)} of taxable charges (equipment${q.tax.dutiesTaxable === false ? '' : ', duties'}${q.tax.shippingTaxable ? ', shipping' : ''}).`;
+    case 'calculated': return `${money(calc.taxConfirmed)}, shown as its own line: ${pct(q.tax.rate, 3)} for ${q.tax.jurisdiction || 'the ship-to address'} (${q.tax.source}${q.tax.precision === 'zip' ? ', ZIP-level rate' : ''}) on ${money(calc.taxBase)} of taxable charges (equipment${q.tax.dutiesTaxable === false ? '' : ', duties'}${q.tax.shippingTaxable ? (q.tax.shippingTaxedAmount < (q.shipping && q.shipping.amount) ? `, ${money(q.tax.shippingTaxedAmount)} of shipping` : ', shipping') : ''}). ${q.tax.shippingRule || ''}${q.tax.shippingCite ? ` Rule: ${q.tax.shippingCite}.` : ''}`;
     case 'exempt': return `Exempt${q.tax.note ? ': ' + q.tax.note : ''}. No tax line; the quote uses the standard tax wording. The exemption certificate must be on file in the customer's SharePoint folder before shipment.`;
     case 'not-collected': return `Not collected: ${q.tax.note || 'Advanced Navigation Corp. is not registered to collect in the ship-to state'}. The quote uses the standard tax wording.`;
     default: {
