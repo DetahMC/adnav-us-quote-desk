@@ -54,7 +54,6 @@ export function newQuote(settings = {}) {
     leadTime: '',                // never stated on a quote: lead times change
     terms: '',                   // 'standard' | 'agreed' | 'customer': always chosen, never assumed
     standardTermsReason: '',     // why their terms named in the request do not apply
-    shipOptional: '',            // 'yes' | 'no': could the customer have collected it or used its own carrier? (CO, FL, IL, MO shipping tax rule)
     shipCost: '',                // what the shipment costs us, when the FedEx account rate is not available (CA, IL, MA, MI)
     taxExempt: 'no',             // 'yes' only when the customer tells us they are exempt (Sean, 30 Nov 2026)
     evidence: {},                // what their documents say, by source (evidence.js)

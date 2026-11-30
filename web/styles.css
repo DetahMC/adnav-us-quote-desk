@@ -635,3 +635,11 @@ header.top { background: var(--navy); box-shadow: none; }
 .sugg { display: flex; align-items: center; gap: 8px; text-align: left; padding: 9px 12px; border: 0; border-bottom: 1px solid var(--line, #e6eaf0); background: transparent; font: inherit; font-size: 14px; cursor: pointer; color: inherit; }
 .sugg:last-child { border-bottom: 0; }
 .sugg:hover, .sugg:focus-visible { background: var(--hover, #eef3fa); outline: none; }
+
+.tax-facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 8px 0; font-size: 13px; }
+.tax-facts dt { color: var(--muted, #8a97a8); }
+.tax-facts dd { margin: 0; }
+.tax-states { display: grid; gap: 6px; }
+.tax-state summary { display: flex; gap: 10px; align-items: center; cursor: pointer; padding: 6px 0; }
+.tax-state summary .pill { margin-left: auto; }
+@media (max-width: 640px) { .tax-facts { grid-template-columns: 1fr; } }

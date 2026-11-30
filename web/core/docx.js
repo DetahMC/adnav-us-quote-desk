@@ -70,6 +70,7 @@ function position(n) { let i = 0; while ((n = n.previousSibling)) i++; return i;
 function findPara(blocks, re) { return blocks.find((b) => b.localName === 'p' && re.test(text(b))); }
 function allRed(p) { const rs = runs(p).filter((r) => text(r)); return rs.length > 0 && rs.every(isRed); }
 
+export const CPT_OPTIONAL = 'Shipping is optional: you may instead collect the items in Huntsville or use your own carrier account (FCA), and the Shipping line is then removed.';
 export function paymentText(term) {
   if (term === 'Prepay') return 'Payment in advance, before shipment';
   const m = /^Net (\d+)/.exec(term || 'Net 30');
@@ -367,6 +368,9 @@ export function fillTemplate(doc, header, q, ev, opts = {}) {
   for (const p of del) {
     if (!text(p).includes(`[${delKeep}`)) { remove(p); continue; }
     resolveRed(p, (t) => (t.startsWith('[Option') ? undefined : t === '[named place]' ? namedPlace(q) : generic(t)));
+    // The shipping line is optional on a CPT quote; saying so keeps it out of the sales tax
+    // in states that tax only delivery the customer cannot avoid (CO, FL, IL, MO: shipping-tax.js).
+    if (q.deliveryTerm === 'CPT') { const rs = runs(p).filter((r) => text(r)); const last = rs[rs.length - 1]; if (last) setText(last, text(last).replace(/\s*$/, '') + ' ' + CPT_OPTIONAL); }
     replaceInRuns(p, '  ', ' ');
   }
   const acc = findPara(blocks, /^Acceptance\./); if (acc) resolveRed(acc, generic);

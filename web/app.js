@@ -15,6 +15,7 @@ import { loadPackaging, packOrder, quotePacking, boxesText, setPackagingOverride
 import { loadLeadTimes, suggestLeadTime, leadTimeSource } from './core/leadtime.js';
 import { deriveTax } from './core/tax.js';
 import { SHIPPING_TAX } from './core/shipping-tax.js';
+import { TAX_STATES, TAX_GENERAL, taxStateInfo } from './core/tax-states.js';
 import * as store from './core/store.js';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -729,14 +730,29 @@ function stepDelivery(ev) {
   </div><p class="small muted">${Q.paymentTermsSource ? esc(Q.paymentTermsSource) + '.' : 'Net 30 and 30 days are the policy standard (sections 7 and 10). Change them only if the customer asked.'}</p>${c.paymentDays > 45 && !c.costOfMoneyRateSet ? note('info', 'A cost of money charge applies above Net 45, but Finance has not set the rate yet, so none is added.') : ''}`)}
   ${card('Sales tax', taxHtml(ev), { aside: Q.tax.status === 'calculated' || Q.tax.status === 'confirmed' ? `<b class="subtotal">${money(c.tax)}</b>` : '' })}`;
 }
+// What applies in one state: tax or not, where the rate comes from, shipping, special rules.
+const HOW_TXT = { auto: 'Automatic', partly: 'Automatic, except some places', manual: 'Entered by hand from the official lookup', none: 'No sales tax' };
+function stateTaxRows(i, { short = false } = {}) {
+  const sh = i.shipping;
+  const shipTxt = !sh ? (i.how === 'none' ? 'Nothing to tax' : 'Not in the table') : { taxable: 'Taxed', exempt: 'Not taxed (separate line, FedEx straight to the customer)', 'exempt-to-cost': 'Taxed only above our FedEx cost', 'if-optional': 'Not taxed on CPT (the quote offers collection); taxed on DAP' }[sh.rule[sh.rule.length - 1]] || '';
+  const ship = !sh ? shipTxt : sh.rule.includes('if-title-first') ? `Not taxed on CPT${sh.rule.includes('exempt-to-cost') ? ' up to our FedEx cost' : ''}; taxed on DAP` : sh.rule.includes('if-optional') && sh.rule.includes('exempt-to-cost') ? 'CPT: taxed only above our FedEx cost; DAP: taxed' : shipTxt;
+  return `<dl class="tax-facts">
+    <dt>Sales tax</dt><dd>${i.how === 'none' ? esc(i.source) : `${i.stateRate ? `State ${pctTxt(i.stateRate)}` : 'No state tax'}; local: ${esc(i.local)}`}</dd>
+    <dt>Rate on the quote</dt><dd>${esc(HOW_TXT[i.how])}${i.source && i.how !== 'none' ? `: ${esc(i.source)}` : ''}${i.gaps ? `. Blocks for: ${esc(i.gaps)}` : ''}${i.lookup ? ` <a href="${esc(i.lookup)}" target="_blank" rel="noopener">Official lookup</a>` : ''}</dd>
+    <dt>Shipping</dt><dd>${esc(ship)}${sh ? ` <a href="${esc(sh.url)}" target="_blank" rel="noopener" class="muted">${esc(sh.cite)}</a>` : ''}</dd>
+    ${(i.special || []).length && !short ? `<dt>Special rules</dt><dd>${i.special.map(esc).join(' ')}</dd>` : ''}
+  </dl>`;
+}
+function stateTaxHtml(st) {
+  const i = taxStateInfo(st); if (!i) return '';
+  return `<details class="breakdown"><summary>How sales tax works in ${esc(i.name)}</summary>${stateTaxRows(i)}<p class="small muted"><a href="#/settings/tax">Every state</a></p></details>`;
+}
 // Is the shipping line taxed? The state's own rule, its source, and the one question some states need.
 function shipTaxHtml(t, st) {
   if (!t.shippingCite) return Q.deliveryTerm === 'FCA' ? '' : `<p class="small muted">${esc(t.shippingRule || '')}</p>`;
-  const yn = (v) => `<button class="${Q.shipOptional === v ? 'on' : ''}" data-action="ship-optional" data-v="${v}">${v === 'yes' ? 'Yes' : 'No'}</button>`;
   const rule = SHIPPING_TAX[st] || { rule: [] };
   let h = `<div class="ship-tax"><p class="small"><b>Shipping in ${esc(stateName(st))}:</b> ${esc(t.shippingNeed ? t.shippingText : t.shippingRule)} <a href="${esc(t.shippingUrl)}" target="_blank" rel="noopener" class="muted">${esc(t.shippingCite)}</a></p>`;
-  if (rule.rule.includes('if-optional') && Q.shipping.amount) h += `<div class="q-row plain"><div class="q-text"><b>Could ${esc(Q.customer || 'the customer')} have collected it, or used its own carrier?</b><span>${esc(stateName(st))} does not tax shipping the customer could have avoided. Answer Yes if they could have picked it up or sent their own FedEx or UPS account.</span></div><div class="seg">${yn('no')}${yn('yes')}</div></div>`;
-  if (rule.rule.includes('exempt-to-cost') && Q.shipping.amount && Q.shipping.costSource !== 'FedEx account rate' && !(rule.rule.includes('if-title-first') && Q.deliveryTerm === 'DAP') && !(rule.rule.includes('if-optional') && Q.shipOptional === 'no')) h += `<div class="grid">${field('shipCost', 'What this shipment costs us (USD)', { cls: 'c6', type: 'number', step: '0.01', need: true, hint: `${stateName(st)} taxes only what is charged above our cost. Use the FedEx account rate from fedex.com or the shipping team.` })}</div>`;
+  if (rule.rule.includes('exempt-to-cost') && Q.shipping.amount && Q.shipping.costSource !== 'FedEx account rate' && !(rule.rule.includes('if-title-first') && Q.deliveryTerm === 'DAP')) h += `<div class="grid">${field('shipCost', 'What this shipment costs us (USD)', { cls: 'c6', type: 'number', step: '0.01', need: true, hint: `${stateName(st)} taxes only what is charged above our cost. Use the FedEx account rate from fedex.com or the shipping team.` })}</div>`;
   return h + '</div>';
 }
 function taxHtml(ev) {
@@ -772,6 +788,7 @@ function taxHtml(ev) {
     if (SERVER.ok && st && Q.shipTo.zip) body += '<button class="btn" data-action="tax-retry">Check again</button> ';
   }
   if (!(Q.taxManual && Q.taxManual.on) && t.status !== 'exempt') body += ' <button class="btn link" data-action="tax-manual">Enter the rate yourself</button>';
+  if (st) body += stateTaxHtml(st);
   return exemptQ + `<div class="tax-body">${body}</div>`;
 }
 
@@ -1250,7 +1267,6 @@ async function onClick(e) {
     case 'tax-manual': Q.taxManual = { on: true, rate: '', amount: '', source: '' }; save(); rerenderStep(); document.getElementById('f_taxManual_rate')?.focus(); break;
     case 'tax-auto': Q.taxManual = null; save(); rerenderStep(); autoLookups(0); break;
     case 'tax-retry': runTax(true); break;
-    case 'ship-optional': Q.shipOptional = b.dataset.v; save(); rerenderStep(); break;
     case 'exempt': Q.taxExempt = b.dataset.v; Q.taxExemptSource = ''; save(); rememberCustomer(); rerenderStep(); break;
     case 'filing': Q.filing = { ...(Q.filing || {}), [b.dataset.k]: b.dataset.v === 'true' }; save(); rerenderStep(); break;
     case 'save-owner': return saveOwnerProfile();
@@ -1441,7 +1457,9 @@ function setTax() {
   return card('Sales tax', `<p class="lead">Sales tax is added to every quote by default, from the ship-to address. A quote is tax-exempt only when the customer tells us and sends a certificate.</p>
     <label class="check"><input type="checkbox" id="tax-duties" ${t.dutiesTaxable !== false ? 'checked' : ''}> Duties and tariffs are part of the taxable price</label>
     <div class="grid"><div class="f c6"><label for="tax-by">Confirmed by</label><input id="tax-by" value="${esc(t.confirmedBy || '')}" placeholder="Name in Finance"></div><div class="f c6"><label for="tax-on">Confirmed on</label><input id="tax-on" type="date" value="${esc(t.confirmedOn || '')}"></div></div>
-    <div class="row-btns"><span class="grow"></span><button class="btn primary" data-action="set-tax-save">Save</button></div>`);
+    <div class="row-btns"><span class="grow"></span><button class="btn primary" data-action="set-tax-save">Save</button></div>`)
+  + card('Every state', `<ul class="small">${TAX_GENERAL.map((g) => `<li>${esc(g)}</li>`).join('')}</ul>
+    <div class="tax-states">${Object.keys(TAX_STATES).sort((a, b) => TAX_STATES[a].name.localeCompare(TAX_STATES[b].name)).map((k) => { const i = taxStateInfo(k); return `<details class="tax-state"><summary><b>${esc(i.name)}</b><span class="pill ${i.how === 'auto' || i.how === 'none' ? 'ok' : i.how === 'partly' ? 'warn' : 'bad'}">${esc(HOW_TXT[i.how])}</span></summary>${stateTaxRows(i)}</details>`; }).join('')}</div>`, { lead: 'What applies where: whether there is a sales or use tax, where the rate on the quote comes from, whether shipping is taxed, and any rule that changes the amount. Quotes follow this table automatically.' });
 }
 function setShipping() {
   const fuel = CFG.shipping.fuel || [];
