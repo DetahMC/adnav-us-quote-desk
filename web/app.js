@@ -1355,19 +1355,12 @@ function setOwners() {
     ${titleList()}<div class="row-btns"><button class="btn" data-action="set-owner-add">${ICON.plus} Add a person</button><span class="grow"></span><button class="btn primary" data-action="set-owners-save">Save</button></div>`);
 }
 function setTax() {
+  // Sean, 30 Nov: no per-state tick boxes. Which rate applies is the lookup's job, not a setting.
   const t = CFG.tax;
-  const all = Object.keys(US_STATES).filter((s) => !['DE', 'MT', 'NH', 'OR'].includes(s));
-  return card('Where we collect sales tax', `<p class="lead">The desk looks up the rate for every ship-to address automatically. This decides whether Advanced Navigation Corp. charges it.</p>
-    <div class="seg wide"><button class="${t.collect !== 'list' ? 'on' : ''}" data-action="set-tax-collect" data-v="all">Every state with a sales tax</button><button class="${t.collect === 'list' ? 'on' : ''}" data-action="set-tax-collect" data-v="list">Only states we are registered in</button></div>
-    ${t.collect === 'list' ? `<div class="state-grid">${all.map((s) => `<label class="check"><input type="checkbox" data-tax-state="${s}" ${(t.states || []).includes(s) ? 'checked' : ''}> ${esc(US_STATES[s])}</label>`).join('')}</div>` : ''}
-    <div class="sub-head">What is taxed</div>
+  return card('Sales tax', `<p class="lead">Sales tax is added to every quote by default, from the ship-to address. A quote is tax-exempt only when the customer tells us and sends a certificate.</p>
     <label class="check"><input type="checkbox" id="tax-duties" ${t.dutiesTaxable !== false ? 'checked' : ''}> Duties and tariffs are part of the taxable price</label>
-    <p class="small muted">Shipping is taxed in the states ticked below: the general rule for a separately stated delivery charge by common carrier. Untick any state where Finance says otherwise.</p>
-    <div class="state-grid">${all.map((s) => `<label class="check"><input type="checkbox" data-ship-tax="${s}" ${(t.shippingTaxable || []).includes(s) ? 'checked' : ''}> ${esc(US_STATES[s])}</label>`).join('')}</div>
     <div class="grid"><div class="f c6"><label for="tax-by">Confirmed by</label><input id="tax-by" value="${esc(t.confirmedBy || '')}" placeholder="Name in Finance"></div><div class="f c6"><label for="tax-on">Confirmed on</label><input id="tax-on" type="date" value="${esc(t.confirmedOn || '')}"></div></div>
-    ${!t.confirmedBy ? note('warn', 'Finance has not confirmed this setup yet. Quotes still work; this is a reminder.') : ''}
-    <div class="row-btns"><span class="grow"></span><button class="btn primary" data-action="set-tax-save">Save sales tax setup</button></div>`)
-    + card('How the rate is found', `<ol class="steps"><li>States with no sales tax (Delaware, Montana, New Hampshire, Oregon), and states with one rate everywhere, are answered directly.</li><li>California and Washington: the state's own address lookup.</li><li>Every street address is checked with the US Census Bureau, which also catches a wrong ZIP code and gives the county (used for Pennsylvania, Florida and New York City).</li><li>Other states: OpenTaxRate, a free street-level service. Only the street, city, state and ZIP are sent, never the customer or prices.</li><li>If that is busy or cannot place the address: the official Streamlined Sales Tax ZIP tables (24 states), New York's Publication 718 county and city table, and Mississippi's state rate plus Jackson's 1%.</li><li>Shipping: the state's rule for a separately stated FedEx charge comes with the address lookup, with its legal citation. Where it does not, the ticked states above are used.</li><li>If none of these gives the local rate, the salesperson can type the combined rate from the state's own lookup; otherwise the quote shows no amount and says tax is added at invoice.</li></ol>`);
+    <div class="row-btns"><span class="grow"></span><button class="btn primary" data-action="set-tax-save">Save</button></div>`);
 }
 function setShipping() {
   const fuel = CFG.shipping.fuel || [];
@@ -1438,10 +1431,8 @@ async function settingsAction(a, b) {
     case 'set-me': store.setPrefs({ ownerId: b.dataset.id }); renderSettings('owners'); toast('Remembered on this computer.'); break;
     case 'set-owner-add': CFG.owners = [...collectOwners(), { id: '', name: 'New person', title: '', email: '', phone: '', active: true }]; renderSettings('owners'); document.getElementById(`on${CFG.owners.length - 1}`)?.select(); break;
     case 'set-owners-save': if (await saveShared('owners', { value: collectOwners() })) { toast('Account owners saved.'); renderSettings('owners'); } break;
-    case 'set-tax-collect': CFG.tax = { ...CFG.tax, collect: b.dataset.v }; renderSettings('tax'); break;
     case 'set-tax-save': {
-      const v = { ...CFG.tax, shippingTaxable: [...document.querySelectorAll('[data-ship-tax]')].filter((x) => x.checked).map((x) => x.dataset.shipTax), dutiesTaxable: $('#tax-duties').checked, confirmedBy: $('#tax-by').value.trim(), confirmedOn: $('#tax-on').value };
-      if (v.collect === 'list') v.states = [...document.querySelectorAll('[data-tax-state]')].filter((x) => x.checked).map((x) => x.dataset.taxState);
+      const v = { ...CFG.tax, dutiesTaxable: $('#tax-duties').checked, confirmedBy: $('#tax-by').value.trim(), confirmedOn: $('#tax-on').value };
       if (await saveShared('tax', { value: v })) { toast('Sales tax setup saved.'); renderSettings('tax'); }
       break;
     }
