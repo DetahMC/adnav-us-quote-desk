@@ -752,12 +752,12 @@ function stepDelivery(ev) {
   }
   return `
   ${card('How does it get to them?', `<div class="choices">
-      ${choice('CPT', 'We ship it', 'Most quotes. FedEx, charged on the quote. Their risk once it leaves us (CPT).')}
-      ${choice('FCA', 'They collect it', 'Their own carrier account, or they are in Huntsville (FCA).')}
-      ${choice('DAP', 'Delivered to their site', 'Their PO says "FOB Destination", or they ask. Our risk until delivery, insured (DAP).')}
+      ${choice('CPT', 'We ship it', 'Most quotes. We send it by FedEx and charge for it. The customer carries the risk once it leaves us (CPT).')}
+      ${choice('FCA', 'They collect it', 'They use their own carrier account, or they are in Huntsville (FCA).')}
+      ${choice('DAP', 'Delivered to their site', 'Their purchase order says "FOB Destination" or they ask for it. We carry the risk until delivery (DAP), so the shipment is insured for its value.')}
     </div>${Q.deliveryTermSource && term ? `<p class="small muted">${esc(Q.deliveryTermSource)}.</p>` : !term ? '<p class="small muted">Nothing is picked for you: the delivery term decides the shipping charge and who carries the risk in transit.</p>' : ''}
     ${evidenceList(['delivery'], { none: '' })}
-    ${term && term !== 'FCA' ? '<p class="small muted">Rated as a FedEx home delivery, so the charge is never too low.</p>' : ''}`)}
+    ${term && term !== 'FCA' ? '<p class="small muted">Shipping is always rated as a home delivery, with FedEx\'s residential surcharge. A business address may cost slightly less, never more.</p>' : ''}`)}
   ${card('Shipping charge', ship, { aside: term !== 'FCA' && Q.shipping.status === 'confirmed' ? `<b class="subtotal">${money(c.shippingQuoted)}</b>` : '' })}
   ${card('Payment and validity', `<div class="grid">
     ${field('paymentTerms', 'Payment terms', { cls: 'c6', options: PAYMENT_TERMS.map((p) => [p.value, p.label]) })}
