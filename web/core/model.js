@@ -46,6 +46,7 @@ export function newQuote(settings = {}) {
     feeDefault: '',
     feeSetBy: '',
     lines: [],
+    boxesManual: null,           // [{box, count}] when the salesperson corrects the packaging guide's boxes
     shipping: { status: 'unresolved', amount: '', source: '', note: '' }, // 'confirmed' | 'estimate' | 'unresolved'
     tax: { status: 'unresolved', amount: '', source: '', note: '', rate: null }, // 'confirmed' | 'exempt' | 'not-collected' | 'wording' | 'unresolved'
     rates: { ...DEFAULT_RATES, ...(settings.rates || {}) },
@@ -135,7 +136,13 @@ export function deriveNames(q) {
     const re = city ? new RegExp('\\s+' + city.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$', 'i') : null;
     q.customerFolder = re && re.test(q.customer) ? q.customer.replace(re, '').trim() : q.customer;
   }
-  if (!q.division && q.customer) q.division = q.customer;
+  // Filing Guide step 3: the division or site folder sits inside the customer folder, e.g.
+  // "L3Harris ForceX" > "L3Harris ForceX Nashville". Without a site in the name, use the ship-to city
+  // so the path never repeats the customer folder.
+  if (!q.division && q.customer) {
+    const town = city ? city.toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase()) : '';
+    q.division = q.customer !== (q.customerFolder || q.customer) || !town ? q.customer : `${q.customer} ${town}`;
+  }
   if (!q.request) q.request = defaultRequestTitle(q);
   if (!q.requestFolder) q.requestFolder = defaultRequestFolder(q);
   return q;

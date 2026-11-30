@@ -23,6 +23,15 @@ const { chromium } = require('playwright'); const settleTax = require('./tax-hel
   if (await page.$('.deal.on')) errors.push('a deal type was picked for the salesperson');
   await page.click('.deals [data-action="deal"][data-v="defense"]'); await page.waitForTimeout(400);
   await go('items');
+  // The salesperson can correct the boxes for this quote, and go back to the guide's boxes.
+  { await page.click('#pack-card [data-action="boxes-edit"]'); await page.waitForTimeout(600);
+    await page.click('#pack-card [data-action="box-add"]'); await page.waitForTimeout(600);
+    await page.selectOption('#bx_1', 'Large'); await page.waitForTimeout(600); await page.fill('#bn_1', '2'); await page.press('#bn_1', 'Tab'); await page.waitForTimeout(800);
+    const t = (await page.$eval('#pack-card', (e) => e.innerText)).replace(/\s+/g, ' '); console.log('BOXES BY HAND', t.slice(0, 260));
+    if (!/Boxes set by hand/.test(t) || !/The packaging guide gives/.test(t)) errors.push('box editor not shown: ' + t.slice(0, 200));
+    if (!/\d+ × Large|"Large"/.test(t) && (await page.$eval('#bx_1', (e) => e.value)) !== 'Large') errors.push('hand-set box not kept');
+    await page.click('#pack-card [data-action="boxes-auto"]'); await page.waitForTimeout(600);
+    if (/Boxes set by hand/.test(await page.$eval('#pack-card', (e) => e.innerText))) errors.push('could not go back to the guide boxes'); }
   await go('delivery');
   // CPT comes from the Salesforce quote, and says so.
   if (!/Salesforce quote: "CPT/.test(await page.$eval('#step', (e) => e.innerText))) errors.push('delivery term source not shown');
@@ -38,6 +47,7 @@ const { chromium } = require('playwright'); const settleTax = require('./tax-hel
   { const nav = await page.$eval('.step-nav', (e) => e.innerText.replace(/\s+/g, ' ')); const dis = await page.$('.step-nav button[disabled]'); console.log('GATE', nav); if (!dis) errors.push('Continue to send was not locked before filing'); }
   await go('send'); await page.waitForTimeout(800); { const t = await page.$eval('#step', (e) => e.innerText); if (!/Not ready to send yet/.test(t)) errors.push('Send step opened before filing'); } await go('approval'); await page.waitForTimeout(2000);
   await page.click('[data-action="task-open"][data-id="review"]'); await page.waitForTimeout(300); if (await page.$('[data-action="dl"][data-what="review"]')) errors.push('Review email offered before the folders were placed'); await page.click('[data-action="task-open"][data-id="folders"]'); await page.waitForTimeout(300);
+  if (!(await page.$('[data-action="download-zip"][disabled]'))) errors.push('folders download open before the folder question was answered'); await page.click('[data-action="filing"][data-k="newCustomer"][data-v="true"]'); await page.waitForTimeout(500);
   await dl('[data-action="download-zip"].primary', 'zip'); await page.click('[data-action="placed"]'); await page.waitForTimeout(500); await dl('[data-action="dl"][data-what="review"]', 'review');
   const keys = await page.$$eval('[data-appr-by]', (els) => els.map((e) => e.dataset.apprBy));
   for (const k of keys) { { const el = await page.$(`[data-appr-by="${k}"]`); if (await el.evaluate((e) => e.tagName === 'SELECT')) await el.selectOption({ index: 1 }); } await page.click(`[data-action="approve"][data-key="${k}"]`); await page.waitForTimeout(500); }

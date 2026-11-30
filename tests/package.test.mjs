@@ -263,3 +263,14 @@ test('The Attachments line names the bank letter file the customer receives, and
   const st = await z.file('word/settings.xml').async('string');
   assert.match(st, /<w:hideSpellingErrors\/>/); assert.match(st, /<w:hideGrammaticalErrors\/>/);
 });
+
+test('[Filing step 3] the division folder never repeats the customer folder', async () => {
+  const { deriveNames } = await import('../web/core/model.js');
+  const q = { customer: 'Optimum Solutions Engineering LLC', shipTo: { city: 'HUNTSVILLE', state: 'AL' }, lines: [], contact: {} };
+  deriveNames(q);
+  assert.equal(q.customerFolder, 'Optimum Solutions Engineering LLC');
+  assert.equal(q.division, 'Optimum Solutions Engineering LLC Huntsville');
+  const l = { customer: 'Leidos Long Beach', shipTo: { city: 'Long Beach', state: 'MS' }, lines: [], contact: {} };
+  deriveNames(l);
+  assert.deepEqual([l.customerFolder, l.division], ['Leidos', 'Leidos Long Beach']);
+});

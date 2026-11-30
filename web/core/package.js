@@ -6,7 +6,7 @@ import { quoteRef, deriveNames } from './model.js';
 import { fillTemplate, documentText } from './docx.js';
 import { buildCalculatorXlsx } from './xlsx.js';
 import { buildEml, reviewEmail, customerEmail, termsCheckEmail } from './emails.js';
-import { packOrder } from './packaging.js';
+import { quotePacking } from './packaging.js';
 import { money, longDate } from './pricing.js';
 
 export const NUMBERED_FOLDERS = [
@@ -239,7 +239,7 @@ export async function buildPackage(q, env, attachments = {}) {
   let quotePdf = null, pdfError = null;
   if (env.toPdf) { try { quotePdf = await env.toPdf(quoteDocx); } catch (e) { pdfError = String(e.message || e); } }
 
-  const pack = packOrder(ev.calc.lines);
+  const pack = quotePacking(ev.calc.lines.filter((l) => l.entry), q.boxesManual);
   const sfShort = quoteRef(q);
   const ctx = { version, sharepointPath: sharepointPath(q), customerDocs: attachments.customerDocs || [], directory: env.directory || {} };
   const emails = [];

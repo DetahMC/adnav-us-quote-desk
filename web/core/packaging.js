@@ -82,3 +82,21 @@ export function packOrder(lines) {
   const totalWeight = Math.round(boxes.reduce((s, b) => s + b.count * b.weight, 0) * 10) / 10;
   return { boxes, totalBoxes, totalWeight, unknown, notes, assumed, complete: unknown.length === 0 && totalBoxes > 0 };
 }
+
+/**
+ * The packing the quote uses: the guide's boxes, or the boxes the salesperson set by hand
+ * (q.boxesManual = [{box, count}]) when the guide's answer is wrong for this order.
+ * A hand-set list replaces the guide's boxes entirely and keeps the guide's answer in `auto`.
+ */
+export function quotePacking(lines, manual) {
+  const auto = packOrder(lines);
+  if (!Array.isArray(manual) || !PK) return auto;
+  const totals = {};
+  for (const r of manual) { const n = Number(r && r.count); if (PK.boxes[r && r.box] && Number.isInteger(n) && n > 0) totals[r.box] = (totals[r.box] || 0) + n; }
+  const boxes = Object.entries(totals).map(([box, count]) => ({ box, count, dims: PK.boxes[box].dims.join(' x '), dimsCm: PK.boxes[box].dims, weight: PK.boxes[box].weight }));
+  const totalBoxes = boxes.reduce((s, b) => s + b.count, 0);
+  const totalWeight = Math.round(boxes.reduce((s, b) => s + b.count * b.weight, 0) * 10) / 10;
+  return { boxes, totalBoxes, totalWeight, unknown: [], notes: [], assumed: [], manual: true, auto, complete: totalBoxes > 0 };
+}
+/** "2 × Compass Box, 1 × Large" */
+export function boxesText(boxes) { return (boxes || []).map((b) => `${b.count} × ${b.box}`).join(', ') || 'no boxes'; }

@@ -3,7 +3,7 @@
 // otherwise have to know is decided here.
 import { calculate, money, paymentDays, isService, warrantyFamily } from './pricing.js';
 import { evidenceFor } from './evidence.js';
-import { packOrder } from './packaging.js';
+import { packOrder, quotePacking, boxesText } from './packaging.js';
 import { zipState, validZip } from './zipstate.js';
 import { stateName } from './model.js';
 
@@ -126,7 +126,7 @@ export function evaluate(q0) {
     info.push(ex.length ? `Quoted under ${q.customerTermsDoc || "the customer's terms"} with ${ex.length} numbered exception${ex.length > 1 ? 's' : ''}.` : `Quoted under ${q.customerTermsDoc || "the customer's terms"} without exceptions. The review email asks Leah Hess and Alli Martin for the terms check; add any exceptions they raise and the quote updates.`);
     if (ex.some((e) => e.legal)) approvals.push({ who: 'US counsel (Chris Lockwood), through BD Operations', what: 'Exceptions with legal effect' });
   }
-  { const pk = packOrder(calc.lines.filter((l) => l.entry)); if (pk.assumed.length) questions.push({ field: 'lines', text: `Packing for ${pk.assumed.map((x) => x.part).join(', ')} is not in the shipping guide (packed as ${[...new Set(pk.assumed.map((x) => x.packedAs))].join(', ')}). Check it before sending: the shipping charge depends on it.` }); }
+  { const pk = quotePacking(calc.lines.filter((l) => l.entry), q.boxesManual); if (pk.manual) info.push(`Boxes set by hand: ${boxesText(pk.boxes)} (the packaging guide gives ${pk.auto.unknown.length ? 'no answer for ' + pk.auto.unknown.join(', ') : boxesText(pk.auto.boxes)}). The shipping charge uses the boxes set by hand.`); if (pk.manual && !pk.boxes.length && calc.lines.some((l) => l.entry)) blockers.push({ field: 'lines', text: 'Add at least one box, or go back to the packaging guide\'s boxes' }); if (pk.assumed.length) questions.push({ field: 'lines', text: `Packing for ${pk.assumed.map((x) => x.part).join(', ')} is not in the shipping guide (packed as ${[...new Set(pk.assumed.map((x) => x.packedAs))].join(', ')}). Check it before sending: the shipping charge depends on it.` }); }
   if (q.prototype && !q.prototypeProduct) blockers.push({ field: 'prototypeProduct', text: 'Which product is the prototype?' });
   if (q.prototype) approvals.push({ who: 'Australia (run price) and Carlos or Ted (any fee)', what: 'Prototype unit price' });
   if (calc.lines.some((l) => /^CHIMERA-AIR/.test(l.part))) info.push('Chimera Air tariff code is still open (9014.80.40.00 or 9014.20). The quote uses 9014.80.40.00; check it before sending.');

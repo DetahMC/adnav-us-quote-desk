@@ -11,7 +11,7 @@ import { evaluate, contentHash, DEAL_TYPES, dealEvidence } from './core/rules.js
 import { scanText, scanFileName } from './core/evidence.js';
 import { buildPackage, sharepointPath, approvalKey, isApproved, safe, NUMBERED_FOLDERS } from './core/package.js';
 window.NUMBERED_FOLDERS = NUMBERED_FOLDERS;
-import { loadPackaging, packOrder, setPackagingOverrides, packagingInfo, guideGroupFor } from './core/packaging.js';
+import { loadPackaging, packOrder, quotePacking, boxesText, setPackagingOverrides, packagingInfo, guideGroupFor } from './core/packaging.js';
 import { loadLeadTimes, suggestLeadTime, leadTimeSource } from './core/leadtime.js';
 import { deriveTax } from './core/tax.js';
 import * as store from './core/store.js';
@@ -291,7 +291,6 @@ function initQuote(q) {
     q.customerFolder = known.customerFolder || q.customerFolder; q.division = known.division || q.division;
     if (known.taxExempt) { q.taxExempt = known.taxExempt; q.taxExemptNote = known.taxExemptNote || ''; q.taxExemptSource = `Your answer on ${known.lastQuote || 'the last quote'} for this customer`; }
     if (!q.contact.email && known.contact && known.contact.name === q.contact.name) q.contact = { ...q.contact, ...known.contact };
-    q.filing = { ...(q.filing || {}), newCustomer: false };
   }
   for (const l of q.lines) if (l.part && !l.desc) l.desc = catalogDesc(l.part);
   deriveNames(q);
@@ -349,7 +348,7 @@ function save() { if (Q && !store.saveQuote(Q)) toast('Could not save on this co
 
 // ---- automatic lookups (sales tax and freight), debounced
 function taxKeyOf() { const a = Q.shipTo; return JSON.stringify([(a.street || []).join('|'), a.city, a.state, a.zip]); }
-function packagesNow() { const ev = evaluate(Q); return { ev, pack: packOrder(ev.calc.lines.filter((l) => l.entry)) }; }
+function packagesNow() { const ev = evaluate(Q); return { ev, pack: quotePacking(ev.calc.lines.filter((l) => l.entry), Q.boxesManual) }; }
 function freightKeyOf() {
   const { ev, pack } = packagesNow();
   return JSON.stringify([Q.deliveryTerm, Q.shipTo.zip, Q.shipTo.state, true, pack.boxes.map((b) => b.box + b.count), pack.unknown, Q.deliveryTerm === 'DAP' ? ev.calc.subtotal : 0, Q.quoteDate]);
@@ -597,18 +596,31 @@ function packOptions(sel) {
     <optgroup label="Packed together with similar items">${Object.entries(groups).map(([g, d]) => `<option value="${esc(g)}" ${sel === g ? 'selected' : ''}>Same as ${esc(d.label)}</option>`).join('')}</optgroup>
     <option value="none" ${sel === 'none' ? 'selected' : ''}>Nothing to ship (service, licence, warranty, document)</option>`;
 }
+// The salesperson's own boxes for this quote, when the guide's answer is wrong.
+function boxEditorHtml(pack) {
+  const { boxes } = packagingInfo();
+  const rows = Q.boxesManual.map((r, i) => `<div class="grid tight box-row"><div class="f c6"><label for="bx_${i}">Box</label><select id="bx_${i}" data-box-i="${i}">${Object.entries(boxes).map(([b, d]) => `<option value="${esc(b)}" ${r.box === b ? 'selected' : ''}>${esc(boxName(b))} (${d.dims.join(' × ')} cm, ${d.weight} kg packed)</option>`).join('')}</select></div>
+    <div class="f c3"><label for="bn_${i}">How many</label><input id="bn_${i}" type="number" min="1" step="1" inputmode="numeric" value="${esc(r.count)}" data-boxn-i="${i}"></div>
+    <div class="c3 end"><button class="btn link" data-action="box-del" data-i="${i}">Remove</button></div></div>`).join('');
+  const guide = pack.auto.unknown.length ? `The packaging guide has no answer for ${esc(pack.auto.unknown.join(', '))}.` : `The packaging guide gives ${esc(boxesText(pack.auto.boxes.map((b) => ({ ...b, box: boxName(b.box) }))))}.`;
+  return `${note('info', `<b>Boxes set by hand for this quote.</b> ${guide} FedEx is priced from the boxes below, and the review email says they were changed.`)}
+    ${rows || '<p class="small muted">No boxes yet.</p>'}
+    <div class="row-btns"><button class="btn" data-action="box-add">Add a box</button><span class="grow"></span><button class="btn link" data-action="boxes-auto">Use the packaging guide's boxes</button></div>
+    <p class="small muted">About ${pack.totalWeight} kg in total. To change how a product ships on every quote, use Settings, Shipping and packing.</p>`;
+}
 function leadPackHtml(ev) {
   const sg = suggestLeadTime(Q.lines);
-  const pack = packOrder(ev.calc.lines.filter((l) => l.entry));
+  const pack = quotePacking(ev.calc.lines.filter((l) => l.entry), Q.boxesManual);
   const leadAuto = Q.leadTimeAuto !== false;
   const lead = leadAuto
     ? (sg.text ? note('ok', `<b>${esc(sg.text)}</b>, from the Salesforce lead-time report (${esc(leadTimeSource().replace(/^.*last modified /, 'updated '))}): ${sg.perLine.map((x) => `${esc(x.part)} ${x.weeks} weeks${x.estimated ? ` (estimated: ${esc(x.via)})` : ''}`).join(', ')}. <button class="btn link" data-action="lead-manual">Change it</button>`)
       : note('info', 'Add products and the lead time fills in by itself.'))
     : `<div class="grid">${field('leadTime', 'Lead time on the quote', { cls: 'c8', ph: 'For example: 6 weeks after receipt of order' })}<div class="c4 end">${sg.text ? `<button class="btn" data-action="lead-auto">Use the report: ${esc(sg.text)}</button>` : ''}</div></div>`;
+  if (pack.manual) return { lead, packHtml: boxEditorHtml(pack) };
   const packHtml = (pack.unknown.length ? pack.unknown.map((p) => `<div class="unknown-part">${note('warn', `How does <b>${esc(p)}</b> ship? It is not in the packaging guide yet. Choose once and it is remembered for everyone.`)}
       <div class="grid tight"><div class="f c8"><label for="pk_${esc(p)}">Packing for ${esc(p)}</label><select id="pk_${esc(p)}" data-pack-part="${esc(p)}">${packOptions('')}</select></div>
       <div class="c4 end"><button class="btn" data-action="save-pack" data-part="${esc(p)}">Save</button></div></div></div>`).join('') : '')
-    + (pack.boxes.length ? `<div class="boxes">${pack.boxes.map((b) => `<div class="box-chip"><b>${b.count} × ${esc(boxName(b.box))}</b><span>${b.dims} cm · ${b.weight} kg each</span></div>`).join('')}</div><p class="small muted">From the shipping packaging guide. About ${pack.totalWeight} kg in total.</p>${(pack.assumed || []).length ? note('warn', `<b>Not in the shipping guide:</b> ${pack.assumed.map((x) => `${esc(x.part)} (packed as ${esc(x.packedAs)})`).join(', ')}. The shipping charge uses this packing. Check it with whoever packs the order; the review email flags it too.`) : ''}${(pack.notes || []).map((n) => note('info', esc(n))).join('')}` : (!pack.unknown.length ? '<p class="small muted">Nothing to ship for these lines.</p>' : ''));
+    + (pack.boxes.length ? `<div class="boxes">${pack.boxes.map((b) => `<div class="box-chip"><b>${b.count} × ${esc(boxName(b.box))}</b><span>${b.dims} cm · ${b.weight} kg each</span></div>`).join('')}</div><p class="small muted">From the shipping packaging guide. About ${pack.totalWeight} kg in total. <button class="btn link" data-action="boxes-edit">Change the boxes</button></p>${(pack.assumed || []).length ? note('warn', `<b>Not in the shipping guide:</b> ${pack.assumed.map((x) => `${esc(x.part)} (packed as ${esc(x.packedAs)})`).join(', ')}. The shipping charge uses this packing. Check it with whoever packs the order; the review email flags it too.`) : ''}${(pack.notes || []).map((n) => note('info', esc(n))).join('')}` : (!pack.unknown.length ? '<p class="small muted">Nothing to ship for these lines.</p>' : '')) + (pack.unknown.length || !pack.boxes.length ? `<p class="small muted"><button class="btn link" data-action="boxes-edit">Set the boxes by hand for this quote</button></p>` : '');
   return { lead, packHtml };
 }
 const boxName = (b) => (/\b(box|case)$/i.test(b) ? b : `${b} box`);
@@ -840,12 +852,12 @@ function stepApproval(ev) {
   const stale = (Q.approvals || []).filter((a) => a.hash !== h).length;
   const bodies = {
     folders: () => `
-      <div class="q-row plain"><div class="q-text"><b>Does ${esc(Q.customer)} already have a folder in Bids (deal files)?</b><span>${known ? 'We have quoted them before with this desk, so probably yes.' : 'Not sure? Choose Yes. The steps say what to do if it is missing.'}</span></div>
-        <div class="seg"><button class="${f.newCustomer === true ? 'on' : ''}" data-action="filing" data-k="newCustomer" data-v="true">No, new customer</button><button class="${f.newCustomer !== true ? 'on' : ''}" data-action="filing" data-k="newCustomer" data-v="false">Yes</button></div></div>
+      <div class="q-row plain"><div class="q-text"><b>Does ${esc(Q.customerFolder || Q.customer)} have a folder in Bids (deal files) yet?</b><span>${known ? 'You filed a quote for them with this desk before, so it should be there.' : 'Look in Bids (deal files). If there is no folder for them, choose No and the download makes it.'}</span></div>
+        <div class="seg"><button class="${f.newCustomer === false ? 'on' : ''}" data-action="filing" data-k="newCustomer" data-v="false">Yes</button><button class="${f.newCustomer === true ? 'on' : ''}" data-action="filing" data-k="newCustomer" data-v="true">No</button></div></div>
       <div class="q-row plain"><div class="q-text"><b>Is this a new version of a quote already filed?</b><span>For example, the customer changed the quantity.</span></div>
         <div class="seg"><button class="${!f.revision ? 'on' : ''}" data-action="filing" data-k="revision" data-v="false">No</button><button class="${f.revision ? 'on' : ''}" data-action="filing" data-k="revision" data-v="true">Yes</button></div></div>
       <ol class="do">
-        <li class="${(Q.done || {}).foldersZip === h ? 'did' : ''}"><b>Download the folders.</b> Every folder below is already made, named and filled.<div class="row-btns"><button class="btn ${(Q.done || {}).foldersZip === h ? '' : 'primary'}" data-action="download-zip" data-task="foldersZip">${ICON.download} ${(Q.done || {}).foldersZip === h ? 'Download again' : 'Download the folders (.zip)'}</button></div></li>
+        <li class="${(Q.done || {}).foldersZip === h ? 'did' : ''}"><b>Download the folders.</b> Every folder below is already made, named and filled.<div class="row-btns"><button class="btn ${(Q.done || {}).foldersZip === h ? '' : 'primary'}" data-action="download-zip" data-task="foldersZip" ${f.newCustomer == null && !f.revision ? 'disabled title="Answer the folder question first"' : ''}>${ICON.download} ${(Q.done || {}).foldersZip === h ? 'Download again' : 'Download the folders (.zip)'}</button></div></li>
         <li><b>Unzip it and drag the folders into SharePoint</b> at <span class="mono">${esc(sharepointPath(Q))}</span>. The map below shows what lands where.</li>
         <li><b>Confirm they are there.</b><div class="row-btns"><button class="btn ${(Q.done || {}).foldersZip === h ? 'primary' : ''}" data-action="placed" ${(Q.done || {}).foldersZip === h ? '' : 'disabled title="Download the folders first"'}>${ICON.check} They are in SharePoint</button></div></li></ol>
       <div class="sub-head">What lands where</div>
@@ -1083,7 +1095,7 @@ function onInput(e) {
     const mem = customerMemory(el.value);
     if (mem && Q.source !== 'salesforce' && !Q.shipTo.zip) {
       Object.assign(Q, clone({ contact: mem.contact, billTo: mem.billTo, shipTo: mem.shipTo, customerFolder: mem.customerFolder, division: mem.division }));
-      Q.taxExempt = mem.taxExempt || ''; Q.taxExemptNote = mem.taxExemptNote || ''; Q.filing = { ...(Q.filing || {}), newCustomer: false };
+      Q.taxExempt = mem.taxExempt || ''; Q.taxExemptNote = mem.taxExemptNote || '';
       Q.billSame = JSON.stringify(Q.billTo) === JSON.stringify(Q.shipTo);
       toast(`Filled in ${mem.customer}'s details from the last quote.`);
       rerenderStep(); autoLookups(300); return;
@@ -1101,6 +1113,8 @@ function onChange(e) {
   if (!Q) return;
   if (el.dataset.action === 'bill-same') { Q.billSame = el.checked; if (el.checked) Q.billTo = clone(Q.shipTo); save(); return rerenderStep(); }
   if (el.dataset.action === 'set-terms') { Q.terms = el.value; (Q.answered ||= {}).terms = true; save(); return rerenderStep(); }
+  if (el.dataset.boxI != null) { Q.boxesManual[Number(el.dataset.boxI)].box = el.value; save(); rerenderStep(); return autoLookups(0); }
+  if (el.dataset.boxnI != null) { Q.boxesManual[Number(el.dataset.boxnI)].count = el.value === '' ? '' : Number(el.value); save(); rerenderStep(); return autoLookups(0); }
   if (el.dataset.action === 'svc') { Q.shipService = el.value; save(); return rerenderStep(); }
   if (el.dataset.action === 'issued') { Q.issuedAt = el.checked ? new Date().toISOString() : ''; save(); return rerenderStep(); }
   const path = el.dataset.path; if (!path) return;
@@ -1186,6 +1200,10 @@ async function onClick(e) {
     case 'add-owner': return addOwner();
     case 'use-part': { const ln = Q.lines.find((x) => x.part === b.dataset.from); if (ln) { ln.part = b.dataset.part; ln.desc = catalogDesc(ln.part) || ''; delete ln.suggest; } autoNames(); sync(); save(); rerenderStep(); autoLookups(0); break; }
     case 'save-pack': return savePacking(b.dataset.part);
+    case 'boxes-edit': { const { pack } = packagesNow(); Q.boxesManual = pack.boxes.length ? pack.boxes.map((x) => ({ box: x.box, count: x.count })) : [{ box: Object.keys(packagingInfo().boxes)[0], count: 1 }]; save(); rerenderStep(); autoLookups(0); break; }
+    case 'boxes-auto': Q.boxesManual = null; save(); rerenderStep(); autoLookups(0); break;
+    case 'box-add': Q.boxesManual.push({ box: Object.keys(packagingInfo().boxes)[0], count: 1 }); save(); rerenderStep(); autoLookups(0); break;
+    case 'box-del': Q.boxesManual.splice(Number(b.dataset.i), 1); save(); rerenderStep(); autoLookups(0); break;
     case 'approve': return recordApproval(b.dataset.key);
     case 'unapprove': Q.approvals = (Q.approvals || []).filter((x) => x.key !== b.dataset.key); save(); rerenderStep(); break;
     case 'download-zip': if (!evaluate(Q).ready) { toast('Finish the quote first: the Review step lists what is open.'); break; } await withBuild(b, (out) => download(out.zipBytes, out.zipName, 'application/zip'));

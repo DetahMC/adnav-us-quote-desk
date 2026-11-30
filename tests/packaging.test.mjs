@@ -26,3 +26,15 @@ test('packing follows the guide', () => {
   assert.deepEqual(packOrder([{ part: 'GC2-EK-POE', qty: 1 }]).assumed, []);
   assert.deepEqual(boxes([{ part: 'WARRANTY-2YR-CERTUS', qty: 1 }]), {});
 });
+
+test('boxes set by hand replace the guide boxes and keep the guide answer', async () => {
+  const { quotePacking, boxesText } = await import('../web/core/packaging.js');
+  const auto = quotePacking([{ part: 'GC2-EK-POE', qty: 2 }], null);
+  assert.equal(auto.manual, undefined);
+  const m = quotePacking([{ part: 'GC2-EK-POE', qty: 2 }], [{ box: 'Large', count: 1 }, { box: 'Large', count: '2' }, { box: 'No such box', count: 3 }, { box: 'Large', count: 0 }]);
+  assert.equal(m.manual, true);
+  assert.deepEqual(m.boxes.map((b) => [b.box, b.count]), [['Large', 3]]);
+  assert.equal(boxesText(m.auto.boxes), boxesText(auto.boxes));
+  assert.deepEqual(m.unknown, []);
+  assert.equal(quotePacking([{ part: 'GC2-EK-POE', qty: 1 }], []).complete, false);
+});
