@@ -455,7 +455,7 @@ function renderQuote() {
     <nav class="stepper" id="stepper" aria-label="Quote steps">${stepperHtml(ev)}</nav>
     <div class="layout">
       <div class="main"><div id="step" class="step">${stepHtml(ev)}</div>
-        <div class="step-nav">${i > 0 ? `<a class="btn" href="#/q/${Q.id}/${STEPS[i - 1].id}">${ICON.left} Back</a>` : '<a class="btn ghost" href="#/">All quotes</a>'}<span class="grow"></span>${i < STEPS.length - 1 ? continueBtn(STEPS[i + 1], ev) : '<a class="btn" href="#/">All quotes</a>'}</div>
+        <div class="step-nav" id="step-nav">${stepNavHtml(i, ev)}</div>
       </div>
       <aside class="side" id="side">${sideHtml(ev)}</aside>
     </div></div>`;
@@ -470,6 +470,9 @@ function gateFor(id, ev) {
     if (t) return { folders: 'First put the files in SharePoint (step 1 above)', review: 'First download the review email and send it (step 2 above)', approvals: 'First record every approval (step 3 above)' }[t.id];
   }
   return '';
+}
+function stepNavHtml(i, ev) {
+  return `${i > 0 ? `<a class="btn" href="#/q/${Q.id}/${STEPS[i - 1].id}">${ICON.left} Back</a>` : '<a class="btn ghost" href="#/">All quotes</a>'}<span class="grow"></span>${i < STEPS.length - 1 ? continueBtn(STEPS[i + 1], ev) : '<a class="btn" href="#/">All quotes</a>'}`;
 }
 function continueBtn(next, ev) {
   const why = gateFor(next.id, ev);
@@ -711,7 +714,7 @@ function stepDelivery(ev) {
         <details class="breakdown"><summary>How this was worked out</summary><ul>${(r.packages || []).map((p) => `<li>${p.count} × ${esc(boxName(p.name))}, ${p.inches.join(' × ')} in, ${p.actualLb} lb actual, ${p.dimLb} lb dimensional: billed at ${p.billableLb} lb each</li>`).join('')}
           <li>${esc(sh.detail || '')}</li>${(r.notes || []).map((n) => `<li>${esc(n)}</li>`).join('')}${r.mode === 'list' && r.rateFile ? `<li>FedEx standard list rates ${esc(longDate(r.rateFile.effective))} to ${esc(longDate(r.rateFile.through))}; fuel surcharge for the week of ${esc(longDate((r.fuelWeek || [])[0] || ''))}.</li>` : ''}</ul></details>
         <p class="small muted">${r.mode === 'list' ? 'FedEx published list rate, worked out from FedEx\'s 2026 rate tables for these boxes (checked to the cent against FedEx\'s own answer).' : `FedEx\'s own published rate for these boxes, from the FedEx account. Our account pays less (${money((r.services.find((s) => s.id === Q.shipping.service) || r.services[0]).accountAmount)}); the quote charges the published rate.`}</p>`;
-    } else ship = note('warn', r && r.oversize ? `This order needs a quote from FedEx: ${esc(sh.missing)}.` : `Shipping could not be worked out: ${esc(sh.missing || 'unknown reason')}.`) + (fl.error || (r && !r.ok && !r.oversize) ? '<button class="btn" data-action="freight-retry">Try again</button> ' : '');
+    } else ship = note('warn', r && r.oversize ? `This order needs a quote from FedEx: ${esc(sh.missing)}.` : sh.pending ? 'Getting the FedEx price now.' : `Shipping could not be worked out: ${esc(sh.missing || 'unknown reason')}.`) + (fl.error || (r && !r.ok && !r.oversize) ? '<button class="btn" data-action="freight-retry">Try again</button> ' : '');
     ship += ' <button class="btn link" data-action="ship-manual">Use a different figure</button>';
   }
   return `
@@ -1111,6 +1114,8 @@ function rerenderStep(ev) {
   sync();
   ev = ev || evaluate(Q);
   el.innerHTML = stepHtml(ev);
+  // The Continue button sits outside the step: refresh it too, so a finished task unlocks it at once.
+  const nav = $('#step-nav'); if (nav) nav.innerHTML = stepNavHtml(stepIndex(STEP), ev);
   window.scrollTo(0, y);
   if (a) { const n = document.getElementById(a); if (n) { n.focus({ preventScroll: true }); if (n.setSelectionRange && /^(text|search|tel|email)$/.test(n.type)) { const l = n.value.length; try { n.setSelectionRange(l, l); } catch { /* ignore */ } } } }
   afterStep();
@@ -1283,7 +1288,7 @@ async function onClick(e) {
       if (b.dataset.task) { (Q.done ||= {})[b.dataset.task] = contentHash(Q); save(); rerenderStep(); toast('Downloaded. Unzip it, drag the folders into SharePoint, then confirm.', 6000); }
       break;
     case 'placed': if ((Q.done || {}).foldersZip !== contentHash(Q)) { toast('Download the folders first.'); break; } markDone('folders'); break;
-    case 'use-street': { const st = Q.shipTo.street || []; const i = Math.max(0, st.findIndex((x) => /^\d/.test(String(x || '').trim()))); st[i] = b.dataset.street; Q.shipTo.street = st; if (b.dataset.city) Q.shipTo.city = b.dataset.city; if (b.dataset.zip) Q.shipTo.zip = b.dataset.zip; save(); sync(); refresh(); runTax(true); break; }
+    case 'use-street': { const st = Q.shipTo.street || []; const i = Math.max(0, st.findIndex((x) => /^\d/.test(String(x || '').trim()))); st[i] = b.dataset.street; Q.shipTo.street = st; if (b.dataset.city) Q.shipTo.city = b.dataset.city; if (b.dataset.zip) Q.shipTo.zip = b.dataset.zip; if (Q.billSame !== false) Q.billTo = clone(Q.shipTo); save(); sync(); refresh(); runTax(true); break; }
     case 'task-open': Q._open = b.getAttribute('aria-expanded') === 'true' ? 'none' : b.dataset.id; rerenderStep(); break;
     case 'dl': if (['review', 'customer', 'folder07'].includes(b.dataset.what) && !evaluate(Q).ready) { toast('Finish the quote first: the Review step lists what is open.'); break; }
       if (b.dataset.what === 'review' && !finishTasks(evaluate(Q))[0].done) { toast('Put the files in SharePoint first (step 1).'); break; }

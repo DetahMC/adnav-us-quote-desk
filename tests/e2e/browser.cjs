@@ -40,7 +40,9 @@ const { chromium } = require('playwright'); const settleTax = require('./tax-hel
   await page.click('label.choice:has(input[data-action="set-terms"][value="standard"])'); await page.waitForTimeout(300);
   for (const k of ['flowdownsOn', 'dutyFree']) { await page.click(`[data-action="yn"][data-k="${k}"][data-v="no"]`); await page.waitForTimeout(300); }
   await go('review'); await page.waitForTimeout(4000); await page.screenshot({ path: `${out}/review.png`, fullPage: true });
-  { const st = await page.$eval('#step', (e) => e.innerText.replace(/\s+/g, ' ').slice(0, 300)); console.log('REVIEW', st); if (!/The quote is complete/.test(st)) errors.push('Leidos quote not complete: ' + st); }
+  { const st = await page.$eval('#step', (e) => e.innerText.replace(/\s+/g, ' ').slice(0, 300)); console.log('REVIEW', st); if (!/The quote is complete/.test(st)) errors.push('Leidos quote not complete: ' + st);
+    // The Census correction of the ZIP must reach the billing address too (billing = shipping is on).
+    if (/39532/.test(await page.$eval('#step', (e) => e.innerText))) errors.push('billing address kept the old ZIP 39532 after the Census correction'); }
   await dl('[data-action="dl"][data-what="docx"]', 'docx'); await dl('[data-action="dl"][data-what="xlsx"]', 'xlsx'); await dl('[data-action="dl"][data-what="pdf"]', 'pdf');
   await go('approval'); await page.waitForTimeout(2500);
   // Steven, 30 Nov: Send stays locked until the folders are in SharePoint, the review email is out and approvals are in.
@@ -52,6 +54,8 @@ const { chromium } = require('playwright'); const settleTax = require('./tax-hel
   const keys = await page.$$eval('[data-appr-by]', (els) => els.map((e) => e.dataset.apprBy));
   for (const k of keys) { { const el = await page.$(`[data-appr-by="${k}"]`); if (await el.evaluate((e) => e.tagName === 'SELECT')) await el.selectOption({ index: 1 }); } await page.click(`[data-action="approve"][data-key="${k}"]`); await page.waitForTimeout(500); }
   await page.screenshot({ path: `${out}/approved.png`, fullPage: true });
+  // Once every approval task is done, Continue to send unlocks without leaving the page.
+  if (await page.$('.step-nav button[disabled]')) errors.push('Continue to send still locked after every approval task was done');
   await go('send'); await page.waitForTimeout(2000); await page.screenshot({ path: `${out}/send.png`, fullPage: true });
   console.log('SEND', (await page.$eval('#step', (e) => e.innerText)).replace(/\s+/g, ' ').slice(0, 600));
   // One task at a time: the customer email task closes once its email is downloaded.

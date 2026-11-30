@@ -96,7 +96,7 @@ export function evaluate(q0) {
     if (!q.shipTo.zip) blockers.push({ field: 'shipTo', text: 'Ship-to ZIP code' });
     else if (!validZip(q.shipTo.zip)) blockers.push({ field: 'shipTo', text: `Ship-to ZIP code "${q.shipTo.zip}" should be 5 digits` });
     else if (q.shipTo.state && zipState(q.shipTo.zip) && zipState(q.shipTo.zip) !== q.shipTo.state) questions.push({ field: 'shipTo', text: `Ship-to ZIP ${q.shipTo.zip} is a ${stateName(zipState(q.shipTo.zip))} ZIP, but the state is ${stateName(q.shipTo.state)}. Check the ZIP and the state: tax and shipping depend on them.` });
-    if (q.deliveryTerm && q.shipping.status !== 'confirmed') blockers.push({ field: 'shipping', text: q.shipping.missing ? `Shipping could not be worked out: ${q.shipping.missing}` : 'Shipping charge, Huntsville to customer' });
+    if (q.deliveryTerm && q.shipping.status !== 'confirmed') blockers.push({ field: 'shipping', text: q.shipping.pending ? 'Shipping charge: getting the FedEx price now' : q.shipping.missing ? `Shipping could not be worked out: ${q.shipping.missing}` : 'Shipping charge, Huntsville to customer' });
   }
   const days = paymentDays(q.paymentTerms);
   if (days > 45) approvals.push({ who: 'Troy Spier, Mike Cohen, Ted Evans, Carlos Aguirre or Chuck Matheny', what: `Payment terms of ${q.paymentTerms}`, field: 'paymentApprover', have: q.paymentApprover });
