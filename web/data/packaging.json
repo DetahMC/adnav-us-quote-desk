@@ -1,5 +1,5 @@
 {
- "source": "Shipping_Packaging_Guide.xlsx (last updated 2026-11-28)",
+ "source": "Shipping_Packaging_Guide.xlsx (last updated 2026-11-30)",
  "boxes": {
   "Small": {
    "dims": [
@@ -220,7 +220,7 @@
    }
   },
   "compass-ek": {
-   "label": "GNSS Compass evaluation kit",
+   "label": "GNSS Compass Evaluation Kit",
    "perUnit": {
     "Compass Box": 1
    }

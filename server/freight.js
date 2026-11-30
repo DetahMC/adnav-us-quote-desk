@@ -162,6 +162,6 @@ export async function freightQuote(input) {
     return { id, name: express ? 'FedEx 2Day' : residential ? 'FedEx Home Delivery' : 'FedEx Ground', amount, base, surcharges: sur, transit: express ? '2 business days' : `about ${GROUND_DAYS[zone]} business day${GROUND_DAYS[zone] > 1 ? 's' : ''} (zone ${zone})` };
   };
   const services = [service(false), service(true)];
-  notes.push(`Published FedEx list rate for ${cartons} box${cartons === 1 ? '' : 'es'} from Huntsville (35824) to ${zip}, zone ${zone}, ship date ${day}. Rated as a home delivery. The company's FedEx account pays less.`);
+  notes.push(`Published FedEx list rate for ${cartons} box${cartons === 1 ? '' : 'es'} from Huntsville (35824) to ${zip}, zone ${zone}, ship date ${day}. Rated as a home delivery.`);
   return { ok: true, mode: 'list', label: 'FedEx published list rate', services, recommended: services[0].id, zone, packages: pk, cartons, notes, missing: [], fuelWeek: fuel.slice(0, 2), sources: SOURCES, rateFile: { effective: DATA.effective, through: DATA.through } };
 }
