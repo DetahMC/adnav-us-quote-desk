@@ -469,7 +469,9 @@ function deriveShipping() {
   const r = fl.result;
   if (!r.ok) return { status: 'unresolved', amount: '', missing: (r.missing || []).join('; ') || 'FedEx could not rate this shipment' };
   const svc = r.services.find((s) => s.id === Q.shipService) || r.services.find((s) => s.id === r.recommended) || r.services[0];
-  const detail = `${r.cartons} box${r.cartons === 1 ? '' : 'es'}: ${money(svc.base ?? svc.amount)} base${svc.surcharges.map((x) => ` + ${x.label} ${money(x.amount)}`).join('')}.`;
+  // The breakdown is shown only when its parts add up to the charge on the quote (FedEx's live breakdown is for the account rate, which the quote never charges).
+  const parts = (svc.base ?? 0) + (svc.surcharges || []).reduce((t, x) => t + x.amount, 0);
+  const detail = svc.base != null && Math.abs(parts - svc.amount) < 0.01 ? `${r.cartons} box${r.cartons === 1 ? '' : 'es'}: ${money(svc.base)} base${svc.surcharges.map((x) => ` + ${x.label} ${money(x.amount)}`).join('')}.` : `${r.cartons} box${r.cartons === 1 ? '' : 'es'}, FedEx published rate ${money(svc.amount)}.`;
   // Our own cost (FedEx account rate) matters where a state taxes only what is charged above cost.
   const cost = r.mode !== 'list' && typeof svc.accountAmount === 'number' ? svc.accountAmount : (Q.shipCost !== '' && Q.shipCost != null ? Number(Q.shipCost) : '');
   return { status: 'confirmed', amount: svc.amount, cost, costSource: r.mode !== 'list' && typeof svc.accountAmount === 'number' ? 'FedEx account rate' : cost !== '' ? 'entered by hand' : '', source: `${r.label}, ${svc.name}`, service: svc.id, mode: r.mode, detail, declaredValue: Q.deliveryTerm === 'DAP' };
