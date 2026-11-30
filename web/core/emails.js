@@ -33,6 +33,14 @@ function qp(s) { // quoted-printable body, UTF-8
 }
 
 /** attachments: [{name, mime, bytes}] */
+/** "Contact: …", plus the ship-to contact when a different person receives the goods. */
+function contactsText(q) {
+  const one = (c) => [c.name, c.title, c.email, c.phone].filter(Boolean).join(', ');
+  const sc = q.shipContact || {};
+  const other = q.billSame === false && sc.name && sc.name.trim() !== String(q.contact.name || '').trim();
+  return other ? `Bill-to contact: ${one(q.contact) || 'not stated'}. Ship-to contact: ${one(sc)}.` : `Contact: ${one(q.contact) || 'not stated'}.`;
+}
+
 export function buildEml({ to = '', cc = '', subject, text, html, attachments = [] }) {
   const boundary = '----=_QD_' + Math.random().toString(36).slice(2);
   const alt = '----=_QDA_' + Math.random().toString(36).slice(2);
@@ -122,7 +130,7 @@ export function reviewEmail(q, ev, ctx) {
     ...((ev.overrides || []).length ? ['PLEASE CONFIRM FIRST:', ...ev.overrides.map((o) => '  - ' + o), ''] : []),
     `Deal type: ${q.dealType === 'commercial' ? 'Commercial' : 'Defense'}, chosen by ${(q.accountManager && q.accountManager.name) || 'the salesperson'}. ${dealWording(ev)}`,
     '',
-    `1. ${q.dealType === 'commercial' ? 'Commercial' : q.dealType === 'defense' ? 'Defense' : ''} customer: ${q.customer}${q.division && q.division !== q.customer ? ', ' + q.division : ''}. Contact: ${[q.contact.name, q.contact.title, q.contact.email, q.contact.phone].filter(Boolean).join(', ') || 'not stated'}. ${q.sfQuote ? 'Salesforce quote ' + q.sfQuote + '.' : `No Salesforce quote yet (policy asks for one on every offer); the quote goes out as ${quoteRef(q)} until one is created.`}`,
+    `1. ${q.dealType === 'commercial' ? 'Commercial' : q.dealType === 'defense' ? 'Defense' : ''} customer: ${q.customer}${q.division && q.division !== q.customer ? ', ' + q.division : ''}. ${contactsText(q)} ${q.sfQuote ? 'Salesforce quote ' + q.sfQuote + '.' : `No Salesforce quote yet (policy asks for one on every offer); the quote goes out as ${quoteRef(q)} until one is created.`}`,
     `2. Request: ${q.request || 'not stated'}${q.customerRef ? ' (customer reference ' + q.customerRef + ')' : ''}. Answer needed by: ${q.responseDue ? longDate(q.responseDue) : 'not stated'}.`,
     `3. Customer documents: ${[docs.length ? docs.join(', ') + ' (in folder 03)' : 'none attached', q.terms === 'customer' ? `their terms: ${q.customerTermsDoc || 'named in the request'} (please run the terms check, Leah Hess and Alli Martin: ${(q.exceptions || []).filter((e) => e.clause).length ? `${(q.exceptions || []).filter((e) => e.clause).length} exception(s) already in the quote` : 'quoted without exceptions so far'})` : q.terms === 'agreed' ? `agreed terms: ${q.agreedTerms}` : 'no customer terms', q.flowdowns ? `flowdowns: ${q.flowdowns.replace(/\.$/, '')}` : 'no flowdowns'].join('; ')}.`,
     `4. Items:\n${linesText(c)}\n  Ship to: ${addressLines(q.shipTo).join(', ')}. Delivery: ${deliveryHeader(q)}. Payment: ${paymentText(q.paymentTerms)}.`,
@@ -186,7 +194,7 @@ export function termsCheckEmail(q, ctx = {}) {
     '',
     `Please run a terms check (Leah Hess and Alli Martin) on ${q.customer}'s terms before this quote goes out: ${q.customerTermsDoc || 'their terms, attached'}.`,
     '',
-    `1. ${q.dealType === 'commercial' ? 'Commercial' : q.dealType === 'defense' ? 'Defense' : ''} customer: ${q.customer}${q.division && q.division !== q.customer ? ', ' + q.division : ''}. Contact: ${[q.contact.name, q.contact.title, q.contact.email, q.contact.phone].filter(Boolean).join(', ') || 'not stated'}.${q.sfQuote ? ' Salesforce quote ' + q.sfQuote + '.' : ''}`,
+    `1. ${q.dealType === 'commercial' ? 'Commercial' : q.dealType === 'defense' ? 'Defense' : ''} customer: ${q.customer}${q.division && q.division !== q.customer ? ', ' + q.division : ''}. ${contactsText(q)}${q.sfQuote ? ' Salesforce quote ' + q.sfQuote + '.' : ''}`,
     `2. Request: ${q.request || quoteRef(q)}${q.customerRef ? ' (their reference ' + q.customerRef + ')' : ''}. Answer needed by: ${q.responseDue ? longDate(q.responseDue) : 'not stated'}.`,
     `3. Their documents: ${docs.length ? docs.join(', ') + ' (attached, and in folder 03)' : 'attached'}.${q.flowdowns ? ' Flowdowns: ' + q.flowdowns.replace(/\.$/, '') + '.' : ''}`,
     `4. Items:\n${lines || '  (to follow)'}\n  Ship to: ${addressLines(q.shipTo).join(', ') || 'not stated'}. Delivery: ${deliveryHeader(q)}. Payment: ${paymentText(q.paymentTerms)}.`,

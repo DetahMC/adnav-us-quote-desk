@@ -26,9 +26,9 @@ test('Montana is confirmed at 0 and says why (resort taxes are for businesses in
   assert.equal(r.confirmed, true); assert.equal(r.rate, 0); assert.match(r.source, /7-6-1503/);
 });
 test('Geoverio alone is a lead, not a confirmed rate (its tables were wrong in spot checks)', async () => {
-  reset(); answers['geocoding.geo.census.gov'] = census('IL', '60606', '17031', 'Cook County'); answers['tax.geoverio.com'] = gv(0.1025);
+  reset(); answers['geocoding.geo.census.gov'] = census('LA', '70112', '22071', 'Orleans Parish'); answers['tax.geoverio.com'] = gv(0.1025);
   process.env.GEOVERIO_API_KEY = 'test';
-  const r = await taxRate(addr('IL', '60606', 'Chicago'));
+  const r = await taxRate(addr('LA', '70112', 'New Orleans'));
   assert.equal(r.confirmed, false); assert.equal(r.candidates[0].rate, 0.1025); assert.match(r.candidates[0].source, /lead only/);
 });
 test('Geoverio data set checked against the official table (Alaska ARSSTC) confirms on its own', async () => {
@@ -84,5 +84,15 @@ test('spacing inside a street name does not block (LaSalle = La Salle)', async (
   answers['geocoding.geo.census.gov'] = { result: { addressMatches: [{ matchedAddress: '121 N LA SALLE ST, CHICAGO, IL, 60602', addressComponents: { zip: '60602', state: 'IL' }, geographies: { Counties: [{ GEOID: '17031', NAME: 'Cook County' }] } }] } };
   answers['tax.geoverio.com'] = gv(0.1025);
   const r = await taxRate({ street: ['121 N LaSalle St'], city: 'Chicago', state: 'IL', zip: '60602' });
-  assert.doesNotMatch(r.reason, /not the address typed/);
+  assert.doesNotMatch(r.reason || '', /not the address typed/);
+});
+test('Illinois: the state address file gives the rate; an address listed at two rates blocks', async () => {
+  reset(); delete process.env.GEOVERIO_API_KEY;
+  answers['geocoding.geo.census.gov'] = { result: { addressMatches: [{ matchedAddress: '300 S 2ND ST, SPRINGFIELD, IL, 62701', addressComponents: { zip: '62701', state: 'IL' }, geographies: { Counties: [{ GEOID: '17167', NAME: 'Sangamon County' }] } }] } };
+  let r = await taxRate({ street: ['300 S 2nd St'], city: 'Springfield', state: 'IL', zip: '62701' });
+  assert.equal(r.confirmed, true); assert.equal(r.rate, 0.1025); assert.match(r.source, /Illinois Department of Revenue/);
+  reset();
+  answers['geocoding.geo.census.gov'] = { result: { addressMatches: [{ matchedAddress: '381 2ND ST, ANTIOCH, IL, 60002', addressComponents: { zip: '60002', state: 'IL' }, geographies: { Counties: [{ GEOID: '17097', NAME: 'Lake County' }] } }] } };
+  r = await taxRate({ street: ['381 2nd St'], city: 'Antioch', state: 'IL', zip: '60002' });
+  assert.equal(r.confirmed, false); assert.match(r.notes.join(' '), /9\.25% \(district R02\) and 8\.25%/);
 });

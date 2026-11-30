@@ -182,11 +182,15 @@ export function fillTemplate(doc, header, q, ev, opts = {}) {
     '[Billing address]': billAddr.join('\n') || undefined,
     '[Phone and email]': contactLine || undefined,
   })[t]);
-  const shipAddr = addressLines(q.shipTo, { includeCompany: false });
+  // A different person at the ship-to address gets an "Attn:" line and their own phone and email.
+  const sc = q.shipContact || {};
+  const otherPerson = sc.name && sc.name.trim() !== String(q.contact.name || '').trim();
+  const shipAddr = [...(otherPerson ? [`Attn: ${sc.name.trim()}`] : []), ...addressLines(q.shipTo, { includeCompany: false })];
+  const shipPhone = otherPerson ? [sc.phone || q.shipTo.phone, sc.email].filter(Boolean).join('  |  ') : q.shipTo.phone;
   resolveRed(shipTc, (t) => ({
     '[Customer legal name]': q.shipTo.company || cust,
     '[Delivery address]': shipAddr.join('\n') || undefined,
-    '[Phone]': q.shipTo.phone || undefined,
+    '[Phone]': shipPhone || undefined,
   })[t]);
   for (const tc of [billTc, shipTc]) for (const p of kids(tc, 'p')) if (!text(p).trim() && kids(tc, 'p').length > 1) remove(p);
 

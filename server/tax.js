@@ -11,6 +11,7 @@
 //      Virginia Tax locality table, Arizona remote seller tables, Mississippi, Idaho and Hawaii (state rate plus the
 //      cities and counties those states list with their own tax).
 //      New Mexico TRD gross receipts tax location map (public ArcGIS service).
+//      Illinois DOR address-specific rate file (server/illinois.js).
 //      Texas Comptroller's quarterly address and rate files (server/texas.js).
 //   4. Streamlined Sales Tax member states' own rate and boundary files (server/sst.js):
 //      every street address range with its county, city and special districts.
@@ -25,6 +26,7 @@
 import { sstRate, SST_LOCAL, SOURCE as SST_SOURCE } from './sst.js';
 import { localTable } from './local-tables.js';
 import { texasRate, TX_SOURCE } from './texas.js';
+import { illinoisRate, IL_SOURCE } from './illinois.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -47,7 +49,7 @@ const NO_TAX_WHY = { MT: 'Montana has no state sales tax. Its local resort taxes
 export const OFFICIAL_LOOKUP = {
   AL: 'https://www.revenue.alabama.gov/sales-use/tax-rates/', AZ: 'https://azdor.gov/business/transaction-privilege-tax/tax-rate-table', CA: 'https://maps.cdtfa.ca.gov/', FL: 'https://floridarevenue.com/taxes/taxesfees/Pages/discretionary.aspx',
   GA: 'https://dor.georgia.gov/sales-tax-rates-general', ID: 'https://tax.idaho.gov/taxes/sales-use/sales-tax/local-sales-tax/city-sales-tax/', SC: 'https://dor.sc.gov/sales-use-tax-index/local-sales-taxes', VA: 'https://www.tax.virginia.gov/sales-tax-rate-and-locality-code-lookup', HI: 'https://tax.hawaii.gov/geninfo/countysurcharge/', IL: 'https://mytax.illinois.gov/_/',
-  KS: 'https://www.ksrevenue.gov/atrl.html', MN: 'https://www.revenue.state.mn.us/sales-tax-rate-calculator', MS: 'https://www.dor.ms.gov/business/sales-tax-rates',
+  IL: 'https://mytax.illinois.gov/', KS: 'https://www.ksrevenue.gov/atrl.html', MN: 'https://www.revenue.state.mn.us/sales-tax-rate-calculator', MS: 'https://www.dor.ms.gov/business/sales-tax-rates',
   NC: 'https://www.ncdor.gov/taxes-forms/sales-and-use-tax/sales-and-use-tax-rates-other-information', NM: 'https://www.tax.newmexico.gov/governments/gross-receipts-location-code-and-tax-rate-map/',
   NV: 'https://tax.nv.gov/tax-types/sales-use-tax/', PA: 'https://www.revenue.pa.gov/TaxTypes/SUT/Pages/default.aspx', SD: 'https://dor.sd.gov/businesses/taxes/sales-use-tax/',
   TX: 'https://gis.cpa.texas.gov/search/', WA: 'https://webgis.dor.wa.gov/taxratelookup/SalesTax.aspx', WI: 'https://www.revenue.wi.gov/Pages/FAQS/pcs-taxrates.aspx',
@@ -296,6 +298,14 @@ async function resolve(addr, date) {
   }
   if (addr.state === 'NM' && geo?.found) {
     try { const r = await newMexico(geo); tried.push(SRC.NM); if (r?.rate != null) found.push(r); else if (r) notes.push(`New Mexico's gross receipts tax map: ${r.ambiguous || r.none}.`); } catch { notes.push("New Mexico's gross receipts tax map did not respond."); }
+  }
+  if (addr.state === 'IL' && geo?.found) {
+    try {
+      const r = illinoisRate(geo.matched, geo.zip || addr.zip, addr.line1);
+      tried.push(IL_SOURCE);
+      if (r.rate != null) found.push({ rate: r.rate, precision: 'address', jurisdiction: [geo.place, geo.county, 'Illinois'].filter(Boolean).join(', ') + ` (location code ${r.loc}${r.district && r.district !== 'R00' ? ', district ' + r.district : ''})`, parts: [{ kind: 'state', name: 'Illinois', rate: 0.0625 }, ...(r.rate > 0.0625 ? [{ kind: 'local', name: 'Local and district taxes', rate: r6(r.rate - 0.0625) }] : [])], source: `${IL_SOURCE} (${r.file}), matched by ${r.how}`, official: true });
+      else notes.push(`Illinois's address file: ${r.ambiguous || r.none}.`);
+    } catch (e) { notes.push(`Illinois's address file could not be read (${e.message}).`); }
   }
   if (addr.state === 'TX' && geo?.found && geo.countyFips?.startsWith('48')) {
     try {

@@ -12,7 +12,7 @@ const { chromium } = require('playwright'); const settleTax = require('./tax-hel
   await page.goto(base); await page.click('[data-action="new-manual"]'); await page.waitForSelector('#stepper'); await page.waitForTimeout(800);
   await page.selectOption('[data-path="ownerId"]', { index: 1 }); await page.waitForTimeout(600);
   const fill = async (p, v) => { await page.fill(`[data-path="${p}"]`, v); await blur(); await page.waitForTimeout(250); };
-  await fill('customer', 'Pilbara Rail Services Inc.'); await fill('contact.name', 'Sam Ortiz'); await fill('contact.email', 'sam.ortiz@example.com');
+  await fill('customer', 'Pilbara Rail Services Inc.'); await fill('shipContact.name', 'Sam Ortiz'); await fill('shipContact.email', 'sam.ortiz@example.com');
   await fill('shipTo.street', '1200 Industrial Blvd'); await fill('shipTo.city', 'Fort Worth'); await page.selectOption('[data-path="shipTo.state"]', 'TX'); await fill('shipTo.zip', '76106');
   await page.waitForTimeout(500);
   if (await page.$('.deal.on')) errors.push('a deal type was picked for the salesperson');

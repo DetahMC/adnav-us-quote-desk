@@ -37,7 +37,7 @@ const stepIndex = (id) => STEPS.findIndex((s) => s.id === id);
 function stepOf(field) {
   const f = String(field || '');
   if (/^(deliveryTerm|residential|taxExempt)$/.test(f)) return 'delivery';
-  if (/^(dealType|customer$|customerRef|customerFolder|sfQuote|quoteDate|shipTo|billTo|contact|owner|accountManager|request|responseDue|program|dpas)/.test(f)) return 'customer';
+  if (/^(dealType|customer$|customerRef|customerFolder|sfQuote|quoteDate|shipTo|billTo|contact|shipContact|owner|accountManager|request|responseDue|program|dpas)/.test(f)) return 'customer';
   if (/^(lines|line-|leadTime)/.test(f)) return 'items';
   if (/^(shipping|paymentApprover|tax)/.test(f)) return 'delivery';
   return 'questions';
@@ -292,6 +292,7 @@ function initQuote(q) {
     if (known.taxExempt) { q.taxExempt = known.taxExempt; q.taxExemptNote = known.taxExemptNote || ''; q.taxExemptSource = `Your answer on ${known.lastQuote || 'the last quote'} for this customer`; }
     if (!q.contact.email && known.contact && known.contact.name === q.contact.name) q.contact = { ...q.contact, ...known.contact };
   }
+  q.shipContact = { ...q.contact };
   for (const l of q.lines) if (l.part && !l.desc) l.desc = catalogDesc(l.part);
   deriveNames(q);
   return q;
@@ -300,7 +301,7 @@ const custKey = (name) => String(name || '').trim().toLowerCase();
 function customerMemory(name) { return (CFG.customers || {})[custKey(name)] || (store.getPrefs().customers || {})[name] || null; }
 function rememberCustomer() {
   if (!Q || !Q.customer) return;
-  const rec = { customer: Q.customer, customerFolder: Q.customerFolder, division: Q.division, contact: Q.contact, billTo: Q.billTo, shipTo: Q.shipTo, taxExempt: Q.taxExempt || '', taxExemptNote: Q.taxExemptNote || '', lastQuote: Q.sfQuote || '' };
+  const rec = { customer: Q.customer, customerFolder: Q.customerFolder, division: Q.division, contact: Q.contact, shipContact: Q.shipContact, billTo: Q.billTo, shipTo: Q.shipTo, taxExempt: Q.taxExempt || '', taxExemptNote: Q.taxExemptNote || '', lastQuote: Q.sfQuote || '' };
   const k = custKey(Q.customer);
   if (JSON.stringify((CFG.customers || {})[k]) === JSON.stringify(rec)) return;
   const local = store.getPrefs().customers || {}; local[Q.customer] = rec; store.setPrefs({ customers: local });
@@ -324,6 +325,7 @@ async function openQuote(q, step) {
   if (!Q || Q.id !== q.id) Q = q; // keep in-memory lookups when moving between steps
   if (!Q.rates) Q.rates = { ...CFG.rates };
   if (!Q.deskRef) Q.deskRef = newQuote().deskRef;
+  if (!Q.shipContact) Q.shipContact = { ...Q.contact }; // quotes saved before ship-to and bill-to had their own contacts
   STEP = STEPS.some((s) => s.id === step) ? step : (Q.step || 'customer');
   Q.step = STEP;
   sync();
@@ -541,22 +543,26 @@ function stepCustomer() {
   </div>`)}
   ${card('Customer', `<div class="grid">
     ${field('customer', 'Customer legal name, as on their purchase orders', { cls: 'c12', need: true, list: 'customers', auto: 'off' })}
-    ${field('contact.name', 'Contact name', { cls: 'c6', need: true })}
-    ${field('contact.title', 'Contact job title', { cls: 'c6', optional: true })}
-    ${field('contact.email', 'Contact email', { cls: 'c6', type: 'email', hint: 'The customer email is addressed here' })}
-    ${field('contact.phone', 'Contact phone', { cls: 'c6', optional: true, type: 'tel' })}
   </div><datalist id="customers">${Object.values(CFG.customers || {}).map((c) => `<option value="${esc(c.customer)}">`).join('')}</datalist>`)}
-  ${card('Where it ships', `<div class="grid">
+  ${card('Ship to', `<div class="grid">
     ${field('shipTo.company', 'Company or site name', { cls: 'c12', need: true })}
     ${field('shipTo.street', 'Street address', { cls: 'c12', area: true, rows: 2, need: true, ph: 'Number and street. Suite or building on the next line.' })}
     ${field('shipTo.city', 'City', { cls: 'c5', need: true })}
     ${field('shipTo.state', 'State', { cls: 'c4', options: stateOpts, need: true })}
     ${field('shipTo.zip', 'ZIP code', { cls: 'c3', need: true, mode: 'numeric' })}
     <div class="c12" id="addr-check">${addrCheckHtml()}</div>
-    <label class="check c12"><input type="checkbox" data-action="bill-same" ${sameAddr ? 'checked' : ''}> The invoice goes to the same address</label>
+    ${field('shipContact.name', 'Contact name', { cls: 'c6', need: true })}
+    ${field('shipContact.title', 'Job title', { cls: 'c6', optional: true })}
+    ${field('shipContact.email', 'Email', { cls: 'c6', type: 'email', hint: sameAddr ? 'The quote is emailed here' : '' })}
+    ${field('shipContact.phone', 'Phone', { cls: 'c6', optional: true, type: 'tel' })}
+    <label class="check c12"><input type="checkbox" data-action="bill-same" ${sameAddr ? 'checked' : ''}> Bill to the same person and address</label>
   </div>
   ${sameAddr ? '' : `<div class="sub-head">Bill to</div><div class="grid">
     ${field('billTo.company', 'Company', { cls: 'c12', need: true })}
+    ${field('contact.name', 'Contact name', { cls: 'c6', need: true })}
+    ${field('contact.title', 'Job title', { cls: 'c6', optional: true })}
+    ${field('contact.email', 'Email', { cls: 'c6', type: 'email', hint: 'The quote is emailed here' })}
+    ${field('contact.phone', 'Phone', { cls: 'c6', optional: true, type: 'tel' })}
     ${field('billTo.street', 'Street address', { cls: 'c12', area: true, rows: 2 })}
     ${field('billTo.city', 'City', { cls: 'c5' })}
     ${field('billTo.state', 'State', { cls: 'c4', options: stateOpts })}
@@ -1099,9 +1105,9 @@ function onInput(e) {
   if (path === 'customer') {
     const mem = customerMemory(el.value);
     if (mem && Q.source !== 'salesforce' && !Q.shipTo.zip) {
-      Object.assign(Q, clone({ contact: mem.contact, billTo: mem.billTo, shipTo: mem.shipTo, customerFolder: mem.customerFolder, division: mem.division }));
+      Object.assign(Q, clone({ contact: mem.contact, shipContact: mem.shipContact || mem.contact, billTo: mem.billTo, shipTo: mem.shipTo, customerFolder: mem.customerFolder, division: mem.division }));
       Q.taxExempt = mem.taxExempt || ''; Q.taxExemptNote = mem.taxExemptNote || '';
-      Q.billSame = JSON.stringify(Q.billTo) === JSON.stringify(Q.shipTo);
+      Q.billSame = JSON.stringify(Q.billTo) === JSON.stringify(Q.shipTo) && JSON.stringify(Q.contact) === JSON.stringify(Q.shipContact);
       toast(`Filled in ${mem.customer}'s details from the last quote.`);
       rerenderStep(); autoLookups(300); return;
     }
@@ -1116,7 +1122,7 @@ function onChange(e) {
   if (el.dataset.action === 'set-restore' && el.files[0]) return restoreSettings(el.files[0]);
   if (el.dataset.action === 'set-quotes-restore' && el.files[0]) return restoreQuotes(el.files[0]);
   if (!Q) return;
-  if (el.dataset.action === 'bill-same') { Q.billSame = el.checked; if (el.checked) Q.billTo = clone(Q.shipTo); save(); return rerenderStep(); }
+  if (el.dataset.action === 'bill-same') { Q.billSame = el.checked; if (el.checked) { Q.billTo = clone(Q.shipTo); Q.contact = clone(Q.shipContact); } save(); return rerenderStep(); }
   if (el.dataset.action === 'set-terms') { Q.terms = el.value; (Q.answered ||= {}).terms = true; save(); return rerenderStep(); }
   if (el.dataset.boxI != null) { Q.boxesManual[Number(el.dataset.boxI)].box = el.value; save(); rerenderStep(); return autoLookups(0); }
   if (el.dataset.boxnI != null) { Q.boxesManual[Number(el.dataset.boxnI)].count = el.value === '' ? '' : Number(el.value); save(); rerenderStep(); return autoLookups(0); }
@@ -1126,7 +1132,7 @@ function onChange(e) {
   if (el.tagName !== 'SELECT' && !['checkbox', 'radio', 'date'].includes(el.type)) {
     // Text fields were applied on input. On leaving a field, remember what can be reused and look things up.
     if (/^lines\.\d+\.desc$/.test(path)) learnDescriptions(Q);
-    if (/^(customer|contact\.|shipTo\.|billTo\.)/.test(path)) rememberCustomer();
+    if (/^(customer|contact\.|shipContact\.|shipTo\.|billTo\.)/.test(path)) rememberCustomer();
     if (/^(customer|program|dpas|flowdowns)$/.test(path)) { save(); if (STEP === 'customer' || STEP === 'questions') return rerenderStep(); }
     if (/^(shipTo\.|lines\.)/.test(path)) autoLookups(0);
     if (path === 'taxManual.rate') { save(); return rerenderStep(); }
@@ -1144,6 +1150,7 @@ function apply(path, v) {
   if (path === 'request') Q.requestEdited = true;
   if (/^(customerFolder|division|requestFolder)$/.test(path)) Q.namesEdited = true;
   if (Q.billSame !== false && path.startsWith('shipTo.')) Q.billTo = clone(Q.shipTo);
+  if (Q.billSame !== false && path.startsWith('shipContact.')) Q.contact = clone(Q.shipContact);
   if (/^(customer|sfQuote|customerRef|lines\.0\.part|lines\.\d+\.qty|shipTo\.city)$/.test(path)) autoNames();
 }
 function autoNames() {

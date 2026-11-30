@@ -12,7 +12,7 @@ const { chromium } = require('playwright'); const settleTax = require('./tax-hel
   await page.setInputFiles('#sf-file', path.resolve(__dirname, '../fixtures/Q-030347.pdf'));
   await page.waitForSelector('#stepper', { timeout: 30000 }); await page.waitForTimeout(4000);
   await page.waitForSelector('[data-action="use-street"]', { timeout: 20000 }); console.log('ADDRESS', await page.$eval('[data-action="use-street"]', (e) => e.closest('.note').innerText)); await page.click('[data-action="use-street"]'); await page.waitForTimeout(8000);
-  await page.fill('[data-path="contact.email"]', 'debora.bourgeois@example.com');
+  await page.fill('[data-path="shipContact.email"]', 'debora.bourgeois@example.com');
   // No default sender: the salesperson picks who the quote is from.
   await page.selectOption('[data-path="ownerId"]', { index: 1 }); await page.waitForTimeout(800);
   if (await page.$('#own_role')) await page.selectOption('#own_role', 'Account Executive');

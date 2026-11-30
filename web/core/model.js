@@ -20,7 +20,8 @@ export function newQuote(settings = {}) {
     division: '',                // SharePoint division folder
     requestFolder: '',           // SharePoint request folder
     existingRequest: false,      // request folder already exists in SharePoint
-    contact: { name: '', title: '', email: '', phone: '' },
+    contact: { name: '', title: '', email: '', phone: '' },      // bill-to person: the quote is addressed and emailed to them
+    shipContact: { name: '', title: '', email: '', phone: '' },  // person at the ship-to address (same as contact unless billed elsewhere)
     billTo: { company: '', street: [], city: '', state: '', zip: '', country: 'United States', phone: '' },
     shipTo: { company: '', street: [], city: '', state: '', zip: '', country: 'United States', phone: '' },
     customerRef: '',             // customer's own reference / RFQ number

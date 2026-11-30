@@ -82,7 +82,9 @@ export function evaluate(q0) {
   if (!q.customer) blockers.push({ field: 'customer', text: 'Customer legal name' });
   const email = String((q.contact && q.contact.email) || '').trim();
   if (email && !/^[^\s@,;]+@[^\s@,;]+\.[A-Za-z]{2,}$/.test(email)) blockers.push({ field: 'contact', text: `Contact email "${email}" does not look right` });
-  else if (!email) questions.push({ field: 'contact', text: 'Contact email. The customer email is addressed to it; without it you fill in the To line yourself.' });
+  else if (!email) questions.push({ field: 'contact', text: `${q.billSame === false ? 'Bill-to contact' : 'Contact'} email. The quote is emailed to it; without it you fill in the To line yourself.` });
+  const shipEmail = String((q.shipContact && q.shipContact.email) || '').trim();
+  if (q.billSame === false && shipEmail && !/^[^\s@,;]+@[^\s@,;]+\.[A-Za-z]{2,}$/.test(shipEmail)) blockers.push({ field: 'shipContact', text: `Ship-to contact email "${shipEmail}" does not look right` });
   if (!q.quoteDate) blockers.push({ field: 'quoteDate', text: 'Quote date' });
   if (!(q.accountManager && q.accountManager.name)) blockers.push({ field: 'ownerId', text: 'Who the quote is from (account manager, AE or SDR)' });
   if (!q.sfQuote) questions.push({ field: 'sfQuote', text: 'Salesforce quote number. Not needed to build or review the quote. Policy asks for one on every offer, so add it when it exists; the review email tells BD Operations it is still to come.' });
