@@ -164,6 +164,8 @@ export function fillTemplate(doc, header, q, ev, opts = {}) {
     if (/Reference:/.test(rowText) && !(q.customerRef && q.sfQuote)) {
       for (const t of all(tr, 't')) if (t.textContent === ' / ') remove(t.parentNode);
     }
+    // Commercial quotes carry no DPAS rating: blank its label and value (it shares the row with Payment Terms).
+    if (q.dealType === 'commercial') for (const tc of kids(tr, 'tc')) if (/^DPAS Rating:?$/.test(text(tc).trim()) || text(tc).trim() === 'Not stated in the request') for (const t of all(tc, 't')) t.textContent = '';
     // "Program" shares its row with "Request": with no program, blank the label (the value is already removed).
     if (!q.program) for (const tc of kids(tr, 'tc')) if (text(tc).trim() === 'Program:') for (const t of all(tc, 't')) t.textContent = '';
     if (/Valid Until:/.test(rowText) && days !== 30) replaceInRuns(tr, '(30 days', `(${days} days`);
@@ -286,6 +288,7 @@ export function fillTemplate(doc, header, q, ev, opts = {}) {
     }
     if (dfP) resolveRed(dfP, (t) => (t === '[equipment subtotal plus tax and shipping]' ? money(calc.totalDutyFree) : generic(t)));
   }
+  if (q.dealType === 'commercial' && !q.dutyFree && dfP) remove(dfP); // DFARS duty-free entry applies only under a US government prime contract
   if (taxP) { if (calc.taxConfirmed !== null && calc.taxConfirmed > 0) remove(taxP); else resolveRed(taxP, () => undefined); }
 
   // ---- 1.2 Budgetary
@@ -305,8 +308,9 @@ export function fillTemplate(doc, header, q, ev, opts = {}) {
   const exceptions = (q.exceptions || []).filter((e) => e.clause && e.change && e.reason);
   const keep4 = q.terms === 'customer' && exceptions.length > 0;
   const keep5 = !!q.prototype;
+  const keep6 = q.dealType !== 'commercial'; // prime contract flowdowns are government-contract wording
   const num = { 4: 4, 5: keep4 ? 5 : 4, 6: 4 + (keep4 ? 1 : 0) + (keep5 ? 1 : 0) };
-  num[7] = num[6] + 1;
+  num[7] = num[6] + (keep6 ? 1 : 0);
   const secRef = (n) => `Section ${num[n]}`;
 
   // ---- Quotation details table
@@ -320,6 +324,7 @@ export function fillTemplate(doc, header, q, ev, opts = {}) {
     else if (key === 'Lead time') { remove(tr); continue; } // lead times change, so the quote never states one
     else if (key === 'CAGE code') resolveRed(v, () => (q.uei ? `Unique Entity ID (SAM.gov) ${q.uei}.` : undefined));
     else if (key === 'Country of origin') resolveRed(v, (t) => (t === '[Product]' ? 'All products quoted' : undefined));
+    else if (key === 'Commercial Item Determination' && q.dealType === 'commercial') { remove(tr); continue; } // FAR 2.101 is government-contract wording
     else if (key === 'Commercial Item Determination') resolveRed(v, () => (q.prototype ? `The ${q.prototypeProduct} prototype units are not commercial products; ${secRef(5)} applies to them.` : undefined));
     else if (key === 'Pricing') {
       resolveRed(v, () => (calc.volumeApplied ? 'The volume price for 100 or more units of the same item on one purchase order is applied.' : undefined));
@@ -403,7 +408,8 @@ export function fillTemplate(doc, header, q, ev, opts = {}) {
   const s6 = findPara(blocks, /^6\. Prime contract flowdowns/);
   if (s6) {
     const p = s6.nextSibling;
-    resolveRed(p, () => (q.flowdowns && q.flowdowns.trim() ? q.flowdowns.trim() : 'This request did not include prime contract flowdowns.'));
+    if (!keep6) { remove(p); remove(s6); }
+    else resolveRed(p, () => (q.flowdowns && q.flowdowns.trim() ? q.flowdowns.trim() : 'This request did not include prime contract flowdowns.'));
   }
   const s7 = findPara(blocks, /^7\. Contacts/);
   if (s7) {

@@ -7,8 +7,9 @@ import { parseSalesforceItems, US_STATES } from './core/salesforce.js';
 import { newQuote, fromSalesforce, fromEmail, deriveNames, todayISO, stateName, quoteRef, destination } from './core/model.js';
 import { parseRequestEmail } from './core/intake.js';
 import { zipState } from './core/zipstate.js';
-import { evaluate, contentHash } from './core/rules.js';
-import { buildPackage, sharepointPath, approvalKey, isApproved, safe } from './core/package.js';
+import { evaluate, contentHash, guessDealType } from './core/rules.js';
+import { buildPackage, sharepointPath, approvalKey, isApproved, safe, NUMBERED_FOLDERS } from './core/package.js';
+window.NUMBERED_FOLDERS = NUMBERED_FOLDERS;
 import { loadPackaging, packOrder, setPackagingOverrides, packagingInfo, guideGroupFor } from './core/packaging.js';
 import { loadLeadTimes, suggestLeadTime, leadTimeSource } from './core/leadtime.js';
 import { deriveTax } from './core/tax.js';
@@ -34,7 +35,7 @@ const STEPS = [
 const stepIndex = (id) => STEPS.findIndex((s) => s.id === id);
 function stepOf(field) {
   const f = String(field || '');
-  if (/^(customer$|customerRef|customerFolder|sfQuote|quoteDate|shipTo|billTo|contact|owner|accountManager|request|responseDue|program|dpas)/.test(f)) return 'customer';
+  if (/^(dealType|customer$|customerRef|customerFolder|sfQuote|quoteDate|shipTo|billTo|contact|owner|accountManager|request|responseDue|program|dpas)/.test(f)) return 'customer';
   if (/^(lines|line-|leadTime)/.test(f)) return 'items';
   if (/^(shipping|paymentApprover|tax)/.test(f)) return 'delivery';
   return 'questions';
@@ -229,6 +230,7 @@ function readIntake() {
 async function startFromIntake() {
   const r = INTAKE && INTAKE.result; if (!r) return;
   const q = fromEmail(r.fields, {});
+  q._srcText = INTAKE.text || '';
   q.importNotes = r.missing.map((m) => `Not in the email: ${m}. Please fill it in.`);
   initQuote(q);
   store.saveQuote(q);
@@ -246,7 +248,7 @@ function homeError(msg) { const d = document.createElement('div'); d.className =
 function initQuote(q) {
   q.ownerId = ''; // always chosen by the salesperson: no default
   q.rates = { ...q.rates, ...CFG.rates };
-  q.leadTimeAuto = true;
+  { const g = guessDealType(q, q._srcText || ''); q.dealType = g.type; q.dealTypeWhy = g.why; delete q._srcText; }
   q.billSame = JSON.stringify(q.billTo.street) === JSON.stringify(q.shipTo.street) && q.billTo.zip === q.shipTo.zip;
   const known = customerMemory(q.customer);
   if (known) {
@@ -470,6 +472,7 @@ function stepCustomer() {
   const sameAddr = Q.billSame !== false;
   return `
   ${Q.source === 'salesforce' ? note('info', `Read from <b>${esc(Q.sourceFileName)}</b>. Check the details and fill in anything marked.${imp.length ? '<ul>' + imp.map((n) => `<li>${esc(n)}</li>`).join('') + '</ul>' : ''}`) : ''}
+  ${dealCard()}
   ${card('Quote from', `<p class="lead">The account manager, AE or SDR whose name, email and phone go on the quote and sign the emails.</p><div class="grid">
     ${field('ownerId', 'Who is this quote from?', { cls: 'c6', options: [['', 'Choose a person'], ...owners.map((x) => [x.id, x.role ? `${x.name}, ${x.role}` : x.name]), ['__new', '+ Someone not on the list']], need: true })}
     ${o ? `<div class="c6 owner-card"><b>${esc(o.name)}</b><span>${esc([o.title || o.role, o.email, o.phone].filter(Boolean).join(' · ') || 'No contact details yet')}</span></div>` : ''}
@@ -514,7 +517,7 @@ function stepCustomer() {
     ${field('responseDue', 'They need our answer by', { cls: 'c3', type: 'date', optional: true })}
     ${field('request', 'What they asked for', { cls: 'c12', hint: 'Shown as "Request" on the quote. Filled in for you; change it if you like.' })}
     ${field('program', 'Program name', { cls: 'c6', optional: true, hint: 'Only if the customer named one' })}
-    ${field('dpas', 'DPAS rating', { cls: 'c3', optional: true, ph: 'Not stated' })}
+    ${Q.dealType === 'commercial' ? '' : field('dpas', 'DPAS rating', { cls: 'c3', optional: true, ph: 'Not stated' })}
     ${field('quoteDate', 'Quote date', { cls: 'c3', type: 'date', need: true, hint: 'The day it goes out' })}
   </div>`)}`;
 }
@@ -682,6 +685,7 @@ function stepQuestions(ev) {
     c.costOfMoney > 0 ? autoRow('Cost of money line', money(c.costOfMoney), `Payment terms longer than Net 45.`) : '',
     autoRow('Warranty', 'lines for the products quoted only', 'Boreas 3 years; other units 1 year; accessories 90 days.'),
     c.volumeApplied ? autoRow('Volume price sentence', 'kept', '100 or more of one item.') : '',
+    Q.dealType === 'commercial' ? autoRow('Defense wording', 'left out', 'Commercial quote: no DPAS rating, no FAR or DFARS clauses, no duty-free entry, no government commercial-item statement.') : '',
     autoRow('Drafting notes in red', 'all removed', 'Checked on every quote: no red text is left.'),
   ].join('');
   return `
@@ -691,8 +695,8 @@ function stepQuestions(ev) {
       ${termChoice('customer', 'Their own terms', `They sent terms and conditions with the request.${t === 'customer' && (Q.fromEmailAnswers || []).includes('customerTerms') ? ' <span class="pill info">From their email</span>' : ''}`)}
     </div>${termsMore}`, { lead: 'The quote keeps the paragraph you pick and removes the other two.' })}
   ${card('Optional sections', `
-    ${keepRow('flowdownsOn', !!Q.flowdownsOn, 'Prime contract flowdowns', 'Lists the FAR or DFARS clauses from their government contract. Removed, the quote says the request had none.', 'This request did not include prime contract flowdowns. <i>(or the clauses listed)</i>', field('flowdowns', 'What the quote says about them', { cls: 'c12', area: true, ph: 'For example: Flowdowns FAR 52.204-21 and DFARS 252.204-7012 noted; no exceptions.' }))}
-    ${keepRow('dutyFree', !!Q.dutyFree, 'Duty-free entry instead of duties', 'Their purchase order flows down DFARS 252.225-7013, so the duties line comes off. BD Operations confirms it in the review.', `Duty-free entry under DFARS 252.225-7013: duties and tariffs are not charged on this quotation because ${cust}'s prime contract includes DFARS 252.225-7013, flowed down into the purchase order…`, '', ['No', 'Yes'])}
+    ${Q.dealType === 'commercial' ? '' : keepRow('flowdownsOn', !!Q.flowdownsOn, 'Prime contract flowdowns', 'Lists the FAR or DFARS clauses from their government contract. Removed, the quote says the request had none.', 'This request did not include prime contract flowdowns. <i>(or the clauses listed)</i>', field('flowdowns', 'What the quote says about them', { cls: 'c12', area: true, ph: 'For example: Flowdowns FAR 52.204-21 and DFARS 252.204-7012 noted; no exceptions.' }))}
+    ${Q.dealType === 'commercial' ? '' : keepRow('dutyFree', !!Q.dutyFree, 'Duty-free entry instead of duties', 'Their purchase order flows down DFARS 252.225-7013, so the duties line comes off. BD Operations confirms it in the review.', `Duty-free entry under DFARS 252.225-7013: duties and tariffs are not charged on this quotation because ${cust}'s prime contract includes DFARS 252.225-7013, flowed down into the purchase order…`, '', ['No', 'Yes'])}
     ${keepRow('acceptanceBlock', !!Q.acceptanceBlock, 'Signature block for the customer', 'Only when they ask for a signed acceptance. We never add our own signature.', `Accepted for and on behalf of ${cust} · Signature · Name and title · Date`)}
     ${keepRow('budgetary', !!Q.budgetary, 'Budgetary prices for planning', 'A section 1.2 marked "for planning only, not an offer".', `BUDGETARY PRICING FOR PLANNING PURPOSES ONLY. This section is not an offer, and an award cannot be made from it.`, field('budgetaryText', 'Quantities and prices for planning', { cls: 'c12', area: true, need: true, ph: 'For example: 50 units in 2027: $X per unit' }))}
     ${keepRow('prototype', !!Q.prototype, 'Prototype unit terms', 'For development or prototype units: sold as-is, no warranty, limited liability. Makes it a full bid.', 'The units are engineering units built to a prototype specification… sold as-is… liability limited to the price paid for the unit…', field('prototypeProduct', 'Which product is the prototype?', { cls: 'c8', need: true, ph: 'For example: Chimera Air Release 2' }))}
@@ -776,9 +780,8 @@ function stepApproval(ev) {
         <div class="seg"><button class="${f.newCustomer === true ? 'on' : ''}" data-action="filing" data-k="newCustomer" data-v="true">No, new customer</button><button class="${f.newCustomer !== true ? 'on' : ''}" data-action="filing" data-k="newCustomer" data-v="false">Yes</button></div></div>
       <div class="q-row plain"><div class="q-text"><b>Is this a new version of a quote already filed?</b><span>For example, the customer changed the quantity.</span></div>
         <div class="seg"><button class="${!f.revision ? 'on' : ''}" data-action="filing" data-k="revision" data-v="false">No</button><button class="${f.revision ? 'on' : ''}" data-action="filing" data-k="revision" data-v="true">Yes</button></div></div>
-      <div class="path">${ICON.folder}<span>${esc(sharepointPath(Q))}</span></div>
-      <div class="row-btns"><button class="btn primary" data-action="download-zip" data-task="folders">${ICON.download} Download the folders (.zip)</button><span class="small muted">The quote, the calculator and the customer's documents, already in the right numbered folders.</span></div>
-      <div class="sub-head">Then, in SharePoint</div>
+      <div class="row-btns"><button class="btn primary" data-action="download-zip" data-task="folders">${ICON.download} Download the folders (.zip)</button><span class="small muted">Every folder below is already made, named and filled. Drag it into SharePoint.</span></div>
+      <div class="sub-head">What lands where</div>
       <div id="filing-steps"><div class="loading-line"><span class="spinner sm"></span> Preparing the steps…</div></div>
       <details class="breakdown"><summary>Change the folder names</summary><div class="grid">${field('customerFolder', 'Customer folder', { cls: 'c4', hint: 'Legal name as on their POs' })}${field('division', 'Division or site folder', { cls: 'c4' })}${field('requestFolder', 'Request folder', { cls: 'c4', hint: 'Request number and title' })}</div></details>`,
     review: () => `<p>One email to ${esc(CFG.directory.salesReview || 'sales@adnav.us')} with everything BD Operations needs: the quote, the price calculator${SERVER.pdf ? ', the PDF' : ''}, the customer's documents and a summary. Open it in Outlook and press Send.</p>
@@ -798,13 +801,38 @@ function stepApproval(ev) {
   };
   return taskList(ev, 'approval', bodies);
 }
+// What goes in each numbered folder (Pricing and Bid Policy section 20).
+const FOLDER_USE = {
+  '01': 'Gate 1 summary', '02': 'Screening and chance of winning', '03': 'Everything the customer sent',
+  '04': 'Opportunity overview and the decision to bid', '05': 'Compliance matrix and the terms check',
+  '06': 'Working drafts: the quote and the price calculator', '07': 'Gate 4 sign-off and copies of everything sent',
+  '08': 'The purchase order after award', '09': 'Other emails and notes',
+};
 async function renderFilingSteps() {
   const el = $('#filing-steps'); if (!el) return;
   try {
     const out = await build(); const now = $('#filing-steps'); if (!now) return;
-    const fs = out.filing;
-    now.innerHTML = `<ol class="steps">${fs.steps.map((s) => `<li>${linkify(esc(s))}</li>`).join('')}</ol>
-      <details class="breakdown"><summary>Every file and where it goes</summary><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Folder</th><th>File</th><th>What it is</th></tr></thead><tbody>${fs.files.map(([a, b, c]) => `<tr><td>${esc(a)}</td><td class="mono small">${esc(b)}</td><td>${esc(c)}</td></tr>`).join('')}</tbody></table></div></details>`;
+    const fs = out.filing; const ev = out.ev;
+    const byFolder = {}; for (const [f, n, w] of fs.files) (byFolder[f.slice(0, 2)] ||= []).push([n, w]);
+    const gateNote = (k) => {
+      if (ev.path === 'quick' && ['01', '02', '04'].includes(k)) return 'Stays empty: quick-turn quote, Gates 1 to 3 waived (the reason is in the 07 record)';
+      if (ev.path === 'full' && ['01', '02'].includes(k)) return 'Full bid: BD Operations tells you if this bid also runs Gates 1 and 2; the records go here';
+      if (k === '07') return `Approvals recorded here: ${ev.approvals.map((a) => a.who.replace(/\s*\(.*?\)/g, '')).join('; ')}`;
+      if (k === '08') return 'Empty until they send the purchase order';
+      if (k === '05' && !byFolder['05']) return 'Empty: no customer terms or matrix needed';
+      if (k === '09') return 'Empty for now';
+      return '';
+    };
+    const parts = fs.path.split(' > ');
+    now.innerHTML = `<div class="ftree">
+      ${parts.map((p, i) => `<div class="ft-node lvl${Math.min(i, 4)}" style="--lvl:${i}">${ICON.folder}<b>${esc(p)}</b>${i === 2 ? `<span class="ft-tag">${(Q.filing || {}).newCustomer ? 'new: the download makes it' : 'customer folder'}</span>` : i === 4 ? '<span class="ft-tag">this request</span>' : ''}</div>`).join('')}
+      <ul class="ft-folders">${Object.keys(FOLDER_USE).map((k) => {
+        const name = (window.NUMBERED_FOLDERS || []).find((n) => n.startsWith(k)) || k;
+        const files = byFolder[k] || []; const g = gateNote(k);
+        return `<li class="${files.length ? 'has' : 'empty'}"><div class="ft-hd">${ICON.folder}<b>${esc(name)}</b><span class="muted small">${esc(FOLDER_USE[k])}</span></div>
+          ${files.length ? `<ul class="ft-files">${files.map(([n, w]) => `<li>${ICON.file}<span class="mono">${esc(n)}</span><small>${esc(w)}</small></li>`).join('')}</ul>` : ''}${g ? `<p class="ft-note">${esc(g)}</p>` : ''}</li>`;
+      }).join('')}</ul></div>
+      <details class="breakdown"><summary>Step-by-step in SharePoint</summary><ol class="steps">${fs.steps.map((s) => `<li>${linkify(esc(s))}</li>`).join('')}</ol></details>`;
   } catch (e) { el.innerHTML = note('bad', esc(e.message)); }
 }
 const linkify = (s) => s.replace(/(https:\/\/[^\s]+?)(?=[.,]?(\s|$))/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
@@ -828,13 +856,27 @@ function stepSend(ev) {
     wrap: () => `<ul class="todo">
       ${!Q.sfQuote ? `<li><span class="dot warn"></span><span class="grow">Create the Salesforce quote with these prices, then type its number on the Customer step.<br><button class="btn small" data-action="copy-sf">${ICON.file} Copy the lines for Salesforce</button></span></li>` : diffs.length ? `<li><span class="dot warn"></span><span class="grow">Correct Salesforce ${esc(Q.sfQuote)}: ${diffs.map((l) => `${esc(l.part)} to ${money(l.unit)} (it has ${money(l.sfUnit)})`).join('; ')}.</span></li>` : '<li><span class="dot ok"></span><span class="grow">Salesforce prices already match the quote.</span></li>'}
       <li><span class="dot ${Q.missionTag ? 'ok' : 'warn'}"></span><span class="grow">Name the Salesforce opportunity with its mission tag, so it shows on the U.S. Pursuits Dashboard. Not sure which tag fits? Ask BD Operations.
-        <span class="opp"><select data-path="missionTag" aria-label="Mission tag"><option value="">Pick the tag</option>${MISSION_TAGS.map(([grp, tags]) => `<optgroup label="${grp}">${tags.map((t) => `<option ${Q.missionTag === t ? 'selected' : ''}>${t}</option>`).join('')}</optgroup>`).join('')}</select>
+        <span class="opp"><select data-path="missionTag" aria-label="Mission tag"><option value="">Pick the tag</option>${MISSION_TAGS.filter(([grp]) => !Q.dealType || grp.toLowerCase() === Q.dealType).map(([grp, tags]) => `<optgroup label="${grp}">${tags.map((t) => `<option ${Q.missionTag === t ? 'selected' : ''}>${t}</option>`).join('')}</optgroup>`).join('')}</select>
         ${Q.missionTag ? `<code>${esc(oppName())}</code> <button class="btn small" data-action="copy-opp">Copy</button>` : ''}</span></span></li>
       ${Q.tax.status === 'exempt' ? `<li><span class="dot warn"></span><span class="grow">Put the exemption certificate in ${esc(Q.customerFolder || Q.customer)}'s SharePoint folder.</span></li>` : ''}
       </ul>
       <label class="check"><input type="checkbox" data-action="issued" ${Q.issuedAt ? 'checked' : ''}> I sent the quote to the customer${Q.issuedAt ? ` on ${esc(longDate(Q.issuedAt.slice(0, 10)))}` : ''}</label>`,
   };
   return `${Q.issuedAt ? note('ok', '<b>Done.</b> The quote is sent and filed.') : ''}${taskList(ev, 'send', bodies)}`;
+}
+
+// Defense or commercial: the first choice, guessed from the request. It decides
+// which wording and options exist at all, and which mission tags apply.
+function dealCard() {
+  const d = Q.dealType || '';
+  const opt = (v, title, text) => `<button type="button" class="deal ${d === v ? 'on' : ''}" data-action="deal" data-v="${v}" aria-pressed="${d === v}"><span class="deal-ico">${v === 'defense' ? ICON.shield : ICON.globe}</span><b>${title}</b><span>${text}</span></button>`;
+  const tags = (MISSION_TAGS.find(([g]) => g.toLowerCase() === d) || [null, []])[1];
+  return card('What kind of deal is this?', `<div class="deals">
+      ${opt('commercial', 'Commercial', 'Industry customers: mining, energy, rail, marine, aerospace, communications. No government contract wording.')}
+      ${opt('defense', 'Defense', 'Primes, government or programs: adds DPAS ratings, FAR and DFARS flowdowns and duty-free entry where they apply.')}
+    </div>
+    ${Q.dealTypeWhy && !Q.dealTypeChosen ? `<p class="small muted guess">${ICON.check} Picked for you: ${esc(Q.dealTypeWhy)}. Change it with one click.</p>` : ''}
+    ${d ? `<div class="tagrow"><span class="small muted">Mission tag for Salesforce (optional):</span>${tags.map((t) => `<button type="button" class="tag ${Q.missionTag === t ? 'on' : ''}" data-action="tag" data-v="${t}">${t}</button>`).join('')}</div>` : ''}`);
 }
 
 // Policy section 15: "[TAG] customer or program, product and quantity".
@@ -972,6 +1014,7 @@ function onChange(e) {
     // Text fields were applied on input. On leaving a field, remember what can be reused and look things up.
     if (/^lines\.\d+\.desc$/.test(path)) learnDescriptions(Q);
     if (/^(customer|contact\.|shipTo\.|billTo\.)/.test(path)) rememberCustomer();
+    if (/^(customer|program|dpas|flowdowns)$/.test(path) && !Q.dealTypeChosen) { const g = guessDealType(Q); Q.dealType = g.type; Q.dealTypeWhy = g.why; save(); if (STEP === 'customer') return rerenderStep(); }
     if (/^(shipTo\.|lines\.)/.test(path)) autoLookups(0);
     if (path === 'taxManual.rate') { save(); return rerenderStep(); }
     if (STEP === 'delivery') refresh();
@@ -1024,6 +1067,12 @@ async function onClick(e) {
     case 'del-line': Q.lines.splice(Number(b.dataset.i), 1); autoNames(); save(); rerenderStep(); autoLookups(300); break;
     case 'show-exc': Q.lines[Number(b.dataset.i)].showExc = true; rerenderStep(); break;
     case 'add-exc': (Q.exceptions ||= []).push({ clause: '', change: '', reason: '' }); save(); rerenderStep(); break;
+    case 'deal': {
+      Q.dealType = b.dataset.v; Q.dealTypeChosen = true;
+      if (!(MISSION_TAGS.find(([g]) => g.toLowerCase() === Q.dealType) || [null, []])[1].includes(Q.missionTag)) Q.missionTag = '';
+      save(); rerenderStep(); break;
+    }
+    case 'tag': Q.missionTag = Q.missionTag === b.dataset.v ? '' : b.dataset.v; save(); rerenderStep(); break;
     case 'copy-opp': { const t = oppName(); try { await navigator.clipboard.writeText(t); toast('Copied the opportunity name.'); } catch { toast(t); } break; }
     case 'del-exc': Q.exceptions.splice(Number(b.dataset.i), 1); save(); rerenderStep(); break;
     case 'del-doc': delete FILES[b.dataset.k]; await store.delFile(Q.id, b.dataset.k); rerenderStep(); break;
@@ -1332,6 +1381,9 @@ const ICON = {
   warn: svg('<path d="M12 3l10 18H2L12 3z"/><path d="M12 10v5M12 18v.5"/>', 18),
   bad: svg('<circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/>', 18),
   info: svg('<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>', 18),
+  shield: svg('<path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6l8-3z"/><path d="M9 12l2 2 4-4"/>', 22),
+  globe: svg('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/>', 22),
+  tree: svg('<path d="M4 4h6v4H4zM14 10h6v4h-6zM14 17h6v4h-6z"/><path d="M7 8v11h7M7 12h7"/>', 16),
 };
 
 boot();

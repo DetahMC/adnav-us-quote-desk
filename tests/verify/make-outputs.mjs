@@ -7,10 +7,10 @@ import { buildPackage } from '../../web/core/package.js';
 const src = fs.readFileSync(new URL('../scenarios.test.mjs', import.meta.url), 'utf8');
 const { base, SCEN } = new Function('newQuote', src.slice(src.indexOf('const AM'), src.indexOf('const BAD')) + '; return { base, SCEN };')(newQuote);
 const out = process.argv[2]; fs.mkdirSync(out, { recursive: true });
-for (const [name, over] of Object.entries(SCEN)) {
-  const p = await buildPackage(base(over), env);
-  const n = name.replace(/[^a-z0-9]+/gi, '_');
+for (const dealType of ['defense', 'commercial']) for (const [name, over] of Object.entries(SCEN)) {
+  const p = await buildPackage({ ...base(over), dealType }, env);
+  const n = dealType + '_' + name.replace(/[^a-z0-9]+/gi, '_');
   fs.writeFileSync(`${out}/${n}.docx`, p.quoteDocx);
   fs.writeFileSync(`${out}/${n}.xlsx`, p.calcXlsx);
 }
-console.log(Object.keys(SCEN).length, 'scenarios written');
+console.log(Object.keys(SCEN).length * 2, 'scenarios written');

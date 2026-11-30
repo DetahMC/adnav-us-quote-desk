@@ -61,14 +61,17 @@ const BAD = [
   [/2027-|20\d\d-\d\d-\d\d/, 'ISO date in customer text'],
   [/[Tt]o be (confirmed|completed|advised)|\bTBD\b|\bTBC\b/, 'placeholder wording left for the customer'],
 ];
-for (const [name, over] of Object.entries(SCEN)) {
-  test(`scenario: ${name}`, async () => {
-    const q = base(over);
+const DEFENSE_WORDS = /DPAS|DFARS|\bFAR\b|[Ff]lowdown|252\.2|52\.2|prime contract|Government(?! Entity)/;
+for (const dealType of ['defense', 'commercial']) for (const [name, over] of Object.entries(SCEN)) {
+  test(`scenario (${dealType}): ${name}`, async () => {
+    const q = { ...base(over), dealType };
+    if (dealType === 'commercial') { q.dutyFree = false; q.flowdowns = ''; q.dpas = ''; }
     const ev = evaluate(q);
     const out = await buildPackage(q, env);
     const c = out.ev.calc;
-    if (process.env.DUMP) { const fs = await import('node:fs'); fs.writeFileSync(`${process.env.DUMP}/${name.replace(/[^a-z0-9]+/gi, '_')}.txt`, out.quoteText + '\n\n===== REVIEW EMAIL =====\n' + out.emails[0].text + '\n\n===== CUSTOMER EMAIL =====\n' + (out.emails[1]?.text || '') + '\n\n===== BLOCKERS/WARN =====\n' + JSON.stringify({ blockers: ev.blockers, path: ev.path, approvals: ev.approvals.map((a) => a.what + ' / ' + a.who) }, null, 1)); }
+    if (process.env.DUMP) { const fs = await import('node:fs'); fs.writeFileSync(`${process.env.DUMP}/${dealType}_${name.replace(/[^a-z0-9]+/gi, '_')}.txt`, out.quoteText + '\n\n===== REVIEW EMAIL =====\n' + out.emails[0].text + '\n\n===== CUSTOMER EMAIL =====\n' + (out.emails[1]?.text || '') + '\n\n===== BLOCKERS/WARN =====\n' + JSON.stringify({ blockers: ev.blockers, path: ev.path, approvals: ev.approvals.map((a) => a.what + ' / ' + a.who) }, null, 1)); }
     assert.deepEqual(out.leftovers, [], 'no red template text left');
+    if (dealType === 'commercial') { const m = DEFENSE_WORDS.exec(out.quoteText); assert.ok(!m, `defense wording in a commercial quote: "${m && out.quoteText.slice(Math.max(0, m.index - 80), m.index + 60)}"`); }
     for (const [re, why] of BAD) { const m = re.exec(out.quoteText); assert.ok(!m, `${why} in quote: "${m && out.quoteText.slice(Math.max(0, m.index - 60), m.index + 60)}"`); }
     for (const e of out.emails) for (const [re, why] of BAD.slice(0, 3)) { const m = re.exec(e.text); assert.ok(!m, `${why} in ${e.file}: "${m && e.text.slice(Math.max(0, m.index - 60), m.index + 60)}"`); }
     // The total on the quote is the calculator total.

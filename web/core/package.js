@@ -1,7 +1,7 @@
 // Builds every output for a quote and the ZIP that mirrors SharePoint.
 // Works in the browser and in Node: the caller passes JSZip, DOMParser,
 // XMLSerializer, the two template files and (optionally) a PDF converter.
-import { evaluate, contentHash } from './rules.js';
+import { evaluate, contentHash, effectiveQuote } from './rules.js';
 import { quoteRef, deriveNames } from './model.js';
 import { fillTemplate, documentText } from './docx.js';
 import { buildCalculatorXlsx } from './xlsx.js';
@@ -210,7 +210,7 @@ ${emails.slice(1).filter((e) => !/customer/i.test(e)).map((e) => `<p>Also send <
 export async function buildPackage(q, env, attachments = {}) {
   const version = contentHash(q);
   // Folder and request names are always filled, even if the caller skipped them.
-  q = deriveNames({ ...q });
+  q = effectiveQuote(deriveNames({ ...q }));
   const ev = evaluate(q);
   const names = fileNames(q);
   const { JSZip, DOMParser, XMLSerializer } = env;

@@ -1,6 +1,6 @@
 # US Quote Desk
 
-Internal web app for Advanced Navigation Corp. A salesperson pastes the customer's request email, drops in a Salesforce quote PDF, or types the details, picks who the quote is from (account manager, AE or SDR; there is no default), and is walked through seven steps: Customer, Products, Delivery and tax, Wording (every optional part of the quote as a plain keep or remove switch), Review, File and approve, Send. The app produces everything needed to issue the quote under the US Pricing and Bid Policy v1:
+Internal web app for Advanced Navigation Corp. A salesperson pastes the customer's request email, drops in a Salesforce quote PDF, or types the details, picks who the quote is from (account manager, AE or SDR; there is no default), and is walked through seven steps: Customer (starting with defense or commercial, guessed from the request; commercial quotes never carry DPAS, FAR or DFARS wording), Products, Delivery and tax, Wording (every optional part of the quote as a plain keep or remove switch), Review, File and approve, Send. The app produces everything needed to issue the quote under the US Pricing and Bid Policy v1:
 
 - the customer quotation on the US Bid Template (Word, plus PDF when the server has LibreOffice), with every red instruction resolved from the salesperson's answers
 - the filled US Quote Price Calculator (Excel). It recalculates on open and its figures match the app.

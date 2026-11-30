@@ -30,8 +30,28 @@ export function isFullPath(q, calc) {
   return reasons;
 }
 
+// Defense or commercial. A commercial quote never carries government-contract
+// wording: no DPAS rating, no FAR or DFARS flowdowns, no DFARS duty-free entry.
+const DEFENSE_NAMES = /\b(leidos|l3harris|l3 ?harris|lockheed|raytheon|rtx|northrop|general dynamics|bae systems|boeing|anduril|huntington ingalls|saic|v2x|vectrus|kratos|aerovironment|shield ai|general atomics|textron|sierra nevada|elbit|teledyne flir|caci|booz allen|mantech|parsons|army|navy|air force|marine corps|space force|dod|department of defense|darpa|devcom|navair|navsea|afrl|socom)\b/i;
+/** Best guess from what the request says; the salesperson confirms it with one click. */
+export function guessDealType(q, text = '') {
+  const why = [];
+  if (q.flowdowns || q.flowdownsOn) why.push('their request lists FAR or DFARS clauses');
+  if (q.dutyFree) why.push('it mentions DFARS duty-free entry');
+  if (q.dpas) why.push(`it has a DPAS rating (${q.dpas})`);
+  const m = DEFENSE_NAMES.exec(`${q.customer || ''} ${q.program || ''}`) || DEFENSE_NAMES.exec(text || '');
+  if (m) why.push(`${m[0]} is a defense customer or program`);
+  return why.length ? { type: 'defense', why: why.join('; ') } : { type: 'commercial', why: 'no defense clauses, ratings or customers in the request' };
+}
+/** The quote as it is issued: commercial quotes drop every defense-only item. */
+export function effectiveQuote(q) {
+  if (q.dealType !== 'commercial') return q;
+  return { ...q, dutyFree: false, flowdowns: '', flowdownsOn: false, dpas: '' };
+}
+
 /** Everything the UI and the outputs need to know about what is done and what is not. */
-export function evaluate(q) {
+export function evaluate(q0) {
+  const q = effectiveQuote(q0);
   const calc = calculate(q);
   const blockers = [];   // must be fixed before review (C46 "Ready")
   const questions = [];  // things only a person can answer
@@ -41,6 +61,7 @@ export function evaluate(q) {
   const lineCount = calc.lines.length;
   if (!lineCount) blockers.push({ field: 'lines', text: 'Add at least one item.' });
   for (const l of calc.lines) if (!l.ok) blockers.push({ field: `line-${l.index}`, text: `${l.part}: ${l.check}` });
+  if (!q.dealType) blockers.push({ field: 'dealType', text: 'Defense or commercial deal' });
   if (!q.customer) blockers.push({ field: 'customer', text: 'Customer legal name' });
   const email = String((q.contact && q.contact.email) || '').trim();
   if (email && !/^[^\s@,;]+@[^\s@,;]+\.[A-Za-z]{2,}$/.test(email)) blockers.push({ field: 'contact', text: `Contact email "${email}" does not look right` });

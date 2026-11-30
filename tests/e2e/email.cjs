@@ -20,6 +20,9 @@ const { chromium } = require('playwright'); const path = require('path'); const 
   if (await page.$('#own_email')) await page.fill('#own_email', 'sales.person@example.com');
   if (await page.$('#own_phone')) await page.fill('#own_phone', '256-555-0100');
   if (await page.$('[data-action="save-owner"]')) { await page.click('[data-action="save-owner"]'); await page.waitForTimeout(800); }
+  // deal-check: the request lists DFARS clauses, so it is guessed as defense.
+  const deal = await page.$eval('.deal.on b', (e) => e.innerText); console.log('DEAL', deal);
+  if (deal !== 'Defense') errors.push('deal type guess: ' + deal);
   await wide('customer'); await page.screenshot({ path: `${out}/1-customer.png`, fullPage: true });
   await go('items'); await page.screenshot({ path: `${out}/2-items.png`, fullPage: true });
   await go('delivery'); await page.waitForTimeout(9000); await page.screenshot({ path: `${out}/3-delivery.png`, fullPage: true });
@@ -37,6 +40,7 @@ const { chromium } = require('playwright'); const path = require('path'); const 
   console.log('REVIEW', (await page.$eval('#step', (e) => e.innerText)).replace(/\s+/g, ' ').slice(0, 500));
   await dl('[data-action="dl"][data-what="docx"]', 'docx'); await dl('[data-action="dl"][data-what="pdf"]', 'pdf');
   await go('approval'); await page.waitForTimeout(2500);
+  await page.screenshot({ path: `${out}/6a-folders.png`, fullPage: true });
   await dl('[data-action="download-zip"].primary', 'zip'); await dl('[data-action="dl"][data-what="review"]', 'review');
   const keys = await page.$$eval('[data-appr-by]', (els) => els.map((e) => e.dataset.apprBy));
   for (const k of keys) { { const el = await page.$(`[data-appr-by="${k}"]`); if (await el.evaluate((e) => e.tagName === 'SELECT')) await el.selectOption({ index: 1 }); } await page.click(`[data-action="approve"][data-key="${k}"]`); await page.waitForTimeout(500); }
