@@ -409,7 +409,8 @@ function suggestSoon(pre) {
   clearTimeout(suggTimer);
   const box = document.getElementById('sugg-' + pre); if (!box || !SERVER.ok) return;
   const a = Q[pre]; const line = String((a.street || [])[0] || '').trim();
-  if (!/^\d+\w*\s+\S{2,}/.test(line)) { closeSugg(pre); return; }
+  // A house number and at least two letters of the street, counting a direction ("4369 E A").
+  if (!/^\d+\w*\s+\S(?:.*\S)?$/.test(line) || line.replace(/^\d+\w*\s+/, '').replace(/\s/g, '').length < 2) { closeSugg(pre); return; }
   if (!SUGG_SESSION[pre]) SUGG_SESSION[pre] = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random()).replace(/[^\w-]/g, '');
   const qs = new URLSearchParams({ q: line, city: a.city || '', state: a.state || '', zip: a.zip || '' }).toString();
   const show = (r) => {

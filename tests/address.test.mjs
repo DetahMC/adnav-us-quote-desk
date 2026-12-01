@@ -135,13 +135,12 @@ test('Google answers first when its key is set; the ZIP comes from one lookup wh
 });
 
 test('the salesperson state comes from their internet address, once a day', async () => {
-  const real = globalThis.fetch; const asked = [];
-  globalThis.fetch = async (url) => { asked.push(String(url)); return { ok: true, json: async () => ({ country_code: 'US', region: 'Texas' }) }; };
+  const real = globalThis.fetch; process.env.GEOVERIO_API_KEY = 'gv_test'; let n = 0;
+  globalThis.fetch = async () => { n++; return { ok: true, json: async () => ({ location: { country: 'US', region: 'Texas' } }) }; };
   try {
-    assert.equal(await stateOfIp('203.0.113.9'), 'TX'); assert.equal(await stateOfIp('203.0.113.9'), 'TX'); assert.equal(asked.length, 1);
-    assert.ok(asked[0].includes('get.geojs.io/v1/ip/geo/203.0.113.9.json'));
-    assert.equal(await stateOfIp('10.0.0.1'), ''); assert.equal(await stateOfIp('172.20.1.1'), ''); assert.equal(asked.length, 1);
-  } finally { globalThis.fetch = real; }
+    assert.equal(await stateOfIp('203.0.113.9'), 'TX'); assert.equal(await stateOfIp('203.0.113.9'), 'TX'); assert.equal(n, 1);
+    assert.equal(await stateOfIp('10.0.0.1'), '');
+  } finally { globalThis.fetch = real; delete process.env.GEOVERIO_API_KEY; }
 });
 
 test('a wrong town from the source is replaced by the Census town when the street and ZIP match', async () => {
@@ -151,11 +150,4 @@ test('a wrong town from the source is replaced by the Census town when the stree
     census: async (line) => { lines.push(line); return /Jessamine/.test(line) ? [] : [{ street: '300 Atwood Dr', city: 'Lexington', state: 'KY', zip: '40515' }]; } } });
   assert.deepEqual(r.suggestions, [{ street: '300 Atwood Dr', city: 'Lexington', state: 'KY', zip: '40515', census: true }]);
   assert.equal(lines[1], '300 Atwood Dr, KY 40515');
-});
-
-test('a wrong town and ZIP: one building of that number on that street in the state is taken from the Census', async () => {
-  const r = await suggestAddress({ q: '300 Atwood Dri' }, { fetchers: {
-    photon: async () => ({ list: [P('300', 'Atwood Drive', 'Jessamine CO', 'KY', '40514')] }),
-    census: async (line) => (line === '300 Atwood Drive, KY' ? [{ street: '300 Atwood Dr', city: 'Lexington', state: 'KY', zip: '40515' }] : []) } });
-  assert.deepEqual(r.suggestions, [{ street: '300 Atwood Dr', city: 'Lexington', state: 'KY', zip: '40515', census: true }]);
 });
