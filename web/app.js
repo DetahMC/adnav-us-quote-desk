@@ -68,6 +68,10 @@ async function boot() {
   document.addEventListener('click', onClick);
   document.addEventListener('input', onInput);
   document.addEventListener('change', onChange);
+  document.addEventListener('keydown', onSuggKey);
+  // Leaving the street box closes its list (a click on a suggestion lands first: see the mousedown below).
+  document.addEventListener('focusout', (e) => { const m = /^(shipTo|billTo)\.street$/.exec(e.target?.dataset?.path || ''); if (m) setTimeout(() => { if (document.activeElement?.dataset?.path !== e.target.dataset.path) closeSugg(m[1]); }, 150); });
+  document.addEventListener('mousedown', (e) => { if (e.target.closest?.('.sugg')) e.preventDefault(); });
   route();
 }
 
@@ -390,30 +394,52 @@ function freightKeyOf() {
   return JSON.stringify([Q.deliveryTerm, Q.shipTo.zip, Q.shipTo.state, true, pack.boxes.map((b) => b.box + b.count), pack.unknown, Q.deliveryTerm === 'DAP' ? ev.calc.subtotal : 0, Q.quoteDate]);
 }
 let lookupTimer = null;
-// Address suggestions while typing the street (server/address.js): pick one to fill street, city, state and ZIP.
-const SUGG = {}; let suggTimer = null; let suggSeq = 0;
+// Address suggestions while typing the street (server/address.js), like a maps search box:
+// pick one (click, or arrow keys and Enter) to fill street, city, state and ZIP.
+const SUGG = {}; const SUGG_HIT = {}; const SUGG_SRC = {}; const SUGG_CACHE = new Map(); let suggTimer = null; let suggSeq = 0;
+const SUGG_CREDIT = { geoapify: 'Address search: <a href="https://www.geoapify.com/" target="_blank" rel="noopener">Geoapify</a> · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors · US Census Bureau', photon: 'Address search: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors (Photon) · US Census Bureau', census: 'Address search: US Census Bureau' };
+function closeSugg(pre) { SUGG[pre] = []; SUGG_HIT[pre] = -1; const box = document.getElementById('sugg-' + pre); if (box) box.innerHTML = ''; }
+function drawSugg(pre) {
+  const box = document.getElementById('sugg-' + pre); if (!box) return;
+  const list = SUGG[pre] || []; const hit = SUGG_HIT[pre] ?? -1;
+  box.innerHTML = list.length ? `<div class="sugg-list" role="listbox" aria-label="Suggested addresses">${list.map((x, i) => `<button type="button" class="sugg${i === hit ? ' on' : ''}" data-action="use-addr" data-pre="${pre}" data-i="${i}" role="option" aria-selected="${i === hit}" tabindex="-1">${ICON.pin || ''}<span><b>${esc(x.street)}</b>, ${esc(x.city)}, ${esc(x.state)} ${esc(x.zip)}</span></button>`).join('')}<div class="sugg-credit">${SUGG_CREDIT[SUGG_SRC[pre]] || SUGG_CREDIT.census}</div></div>` : '';
+}
 function suggestSoon(pre) {
   clearTimeout(suggTimer);
   const box = document.getElementById('sugg-' + pre); if (!box || !SERVER.ok) return;
   const a = Q[pre]; const line = String((a.street || [])[0] || '').trim();
-  if (!/^\d+\w*\s+\S{2,}/.test(line)) { box.innerHTML = ''; return; }
+  if (!/^\d+\w*\s+\S{2,}/.test(line)) { closeSugg(pre); return; }
+  const qs = new URLSearchParams({ q: line, city: a.city || '', state: a.state || '', zip: a.zip || '' }).toString();
+  const show = (r) => {
+    SUGG[pre] = (r.suggestions || []).filter((x) => !(x.street.toUpperCase() === line.toUpperCase() && x.zip === a.zip));
+    SUGG_HIT[pre] = -1; SUGG_SRC[pre] = r.source; drawSugg(pre);
+  };
+  if (SUGG_CACHE.has(qs)) { suggSeq++; show(SUGG_CACHE.get(qs)); return; }
   suggTimer = setTimeout(async () => {
     const seq = ++suggSeq;
     try {
-      const qs = new URLSearchParams({ q: line, city: a.city || '', state: a.state || '', zip: a.zip || '' });
       const r = await fetch('api/address?' + qs).then((x) => x.json());
-      if (seq !== suggSeq) return;
-      SUGG[pre] = (r.suggestions || []).filter((x) => !(x.street.toUpperCase() === line.toUpperCase() && x.zip === a.zip));
-      box.innerHTML = SUGG[pre].length ? `<div class="sugg-list" role="listbox" aria-label="Suggested addresses">${SUGG[pre].map((x, i) => `<button class="sugg" data-action="use-addr" data-pre="${pre}" data-i="${i}" role="option">${ICON.pin || ''}<span><b>${esc(x.street)}</b>, ${esc(x.city)}, ${esc(x.state)} ${esc(x.zip)}</span></button>`).join('')}</div>` : '';
-    } catch { box.innerHTML = ''; }
-  }, 450);
+      if (r.suggestions?.length) { SUGG_CACHE.set(qs, r); if (SUGG_CACHE.size > 200) SUGG_CACHE.delete(SUGG_CACHE.keys().next().value); }
+      if (seq !== suggSeq || document.activeElement?.dataset?.path !== pre + '.street') return;
+      show(r);
+    } catch { if (seq === suggSeq) closeSugg(pre); }
+  }, 250);
+}
+// Arrow keys move through the list, Enter picks, Escape closes. Without an open list the keys work as usual.
+function onSuggKey(e) {
+  const m = /^(shipTo|billTo)\.street$/.exec(e.target?.dataset?.path || ''); if (!m) return;
+  const pre = m[1]; const list = SUGG[pre] || []; if (!list.length) return;
+  const hit = SUGG_HIT[pre] ?? -1;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); SUGG_HIT[pre] = e.key === 'ArrowDown' ? (hit + 1) % list.length : (hit <= 0 ? list.length - 1 : hit - 1); drawSugg(pre); }
+  else if (e.key === 'Enter' && hit >= 0) { e.preventDefault(); useSuggestion(pre, hit); }
+  else if (e.key === 'Escape') { e.preventDefault(); closeSugg(pre); }
 }
 function useSuggestion(pre, i) {
   const x = (SUGG[pre] || [])[i]; if (!x) return;
   const a = Q[pre]; const rest = (a.street || []).slice(1);
   Object.assign(a, { street: [x.street, ...rest], city: x.city, state: x.state, zip: x.zip });
   if (pre === 'shipTo' && Q.billSame !== false) Q.billTo = billFromShip();
-  SUGG[pre] = []; rememberCustomer(); save(); rerenderStep(); if (pre === 'shipTo') autoLookups(0);
+  closeSugg(pre); suggSeq++; rememberCustomer(); save(); rerenderStep(); if (pre === 'shipTo') autoLookups(0);
 }
 function autoLookups(delay = 0) {
   clearTimeout(lookupTimer);

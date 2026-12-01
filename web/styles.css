@@ -629,12 +629,13 @@ header.top { background: var(--navy); box-shadow: none; }
 .chip, .pill, .badge { border-radius: var(--pill); }
 .settings > .qhead + p { margin-top: 14px; }
 
-/* Address suggestions under the street box */
-.addr-sugg:empty { display: none; }
-.sugg-list { display: flex; flex-direction: column; border: 1px solid var(--line, #d5dbe3); border-radius: 8px; overflow: hidden; margin-top: -6px; background: var(--card, #fff); box-shadow: 0 6px 18px rgba(16, 32, 56, .08); }
-.sugg { display: flex; align-items: center; gap: 8px; text-align: left; padding: 9px 12px; border: 0; border-bottom: 1px solid var(--line, #e6eaf0); background: transparent; font: inherit; font-size: 14px; cursor: pointer; color: inherit; }
-.sugg:last-child { border-bottom: 0; }
-.sugg:hover, .sugg:focus-visible { background: var(--hover, #eef3fa); outline: none; }
+/* Address suggestions under the street box: a list that opens over the fields below, like a maps search box */
+.addr-sugg { position: relative; z-index: 20; height: 0; margin-top: -14px; } /* takes no room: the grid gap is undone */
+.sugg-list { position: absolute; left: 0; right: 0; top: 4px; display: flex; flex-direction: column; border: 1px solid var(--line, #d5dbe3); border-radius: 8px; overflow: hidden; background: var(--field); box-shadow: 0 10px 28px rgba(16, 32, 56, .18); }
+.sugg { display: flex; align-items: center; gap: 8px; text-align: left; padding: 10px 12px; border: 0; border-bottom: 1px solid var(--line, #e6eaf0); background: transparent; font: inherit; font-size: 14px; cursor: pointer; color: inherit; }
+.sugg:hover, .sugg:focus-visible, .sugg.on { background: var(--line-2); outline: none; }
+.sugg-credit { padding: 4px 12px 6px; font-size: 11px; color: var(--muted, #8a97a8); text-align: right; }
+.sugg-credit a { color: inherit; }
 
 .tax-facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 8px 0; font-size: 13px; }
 .tax-facts dt { color: var(--muted, #8a97a8); }
