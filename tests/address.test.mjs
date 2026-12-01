@@ -86,3 +86,17 @@ test('Geoverio answers first with the sales tax key, and a busy Geoverio hands o
     assert.equal(r2.source, 'photon'); assert.equal(r2.suggestions[0].city, 'Elsewhere');
   } finally { globalThis.fetch = real; delete process.env.GEOVERIO_API_KEY; }
 });
+
+test('a city typed after the street still matches, and a source with nothing on that street hands over', async () => {
+  assert.ok(streetContinues(['HAMNER', 'AVE', 'NORCO'], 'Hamner Avenue'));
+  assert.ok(streetContinues(['OCEAN', 'PARK', 'BLVD', 'SANTA'], 'Ocean Park Boulevard'));
+  assert.ok(!streetContinues(['HAMNER', 'NORCO'], 'Hamner Avenue'));
+  const real = process.env.GEOVERIO_API_KEY; process.env.GEOVERIO_API_KEY = 'gv_test';
+  try {
+    const r = await suggestAddress({ q: '2701 Ocean Park Blv' }, { fetchers: {
+      geoverio: async () => ({ list: [P('2701', 'Ocean Ave', 'Somewhere', 'OR', '97000')] }),
+      photon: async () => ({ list: [P('2701', 'Ocean Park Boulevard', 'Santa Monica', 'CA', '90405')] }),
+      census: async () => [] } });
+    assert.equal(r.source, 'photon'); assert.deepEqual(r.suggestions.map((s) => s.city), ['Santa Monica']);
+  } finally { if (real === undefined) delete process.env.GEOVERIO_API_KEY; else process.env.GEOVERIO_API_KEY = real; }
+});

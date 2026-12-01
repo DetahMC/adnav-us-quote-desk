@@ -43,7 +43,14 @@ export function streetContinues(typedWords, street) {
     return true;
   };
   // The salesperson may leave out a leading direction ("Ocean Ave" for "W Ocean Ave").
-  return tryFrom(0) || (DIRS.has(R[0]) && tryFrom(1));
+  if (tryFrom(0) || (DIRS.has(R[0]) && tryFrom(1))) return true;
+  // ...or type the city after the whole street ("3800 Hamner Ave Norco").
+  for (let n = T.length - 1; n >= 1; n--) {
+    const head = typedWords.slice(0, n).map(full);
+    const R2 = DIRS.has(R[0]) && head[0] !== R[0] ? R.slice(1) : R;
+    if (R2.length === n && head.every((t, i) => t === R2[i])) return true;
+  }
+  return false;
 }
 const sameNumber = (a, b) => String(a || '').toUpperCase().replace(/\s/g, '') === String(b || '').toUpperCase().replace(/\s/g, '');
 
@@ -99,17 +106,25 @@ export async function suggestAddress({ q, city = '', state = '', zip = '' }, { f
     process.env.GEOAPIFY_API_KEY && ['geoapify', (t) => geoapify(t, process.env.GEOAPIFY_API_KEY)],
     ['photon', photon],
   ].filter(Boolean);
-  let source = 'photon'; let found = { failed: true, list: [] };
-  for (const [name, fn] of chain) { source = name; found = await (fetchers?.[name] || fn)(text); if (!found.failed) break; }
-
   // Keep only places on the street that was typed. A street without the house number becomes
   // "typed number + that street", and is offered only if the Census Bureau finds that building.
-  const seen = new Set(); const cands = [];
-  for (const p of found.list) {
-    if (!p.streetName || !CODES.has(p.state) || !streetContinues(typed.words, p.streetName)) continue;
-    if (p.num && !sameNumber(p.num, typed.num)) continue;
-    const c = { street: `${typed.num} ${p.streetName}`, city: p.city, state: p.state, zip: p.zip, mustCheck: !p.num || !p.zip };
-    const k = `${c.street}|${c.city}|${c.state}`.toUpperCase(); if (seen.has(k)) continue; seen.add(k); cands.push(c);
+  const pick = (list) => {
+    const seen = new Set(); const out = [];
+    for (const p of list) {
+      if (!p.streetName || !CODES.has(p.state) || !streetContinues(typed.words, p.streetName)) continue;
+      if (p.num && !sameNumber(p.num, typed.num)) continue;
+      const c = { street: `${typed.num} ${p.streetName}`, city: p.city, state: p.state, zip: p.zip, mustCheck: !p.num || !p.zip };
+      const k = `${c.street}|${c.city}|${c.state}`.toUpperCase(); if (seen.has(k)) continue; seen.add(k); out.push(c);
+    }
+    return out;
+  };
+  // The first source with a usable answer wins; one that is busy, or knows nothing on that street, hands over.
+  let source = 'census'; let anyAnswered = false; let cands = [];
+  for (const [name, fn] of chain) {
+    const found = await (fetchers?.[name] || fn)(text);
+    if (found.failed) continue;
+    anyAnswered = true; cands = pick(found.list);
+    if (cands.length) { source = name; break; }
   }
   // Use the Census Bureau's spelling where it finds the same building (same match the tax lookup uses).
   const check = fetchers?.census || census;
@@ -124,7 +139,7 @@ export async function suggestAddress({ q, city = '', state = '', zip = '' }, { f
   if (!suggestions.length) suggestions = (await check(text)).filter((c) => sameNumber(parseTyped(c.street)?.num, typed.num) && streetContinues(typed.words.slice(0, 1), parseTyped(c.street)?.words.join(' '))).slice(0, 5).map((c) => ({ ...c, census: true }));
   suggestions = suggestions.map((x, i) => [x, prefer(x), i]).sort((a, b) => a[1] - b[1] || a[2] - b[2]).map(([x]) => x);
   const seen2 = new Set(); suggestions = suggestions.filter((s) => { const k = `${s.street}|${s.zip}`.toUpperCase(); if (seen2.has(k)) return false; seen2.add(k); return true; }).slice(0, 5);
-  const res = { suggestions, source: found.failed ? 'census' : source };
-  if (!found.failed) { cache.set(ckey, res); if (cache.size > 500) cache.delete(cache.keys().next().value); } // never remember a failed lookup
+  const res = { suggestions, source: suggestions.length && cands.length ? source : 'census' };
+  if (anyAnswered) { cache.set(ckey, res); if (cache.size > 500) cache.delete(cache.keys().next().value); } // never remember a failed lookup
   return res;
 }
