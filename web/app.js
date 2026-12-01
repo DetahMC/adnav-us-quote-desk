@@ -396,12 +396,13 @@ function freightKeyOf() {
 let lookupTimer = null;
 // Address suggestions while typing the street (server/address.js), like a maps search box:
 // pick one (click, or arrow keys and Enter) to fill street, city, state and ZIP.
-const SUGG = {}; const SUGG_HIT = {}; const SUGG_SRC = {}; const SUGG_CACHE = new Map(); let suggTimer = null; let suggSeq = 0;
+const SUGG = {}; const SUGG_HIT = {}; const SUGG_SRC = {}; const SUGG_NONE = {}; const SUGG_CACHE = new Map(); let suggTimer = null; let suggSeq = 0;
 const SUGG_CREDIT = { geoapify: 'Address search: <a href="https://www.geoapify.com/" target="_blank" rel="noopener">Geoapify</a> · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors · US Census Bureau', photon: 'Address search: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors (Photon) · US Census Bureau', census: 'Address search: US Census Bureau' };
-function closeSugg(pre) { SUGG[pre] = []; SUGG_HIT[pre] = -1; const box = document.getElementById('sugg-' + pre); if (box) box.innerHTML = ''; }
+function closeSugg(pre) { SUGG[pre] = []; SUGG_HIT[pre] = -1; SUGG_NONE[pre] = false; const box = document.getElementById('sugg-' + pre); if (box) box.innerHTML = ''; }
 function drawSugg(pre) {
   const box = document.getElementById('sugg-' + pre); if (!box) return;
   const list = SUGG[pre] || []; const hit = SUGG_HIT[pre] ?? -1;
+  if (!list.length && SUGG_NONE[pre]) { box.innerHTML = `<div class="sugg-list"><div class="sugg-none">No matching address yet. Keep typing the street, or add the city after it.</div></div>`; return; }
   box.innerHTML = list.length ? `<div class="sugg-list" role="listbox" aria-label="Suggested addresses">${list.map((x, i) => `<button type="button" class="sugg${i === hit ? ' on' : ''}" data-action="use-addr" data-pre="${pre}" data-i="${i}" role="option" aria-selected="${i === hit}" tabindex="-1">${ICON.pin || ''}<span><b>${esc(x.street)}</b>, ${esc(x.city)}, ${esc(x.state)} ${esc(x.zip)}</span></button>`).join('')}<div class="sugg-credit">${SUGG_CREDIT[SUGG_SRC[pre]] || SUGG_CREDIT.census}</div></div>` : '';
 }
 function suggestSoon(pre) {
@@ -412,7 +413,7 @@ function suggestSoon(pre) {
   const qs = new URLSearchParams({ q: line, city: a.city || '', state: a.state || '', zip: a.zip || '' }).toString();
   const show = (r) => {
     SUGG[pre] = (r.suggestions || []).filter((x) => !(x.street.toUpperCase() === line.toUpperCase() && x.zip === a.zip));
-    SUGG_HIT[pre] = -1; SUGG_SRC[pre] = r.source; drawSugg(pre);
+    SUGG_HIT[pre] = -1; SUGG_SRC[pre] = r.source; SUGG_NONE[pre] = !(r.suggestions || []).length && line.split(/\s+/).length >= 3; drawSugg(pre);
   };
   if (SUGG_CACHE.has(qs)) { suggSeq++; show(SUGG_CACHE.get(qs)); return; }
   suggTimer = setTimeout(async () => {

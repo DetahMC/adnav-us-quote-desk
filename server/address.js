@@ -8,7 +8,7 @@
 // used when it finds the same building, because the sales tax lookup also starts from the Census match.
 // A suggestion must keep the house number and the street the salesperson typed: a "nearest guess"
 // on another street is never offered.
-// Only the text typed in the street box (and city, state or ZIP if already filled) is sent.
+// Only the text typed in the street box is sent.
 const STATES = { Alabama: 'AL', Alaska: 'AK', Arizona: 'AZ', Arkansas: 'AR', California: 'CA', Colorado: 'CO', Connecticut: 'CT', Delaware: 'DE', 'District of Columbia': 'DC', Florida: 'FL', Georgia: 'GA', Hawaii: 'HI', Idaho: 'ID', Illinois: 'IL', Indiana: 'IN', Iowa: 'IA', Kansas: 'KS', Kentucky: 'KY', Louisiana: 'LA', Maine: 'ME', Maryland: 'MD', Massachusetts: 'MA', Michigan: 'MI', Minnesota: 'MN', Mississippi: 'MS', Missouri: 'MO', Montana: 'MT', Nebraska: 'NE', Nevada: 'NV', 'New Hampshire': 'NH', 'New Jersey': 'NJ', 'New Mexico': 'NM', 'New York': 'NY', 'North Carolina': 'NC', 'North Dakota': 'ND', Ohio: 'OH', Oklahoma: 'OK', Oregon: 'OR', Pennsylvania: 'PA', 'Rhode Island': 'RI', 'South Carolina': 'SC', 'South Dakota': 'SD', Tennessee: 'TN', Texas: 'TX', Utah: 'UT', Vermont: 'VT', Virginia: 'VA', Washington: 'WA', 'West Virginia': 'WV', Wisconsin: 'WI', Wyoming: 'WY', 'Puerto Rico': 'PR' };
 const CODES = new Set(Object.values(STATES));
 const titleCase = (s) => String(s || '').toLowerCase().replace(/\b([a-z])/g, (m) => m.toUpperCase()).replace(/\b(Ne|Nw|Se|Sw)\b/g, (m) => m.toUpperCase());
@@ -74,8 +74,12 @@ async function photon(text) {
 const cache = new Map();
 export async function suggestAddress({ q, city = '', state = '', zip = '' }, { fetchers } = {}) {
   const typed = parseTyped(q); if (!typed || !typed.words.length || typed.words.join('').length < 2) return { suggestions: [] }; // a house number and part of a street
-  const text = [q, city, state, zip].map((s) => String(s || '').trim()).filter(Boolean).join(', ').slice(0, 200);
-  if (cache.has(text)) return cache.get(text);
+  // Only what is typed in the street box is searched. City, state and ZIP already on the quote may
+  // belong to an earlier address, so they only put matching places first; they never hide others.
+  const text = String(q || '').trim().replace(/\s+/g, ' ').slice(0, 200);
+  const prefer = (s) => (state && s.state === String(state).toUpperCase() ? 0 : 1) + (/^\d{5}/.test(zip) && s.zip === String(zip).slice(0, 5) ? 0 : 1);
+  const ckey = [text, state, zip].join('|');
+  if (cache.has(ckey)) return cache.get(ckey);
   const key = process.env.GEOAPIFY_API_KEY;
   const source = key ? 'geoapify' : 'photon';
   const found = await (fetchers?.[source] || (key ? (t) => geoapify(t, key) : photon))(text);
@@ -86,14 +90,12 @@ export async function suggestAddress({ q, city = '', state = '', zip = '' }, { f
   for (const p of found.list) {
     if (!p.streetName || !CODES.has(p.state) || !streetContinues(typed.words, p.streetName)) continue;
     if (p.num && !sameNumber(p.num, typed.num)) continue;
-    if (state && p.state !== String(state).toUpperCase()) continue;
-    if (/^\d{5}/.test(zip) && p.zip && p.zip !== String(zip).slice(0, 5)) continue;
     const c = { street: `${typed.num} ${p.streetName}`, city: p.city, state: p.state, zip: p.zip, mustCheck: !p.num || !p.zip };
     const k = `${c.street}|${c.city}|${c.state}`.toUpperCase(); if (seen.has(k)) continue; seen.add(k); cands.push(c);
   }
   // Use the Census Bureau's spelling where it finds the same building (same match the tax lookup uses).
   const check = fetchers?.census || census;
-  const checked = await Promise.all(cands.slice(0, 6).map(async (s) => {
+  const checked = await Promise.all(cands.slice(0, 8).map(async (s) => {
     const c = (await check(`${s.street}, ${s.city}, ${s.state} ${s.zip}`.replace(/\s+$/, '')))[0];
     const same = c && c.state === s.state && sameNumber(parseTyped(c.street)?.num, typed.num) && streetContinues(typed.words, parseTyped(c.street)?.words.join(' '));
     if (same) return { street: c.street, city: c.city, state: c.state, zip: c.zip, census: true };
@@ -102,8 +104,9 @@ export async function suggestAddress({ q, city = '', state = '', zip = '' }, { f
   let suggestions = checked.filter(Boolean);
   // A full address typed in one go ("2263 Santa Clara Ave Alameda CA") that the search did not list.
   if (!suggestions.length) suggestions = (await check(text)).filter((c) => sameNumber(parseTyped(c.street)?.num, typed.num) && streetContinues(typed.words.slice(0, 1), parseTyped(c.street)?.words.join(' '))).slice(0, 5).map((c) => ({ ...c, census: true }));
+  suggestions = suggestions.map((x, i) => [x, prefer(x), i]).sort((a, b) => a[1] - b[1] || a[2] - b[2]).map(([x]) => x);
   const seen2 = new Set(); suggestions = suggestions.filter((s) => { const k = `${s.street}|${s.zip}`.toUpperCase(); if (seen2.has(k)) return false; seen2.add(k); return true; }).slice(0, 5);
   const res = { suggestions, source: found.failed ? 'census' : source };
-  if (!found.failed) { cache.set(text, res); if (cache.size > 500) cache.delete(cache.keys().next().value); } // never remember a failed lookup
+  if (!found.failed) { cache.set(ckey, res); if (cache.size > 500) cache.delete(cache.keys().next().value); } // never remember a failed lookup
   return res;
 }

@@ -42,10 +42,15 @@ test('a Census answer on a different street is not used', async () => {
   assert.deepEqual(r.suggestions, [{ street: '1 Infinite Loop', city: 'Cupertino', state: 'CA', zip: '95014', census: false }]);
 });
 
-test('state and ZIP already typed narrow the list', async () => {
+test('a state and ZIP already on the quote put matching places first, and never hide the others', async () => {
   const list = [P('500', 'West Ocean Avenue', 'Edgewater', 'FL', '32132'), P('500', 'West Ocean Front', 'Newport Beach', 'CA', '92661')];
-  const r = await suggestAddress({ q: '500 W Ocean', state: 'CA' }, { fetchers: fake(list) });
-  assert.deepEqual(r.suggestions.map((s) => s.city), ['Newport Beach']);
+  let searched = '';
+  const f = { photon: async (t) => { searched = t; return { list }; }, census: async () => [] };
+  const r = await suggestAddress({ q: '500 W Ocean', city: 'Long Beach', state: 'CA', zip: '90813' }, { fetchers: f });
+  assert.deepEqual(r.suggestions.map((s) => s.city), ['Newport Beach', 'Edgewater']);
+  assert.equal(searched, '500 W Ocean'); // an earlier city does not steer the search
+  const r2 = await suggestAddress({ q: '500 W Ocean', state: 'MS', zip: '39560' }, { fetchers: f });
+  assert.equal(r2.suggestions.length, 2);
 });
 
 test('Geoapify answers are read when the server has its key', async () => {

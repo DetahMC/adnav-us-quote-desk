@@ -634,6 +634,7 @@ header.top { background: var(--navy); box-shadow: none; }
 .sugg-list { position: absolute; left: 0; right: 0; top: 4px; display: flex; flex-direction: column; border: 1px solid var(--line, #d5dbe3); border-radius: 8px; overflow: hidden; background: var(--field); box-shadow: 0 10px 28px rgba(16, 32, 56, .18); }
 .sugg { display: flex; align-items: center; gap: 8px; text-align: left; padding: 10px 12px; border: 0; border-bottom: 1px solid var(--line, #e6eaf0); background: transparent; font: inherit; font-size: 14px; cursor: pointer; color: inherit; }
 .sugg:hover, .sugg:focus-visible, .sugg.on { background: var(--line-2); outline: none; }
+.sugg-none { padding: 10px 12px; font-size: 13px; color: var(--ink-3); }
 .sugg-credit { padding: 4px 12px 6px; font-size: 11px; color: var(--muted, #8a97a8); text-align: right; }
 .sugg-credit a { color: inherit; }
 
