@@ -1,0 +1,64 @@
+// Address suggestions: only the typed house number on the typed street is ever offered.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { parseTyped, streetContinues, suggestAddress } from '../server/address.js';
+
+test('typed text splits into house number and street words', () => {
+  assert.deepEqual(parseTyped('3800 Hamner Av'), { num: '3800', words: ['HAMNER', 'AV'] });
+  assert.equal(parseTyped('Hamner Ave'), null);
+});
+
+test('a street continues what was typed, with USPS short and long words', () => {
+  assert.ok(streetContinues(['W', 'OCEAN', 'AV'], 'West Ocean Avenue'));
+  assert.ok(streetContinues(['OCEAN', 'AV'], 'W Ocean Ave')); // direction left out
+  assert.ok(streetContinues(['PENN'], 'Pennsylvania Ave NW'));
+  assert.ok(streetContinues(['HAMNER', 'AVE'], 'Hamner Avenue'));
+  assert.ok(!streetContinues(['HAMNER'], 'Hammersmith Lane'));
+  assert.ok(!streetContinues(['HAMNER'], 'Woodward Avenue'));
+  assert.ok(!streetContinues(['INFINITE', 'LO'], 'East 11th Street'));
+});
+
+const fake = (list, censusAnswer = () => []) => ({ photon: async () => ({ list }), census: async (line) => censusAnswer(line) });
+const P = (num, streetName, city, state, zip) => ({ num, streetName, city, state, zip });
+
+test('guesses on another street or another house number are dropped', async () => {
+  const r = await suggestAddress({ q: '3800 Hamner' }, { fetchers: fake([P('3800', 'Woodward Avenue', 'Detroit', 'MI', '48201'), P('3802', 'Hamner Avenue', 'Norco', 'CA', '92860')]) });
+  assert.deepEqual(r.suggestions, []);
+});
+
+test('the Census spelling is used when it finds the same building', async () => {
+  const r = await suggestAddress({ q: '3800 Hamner A' }, { fetchers: fake([P('3800', 'Hamner Avenue', 'Norco', 'CA', '92860')], () => [{ street: '3800 Hamner Ave', city: 'Norco', state: 'CA', zip: '92860' }]) });
+  assert.deepEqual(r.suggestions, [{ street: '3800 Hamner Ave', city: 'Norco', state: 'CA', zip: '92860', census: true }]);
+});
+
+test('a street found without the house number is offered only if the Census finds that building', async () => {
+  const list = [P('', 'Hamner Avenue', 'Norco', 'CA', '92860'), P('', 'Hamner Road', 'Elsewhere', 'TX', '75001')];
+  const r = await suggestAddress({ q: '3800 Hamner Av' }, { fetchers: fake(list, (line) => (/Norco/.test(line) ? [{ street: '3800 Hamner Ave', city: 'Norco', state: 'CA', zip: '92860' }] : [])) });
+  assert.deepEqual(r.suggestions.map((s) => s.city), ['Norco']);
+});
+
+test('a Census answer on a different street is not used', async () => {
+  const r = await suggestAddress({ q: '1 Infinite Loo' }, { fetchers: fake([P('1', 'Infinite Loop', 'Cupertino', 'CA', '95014')], () => [{ street: '315 E 11th St', city: 'Long Beach', state: 'CA', zip: '90813' }]) });
+  assert.deepEqual(r.suggestions, [{ street: '1 Infinite Loop', city: 'Cupertino', state: 'CA', zip: '95014', census: false }]);
+});
+
+test('state and ZIP already typed narrow the list', async () => {
+  const list = [P('500', 'West Ocean Avenue', 'Edgewater', 'FL', '32132'), P('500', 'West Ocean Front', 'Newport Beach', 'CA', '92661')];
+  const r = await suggestAddress({ q: '500 W Ocean', state: 'CA' }, { fetchers: fake(list) });
+  assert.deepEqual(r.suggestions.map((s) => s.city), ['Newport Beach']);
+});
+
+test('Geoapify answers are read when the server has its key', async () => {
+  const real = globalThis.fetch; process.env.GEOAPIFY_API_KEY = 'test-key'; const asked = [];
+  globalThis.fetch = async (url) => {
+    asked.push(String(url));
+    if (String(url).includes('geoapify')) return { ok: true, json: async () => ({ results: [{ housenumber: '3800', street: 'Hamner Avenue', city: 'Norco', state: 'California', state_code: 'CA', postcode: '92860', country_code: 'us' }] }) };
+    return { ok: true, json: async () => ({ result: { addressMatches: [{ matchedAddress: '3800 HAMNER AVE, NORCO, CA, 92860' }] } }) };
+  };
+  try {
+    const r = await suggestAddress({ q: '3800 Hamner Ave' });
+    assert.equal(r.source, 'geoapify');
+    assert.deepEqual(r.suggestions, [{ street: '3800 Hamner Ave', city: 'Norco', state: 'CA', zip: '92860', census: true }]);
+    assert.ok(asked[0].includes('filter=countrycode%3Aus%2Cpr') && asked[0].includes('apiKey=test-key'));
+  } finally { globalThis.fetch = real; delete process.env.GEOAPIFY_API_KEY; }
+});
