@@ -1,7 +1,7 @@
 // Address suggestions: only the typed house number on the typed street is ever offered.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseTyped, streetContinues, suggestAddress } from '../server/address.js';
+import { parseTyped, streetContinues, suggestAddress, placeDetails, stateOfIp } from '../server/address.js';
 
 test('typed text splits into house number and street words', () => {
   assert.deepEqual(parseTyped('3800 Hamner Av'), { num: '3800', words: ['HAMNER', 'AV'] });
@@ -108,4 +108,46 @@ test('a half-typed last word asks again without it, keeping only streets it star
     census: async () => [] } });
   assert.deepEqual(asked, ['1406 Oak Hill D', '1406 Oak Hill']);
   assert.deepEqual(r.suggestions.map((s) => s.street), ['1406 Oak Hill Dr']);
+});
+
+test('Google answers first when its key is set; the ZIP comes from one lookup when a suggestion is picked', async () => {
+  const real = globalThis.fetch; process.env.GOOGLE_MAPS_API_KEY = 'g_test'; const asked = [];
+  globalThis.fetch = async (url, opts) => {
+    asked.push([String(url), opts?.body ? JSON.parse(opts.body) : null, opts?.headers]);
+    if (String(url).endsWith('places:autocomplete')) return { ok: true, json: async () => ({ suggestions: [
+      { placePrediction: { placeId: 'ChIJabc123xyz', structuredFormat: { mainText: { text: '1406 Oak Hill Dr' }, secondaryText: { text: 'Austin, TX, USA' } } } },
+      { placePrediction: { placeId: 'ChIJother0001', structuredFormat: { mainText: { text: 'Oak Hill Park' }, secondaryText: { text: 'Austin, TX, USA' } } } }] }) };
+    if (String(url).includes('places/ChIJabc123xyz')) return { ok: true, json: async () => ({ addressComponents: [
+      { longText: '1406', shortText: '1406', types: ['street_number'] }, { longText: 'Oak Hill Drive', shortText: 'Oak Hill Dr', types: ['route'] },
+      { longText: 'Austin', shortText: 'Austin', types: ['locality'] }, { longText: 'Texas', shortText: 'TX', types: ['administrative_area_level_1'] },
+      { longText: '78745', shortText: '78745', types: ['postal_code'] }, { longText: 'United States', shortText: 'US', types: ['country'] }] }) };
+    return { ok: true, json: async () => ({ result: { addressMatches: [{ matchedAddress: '1406 OAK HILL DR, AUSTIN, TX, 78745' }] } }) };
+  };
+  try {
+    const r = await suggestAddress({ q: '1406 Oak Hi', near: 'TX', session: 's1' });
+    assert.equal(r.source, 'google');
+    assert.deepEqual(r.suggestions, [{ street: '1406 Oak Hill Dr', city: 'Austin', state: 'TX', zip: '', placeId: 'ChIJabc123xyz' }]);
+    assert.equal(asked[0][1].sessionToken, 's1'); assert.ok(asked[0][1].locationBias.circle.center.latitude);
+    const d = await placeDetails('ChIJabc123xyz', 's1');
+    assert.deepEqual(d, { street: '1406 Oak Hill Dr', city: 'Austin', state: 'TX', zip: '78745', census: true });
+    assert.equal(asked.find((a) => a[0].includes('places/ChIJ'))[2]['X-Goog-FieldMask'], 'addressComponents');
+  } finally { globalThis.fetch = real; delete process.env.GOOGLE_MAPS_API_KEY; }
+});
+
+test('the salesperson state comes from their internet address, once a day', async () => {
+  const real = globalThis.fetch; process.env.GEOVERIO_API_KEY = 'gv_test'; let n = 0;
+  globalThis.fetch = async () => { n++; return { ok: true, json: async () => ({ location: { country: 'US', region: 'Texas' } }) }; };
+  try {
+    assert.equal(await stateOfIp('203.0.113.9'), 'TX'); assert.equal(await stateOfIp('203.0.113.9'), 'TX'); assert.equal(n, 1);
+    assert.equal(await stateOfIp('10.0.0.1'), '');
+  } finally { globalThis.fetch = real; delete process.env.GEOVERIO_API_KEY; }
+});
+
+test('a wrong town from the source is replaced by the Census town when the street and ZIP match', async () => {
+  const lines = [];
+  const r = await suggestAddress({ q: '300 Atwood D' }, { fetchers: {
+    photon: async () => ({ list: [P('300', 'Atwood Dr', 'Jessamine CO', 'KY', '40515')] }),
+    census: async (line) => { lines.push(line); return /Jessamine/.test(line) ? [] : [{ street: '300 Atwood Dr', city: 'Lexington', state: 'KY', zip: '40515' }]; } } });
+  assert.deepEqual(r.suggestions, [{ street: '300 Atwood Dr', city: 'Lexington', state: 'KY', zip: '40515', census: true }]);
+  assert.equal(lines[1], '300 Atwood Dr, KY 40515');
 });
