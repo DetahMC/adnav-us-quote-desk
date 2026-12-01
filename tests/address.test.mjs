@@ -100,3 +100,12 @@ test('a city typed after the street still matches, and a source with nothing on 
     assert.equal(r.source, 'photon'); assert.deepEqual(r.suggestions.map((s) => s.city), ['Santa Monica']);
   } finally { if (real === undefined) delete process.env.GEOVERIO_API_KEY; else process.env.GEOVERIO_API_KEY = real; }
 });
+
+test('a half-typed last word asks again without it, keeping only streets it starts', async () => {
+  const asked = [];
+  const r = await suggestAddress({ q: '1406 Oak Hill D' }, { fetchers: {
+    photon: async (t) => { asked.push(t); return { list: t.endsWith(' D') ? [] : [P('1406', 'Oak Hill Dr', 'Kemp', 'TX', '75143'), P('1406', 'Oak Hill Rd', 'Elsewhere', 'OH', '44001')] }; },
+    census: async () => [] } });
+  assert.deepEqual(asked, ['1406 Oak Hill D', '1406 Oak Hill']);
+  assert.deepEqual(r.suggestions.map((s) => s.street), ['1406 Oak Hill Dr']);
+});

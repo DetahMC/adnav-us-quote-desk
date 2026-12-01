@@ -126,6 +126,13 @@ export async function suggestAddress({ q, city = '', state = '', zip = '' }, { f
     anyAnswered = true; cands = pick(found.list);
     if (cands.length) { source = name; break; }
   }
+  // Half-typed last word ("1406 Oak Hill D"): ask the first source without it, and keep only streets
+  // that the half word starts ("Oak Hill Dr", not "Oak Hill Rd").
+  if (!cands.length && typed.words.length > 1 && chain.length) {
+    const [name, fn] = chain[0];
+    const found = await (fetchers?.[name] || fn)(text.replace(/\s+\S+$/, ''));
+    if (!found.failed) { anyAnswered = true; cands = pick(found.list); if (cands.length) source = name; }
+  }
   // Use the Census Bureau's spelling where it finds the same building (same match the tax lookup uses).
   const check = fetchers?.census || census;
   const checked = await Promise.all(cands.slice(0, 8).map(async (s) => {
