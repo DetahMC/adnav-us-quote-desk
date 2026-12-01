@@ -19,5 +19,6 @@ services:
       #   GITHUB_TOKEN    keeps shared settings (owners, saved customers) across restarts of the free plan
       #   SITE_PASSWORD   puts a team password on the whole site
       #   ADMIN_PASSWORD  a second password for Settings
-      #   GEOAPIFY_API_KEY  free Geoapify key (myprojects.geoapify.com): fuller address suggestions while typing
-      #                     a street. Without it the desk uses Photon (OpenStreetMap), which knows fewer US buildings.
+      #   GEOVERIO_API_KEY  (already set) also drives address suggestions while typing: 200M+ US addresses
+      #   GEOAPIFY_API_KEY  optional second source for address suggestions (free plan)
+      #                     Without either, the desk uses Photon (OpenStreetMap), which knows fewer US buildings.

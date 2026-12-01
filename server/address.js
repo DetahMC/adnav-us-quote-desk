@@ -1,9 +1,12 @@
 // Address suggestions while the salesperson types a street address, like a maps search box.
 //
-// Where the suggestions come from (all free):
-//   - Geoapify address autocomplete, when GEOAPIFY_API_KEY is set on the server (free plan,
-//     3,000 lookups a day, commercial use allowed, no card). The key stays on the server.
-//   - Otherwise Photon (komoot's free OpenStreetMap search, no key). Fewer US house numbers.
+// Where the suggestions come from (all free), first one available wins:
+//   - Geoverio Address Autocomplete (200+ million US addresses), with the same GEOVERIO_API_KEY the
+//     sales tax cross-check already uses. Free tier: 10,000 requests a month, 30 a minute, shared
+//     with the tax lookups. The key stays on the server.
+//   - Geoapify address autocomplete, when GEOAPIFY_API_KEY is set (free plan, 3,000 a day).
+//   - Photon (komoot's free OpenStreetMap search, no key). Fewer US house numbers.
+// If one is busy or out of quota, the next one answers.
 // Each suggestion is then checked with the US Census Bureau geocoder, and the Census spelling is
 // used when it finds the same building, because the sales tax lookup also starts from the Census match.
 // A suggestion must keep the house number and the street the salesperson typed: a "nearest guess"
@@ -60,6 +63,16 @@ async function census(line, ms = 5000) {
 }
 
 // ---- where the typing suggestions come from
+async function geoverio(text, key, state) {
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 5000);
+  try {
+    const qs = new URLSearchParams({ q: text, limit: '8' }); if (/^[A-Z]{2}$/.test(state || '')) qs.set('state', state);
+    const r = await fetch('https://autocomplete.geoverio.com/v1/autocomplete?' + qs, { signal: ctl.signal, headers: { Authorization: `Bearer ${key}`, Accept: 'application/json', 'User-Agent': 'quote-desk/1.0' } });
+    if (!r.ok) return { failed: r.status, list: [] };
+    const d = await r.json();
+    return { list: (d.suggestions || []).map((p) => ({ num: p.house || '', streetName: p.street || '', city: p.city || '', state: String(p.state || '').toUpperCase(), zip: String(p.zip || '').slice(0, 5) })) };
+  } catch { return { failed: 'unreachable', list: [] }; } finally { clearTimeout(t); }
+}
 async function geoapify(text, key) {
   const d = await getJson('https://api.geoapify.com/v1/geocode/autocomplete?' + new URLSearchParams({ text, filter: 'countrycode:us,pr', format: 'json', lang: 'en', limit: '8', apiKey: key }), 5000);
   if (d.failed) return { failed: true, list: [] };
@@ -80,9 +93,14 @@ export async function suggestAddress({ q, city = '', state = '', zip = '' }, { f
   const prefer = (s) => (state && s.state === String(state).toUpperCase() ? 0 : 1) + (/^\d{5}/.test(zip) && s.zip === String(zip).slice(0, 5) ? 0 : 1);
   const ckey = [text, state, zip].join('|');
   if (cache.has(ckey)) return cache.get(ckey);
-  const key = process.env.GEOAPIFY_API_KEY;
-  const source = key ? 'geoapify' : 'photon';
-  const found = await (fetchers?.[source] || (key ? (t) => geoapify(t, key) : photon))(text);
+  const st = String(state || '').toUpperCase();
+  const chain = [
+    process.env.GEOVERIO_API_KEY && ['geoverio', (t) => geoverio(t, process.env.GEOVERIO_API_KEY, st)],
+    process.env.GEOAPIFY_API_KEY && ['geoapify', (t) => geoapify(t, process.env.GEOAPIFY_API_KEY)],
+    ['photon', photon],
+  ].filter(Boolean);
+  let source = 'photon'; let found = { failed: true, list: [] };
+  for (const [name, fn] of chain) { source = name; found = await (fetchers?.[name] || fn)(text); if (!found.failed) break; }
 
   // Keep only places on the street that was typed. A street without the house number becomes
   // "typed number + that street", and is offered only if the Census Bureau finds that building.
