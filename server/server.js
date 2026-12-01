@@ -14,7 +14,7 @@ import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { fedexRates, fedexConfigured, fedexLive, fedexEnv, fedexCheck } from './fedex.js';
 import { taxRate } from './tax.js';
-import { suggestAddress } from './address.js';
+import { suggestAddress, placeDetails, stateOfIp } from './address.js';
 import { freightQuote } from './freight.js';
 import { loadConfig, saveSection, backend } from './config-store.js';
 
@@ -72,7 +72,13 @@ const server = http.createServer(async (req, res) => {
   if (!authorized(req)) { res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="US Quote Desk", charset="UTF-8"', 'Content-Type': 'text/plain' }); return res.end('Sign in with the team password.'); }
   try {
     if (url.pathname === '/api/health') return json(res, 200, { ok: true, pdf: !!SOFFICE, fedex: fedexLive(), fedexMode: fedexLive() ? 'production' : fedexConfigured() ? 'not-live' : 'none', tax: true, freight: true, settings: backend(), adminPassword: !!ADMIN_PASSWORD, version: (process.env.RENDER_GIT_COMMIT || process.env.SOURCE_VERSION || '').slice(0, 7) });
-    if (url.pathname === '/api/address') return json(res, 200, await suggestAddress({ q: url.searchParams.get('q'), city: url.searchParams.get('city'), state: url.searchParams.get('state'), zip: url.searchParams.get('zip') }));
+    if (url.pathname === '/api/address') {
+      // The salesperson's own state (from their internet address) puts nearby places first, like a maps search box.
+      const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress;
+      const near = await stateOfIp(ip);
+      return json(res, 200, { ...(await suggestAddress({ q: url.searchParams.get('q'), city: url.searchParams.get('city'), state: url.searchParams.get('state'), zip: url.searchParams.get('zip'), near, session: url.searchParams.get('session') })), near });
+    }
+    if (url.pathname === '/api/address/place') return json(res, 200, await placeDetails(url.searchParams.get('id'), url.searchParams.get('session')));
     if (url.pathname === '/api/tax' && req.method === 'POST') {
       const a = await readJson(req, 1e4);
       // Only the delivery address is used; nothing else from the quote is sent anywhere.

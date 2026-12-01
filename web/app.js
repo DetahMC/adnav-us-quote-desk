@@ -396,20 +396,21 @@ function freightKeyOf() {
 let lookupTimer = null;
 // Address suggestions while typing the street (server/address.js), like a maps search box:
 // pick one (click, or arrow keys and Enter) to fill street, city, state and ZIP.
-const SUGG = {}; const SUGG_HIT = {}; const SUGG_SRC = {}; const SUGG_NONE = {}; const SUGG_CACHE = new Map(); let suggTimer = null; let suggSeq = 0;
-const SUGG_CREDIT = { geoverio: 'Address search: Geoverio · US Census Bureau', geoapify: 'Address search: <a href="https://www.geoapify.com/" target="_blank" rel="noopener">Geoapify</a> · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors · US Census Bureau', photon: 'Address search: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors (Photon) · US Census Bureau', census: 'Address search: US Census Bureau' };
+const SUGG = {}; const SUGG_HIT = {}; const SUGG_SRC = {}; const SUGG_NONE = {}; const SUGG_SESSION = {}; const SUGG_CACHE = new Map(); let suggTimer = null; let suggSeq = 0;
+const SUGG_CREDIT = { google: 'Powered by Google', geoverio: 'Address search: Geoverio · US Census Bureau', geoapify: 'Address search: <a href="https://www.geoapify.com/" target="_blank" rel="noopener">Geoapify</a> · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors · US Census Bureau', photon: 'Address search: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors (Photon) · US Census Bureau', census: 'Address search: US Census Bureau' };
 function closeSugg(pre) { SUGG[pre] = []; SUGG_HIT[pre] = -1; SUGG_NONE[pre] = false; const box = document.getElementById('sugg-' + pre); if (box) box.innerHTML = ''; }
 function drawSugg(pre) {
   const box = document.getElementById('sugg-' + pre); if (!box) return;
   const list = SUGG[pre] || []; const hit = SUGG_HIT[pre] ?? -1;
   if (!list.length && SUGG_NONE[pre]) { box.innerHTML = `<div class="sugg-list"><div class="sugg-none">No matching address yet. Keep typing the street, or add the city after it.</div></div>`; return; }
-  box.innerHTML = list.length ? `<div class="sugg-list" role="listbox" aria-label="Suggested addresses">${list.map((x, i) => `<button type="button" class="sugg${i === hit ? ' on' : ''}" data-action="use-addr" data-pre="${pre}" data-i="${i}" role="option" aria-selected="${i === hit}" tabindex="-1">${ICON.pin || ''}<span><b>${esc(x.street)}</b>, ${esc(x.city)}, ${esc(x.state)} ${esc(x.zip)}</span></button>`).join('')}<div class="sugg-credit">${SUGG_CREDIT[SUGG_SRC[pre]] || SUGG_CREDIT.census}</div></div>` : '';
+  box.innerHTML = list.length ? `<div class="sugg-list" role="listbox" aria-label="Suggested addresses">${list.map((x, i) => `<button type="button" class="sugg${i === hit ? ' on' : ''}" data-action="use-addr" data-pre="${pre}" data-i="${i}" role="option" aria-selected="${i === hit}" tabindex="-1">${ICON.pin || ''}<span><b>${esc(x.street)}</b>, ${esc([x.city, [x.state, x.zip].filter(Boolean).join(' ')].filter(Boolean).join(', '))}</span></button>`).join('')}<div class="sugg-credit">${SUGG_CREDIT[SUGG_SRC[pre]] || SUGG_CREDIT.census}</div></div>` : '';
 }
 function suggestSoon(pre) {
   clearTimeout(suggTimer);
   const box = document.getElementById('sugg-' + pre); if (!box || !SERVER.ok) return;
   const a = Q[pre]; const line = String((a.street || [])[0] || '').trim();
   if (!/^\d+\w*\s+\S{2,}/.test(line)) { closeSugg(pre); return; }
+  if (!SUGG_SESSION[pre]) SUGG_SESSION[pre] = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random()).replace(/[^\w-]/g, '');
   const qs = new URLSearchParams({ q: line, city: a.city || '', state: a.state || '', zip: a.zip || '' }).toString();
   const show = (r) => {
     SUGG[pre] = (r.suggestions || []).filter((x) => !(x.street.toUpperCase() === line.toUpperCase() && x.zip === a.zip));
@@ -419,7 +420,7 @@ function suggestSoon(pre) {
   suggTimer = setTimeout(async () => {
     const seq = ++suggSeq;
     try {
-      const r = await fetch('api/address?' + qs).then((x) => x.json());
+      const r = await fetch('api/address?' + qs + '&session=' + SUGG_SESSION[pre]).then((x) => x.json());
       if (r.suggestions?.length) { SUGG_CACHE.set(qs, r); if (SUGG_CACHE.size > 200) SUGG_CACHE.delete(SUGG_CACHE.keys().next().value); }
       if (seq !== suggSeq || document.activeElement?.dataset?.path !== pre + '.street') return;
       show(r);
@@ -435,8 +436,15 @@ function onSuggKey(e) {
   else if (e.key === 'Enter' && hit >= 0) { e.preventDefault(); useSuggestion(pre, hit); }
   else if (e.key === 'Escape') { e.preventDefault(); closeSugg(pre); }
 }
-function useSuggestion(pre, i) {
-  const x = (SUGG[pre] || [])[i]; if (!x) return;
+async function useSuggestion(pre, i) {
+  let x = (SUGG[pre] || [])[i]; if (!x) return;
+  // A Google suggestion carries no ZIP yet: one lookup when picked fills it in.
+  if (x.placeId) {
+    const session = SUGG_SESSION[pre]; SUGG_SESSION[pre] = '';
+    try { const d = await fetch('api/address/place?' + new URLSearchParams({ id: x.placeId, session })).then((r) => r.json()); if (d.error || !d.zip) throw new Error(d.error); x = d; }
+    catch { toast('That address could not be completed. Type the city, state and ZIP, or pick another.', 6000); return; }
+  }
+  SUGG_SESSION[pre] = '';
   const a = Q[pre]; const rest = (a.street || []).slice(1);
   Object.assign(a, { street: [x.street, ...rest], city: x.city, state: x.state, zip: x.zip });
   if (pre === 'shipTo' && Q.billSame !== false) Q.billTo = billFromShip();

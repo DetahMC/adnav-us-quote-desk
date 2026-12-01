@@ -19,6 +19,8 @@ services:
       #   GITHUB_TOKEN    keeps shared settings (owners, saved customers) across restarts of the free plan
       #   SITE_PASSWORD   puts a team password on the whole site
       #   ADMIN_PASSWORD  a second password for Settings
+      #   GOOGLE_MAPS_API_KEY  optional: Google Places address suggestions (Places API (New)); free monthly
+      #                     allowance covers this desk; set daily quotas in Google Cloud so it can never bill
       #   GEOVERIO_API_KEY  (already set) also drives address suggestions while typing: 200M+ US addresses
       #   GEOAPIFY_API_KEY  optional second source for address suggestions (free plan)
       #                     Without either, the desk uses Photon (OpenStreetMap), which knows fewer US buildings.
