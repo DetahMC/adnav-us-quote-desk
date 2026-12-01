@@ -162,8 +162,13 @@ test('[Policy §7, §12.10] Budgetary pricing is labeled planning only, not an o
   const { text } = await build('budgetary', { budgetary: true, budgetaryText: '50 units in 2027 at about $80,000 each' });
   assert.match(text, /BUDGETARY PRICING FOR PLANNING PURPOSES ONLY\. This section is not an offer, and an award cannot be made from it\./);
 });
-test('Budgetary section 1.2 is on by default with the template wording only (Sean, 30 Nov 2026)', async () => {
+test('Budgetary section 1.2 is off by default (Sean, 1 Dec 2026)', async () => {
   const { text } = await build('defense');
+  assert.doesNotMatch(text, /1\.2 Budgetary quantity pricing/);
+  assert.doesNotMatch(text, /BUDGETARY PRICING FOR PLANNING PURPOSES ONLY/);
+});
+test('Budgetary section 1.2 turned on with no planning prices keeps the template wording only', async () => {
+  const { text } = await build('defense-budgetary', { budgetary: true });
   assert.match(text, /1\.2 Budgetary quantity pricing/);
   assert.match(text, /BUDGETARY PRICING FOR PLANNING PURPOSES ONLY\. This section is not an offer, and an award cannot be made from it\./);
   assert.doesNotMatch(text, /Budgetary quantities and prices\. Volume pricing applies/);
