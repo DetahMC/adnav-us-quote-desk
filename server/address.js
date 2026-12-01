@@ -132,19 +132,26 @@ export async function placeDetails(id, session) {
   } catch { return { error: 'Google could not be reached' }; } finally { clearTimeout(t); }
 }
 
-// The salesperson's own state, from their internet address (Geoverio IP Lookup, same key), so homes
-// and customers near them come first, the way a maps search box does. Remembered for a day per address.
+// The salesperson's own state, from their internet address, so homes and customers near them come
+// first, the way a maps search box does. GeoJS (free, no key) answers; Geoverio IP Lookup (same key
+// as the tax check) is asked only if GeoJS does not. Remembered for a day per address.
 const ipStates = new Map();
+const toCode = (g) => { g = String(g || '').trim(); return CODES.has(g.toUpperCase()) ? g.toUpperCase() : STATES[g] || ''; };
+async function timed(url, opts = {}, ms = 3000) {
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), ms);
+  try { const r = await fetch(url, { ...opts, signal: ctl.signal }); return r.ok ? await r.json() : null; } catch { return null; } finally { clearTimeout(t); }
+}
 export async function stateOfIp(ip) {
-  const key = process.env.GEOVERIO_API_KEY; ip = String(ip || '').trim();
-  if (!key || !ip || /^(127\.|10\.|192\.168\.|::1|fc|fd)/i.test(ip)) return '';
+  ip = String(ip || '').trim().replace(/^::ffff:/, '');
+  if (!/^[\d.]+$|^[\da-f:]+$/i.test(ip) || /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|::1$|f[cd])/i.test(ip)) return '';
   const hit = ipStates.get(ip); if (hit && Date.now() - hit.at < 864e5) return hit.state;
   let state = '';
-  try {
-    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 3000);
-    const r = await fetch(`https://ip.geoverio.com/v1/ip/${encodeURIComponent(ip)}?fields=location`, { signal: ctl.signal, headers: { Authorization: `Bearer ${key}`, Accept: 'application/json' } }).finally(() => clearTimeout(t));
-    if (r.ok) { const l = (await r.json()).location || {}; if (l.country === 'US') { const g = String(l.region || '').trim(); state = CODES.has(g.toUpperCase()) ? g.toUpperCase() : STATES[g] || ''; } }
-  } catch { /* no bias */ }
+  const g = await timed(`https://get.geojs.io/v1/ip/geo/${encodeURIComponent(ip)}.json`, { headers: { Accept: 'application/json' } });
+  if (g && g.country_code === 'US') state = toCode(g.region);
+  if (!state && process.env.GEOVERIO_API_KEY) {
+    const d = await timed(`https://ip.geoverio.com/v1/ip/${encodeURIComponent(ip)}?fields=location`, { headers: { Authorization: `Bearer ${process.env.GEOVERIO_API_KEY}`, Accept: 'application/json' } });
+    const l = d?.location || {}; if (l.country === 'US') state = toCode(l.region);
+  }
   ipStates.set(ip, { state, at: Date.now() }); if (ipStates.size > 2000) ipStates.delete(ipStates.keys().next().value);
   return state;
 }
@@ -210,6 +217,7 @@ export async function suggestAddress({ q, city = '', state = '', zip = '', near 
     // then with the town alone, and take the Census Bureau's town and ZIP when it finds that building.
     if (!sameBuilding(c, s) && s.zip) c = (await check(`${s.street}, ${s.state} ${s.zip}`))[0];
     if (!sameBuilding(c, s) && s.city) c = (await check(`${s.street}, ${s.city}, ${s.state}`))[0];
+    if (!sameBuilding(c, s)) { const only = await check(`${s.street}, ${s.state}`); if (only.length === 1) c = only[0]; } // one such building in the state
     if (sameBuilding(c, s)) return { street: c.street, city: c.city, state: c.state, zip: c.zip, census: true };
     return s.mustCheck ? null : { street: s.street, city: s.city, state: s.state, zip: s.zip, census: false };
   }));
