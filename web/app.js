@@ -397,7 +397,7 @@ let lookupTimer = null;
 // Address suggestions while typing the street (server/address.js), like a maps search box:
 // pick one (click, or arrow keys and Enter) to fill street, city, state and ZIP.
 const SUGG = {}; const SUGG_HIT = {}; const SUGG_SRC = {}; const SUGG_NONE = {}; const SUGG_CACHE = new Map(); let suggTimer = null; let suggSeq = 0;
-const SUGG_CREDIT = { geoapify: 'Address search: <a href="https://www.geoapify.com/" target="_blank" rel="noopener">Geoapify</a> · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors · US Census Bureau', photon: 'Address search: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors (Photon) · US Census Bureau', census: 'Address search: US Census Bureau' };
+const SUGG_CREDIT = { geoverio: 'Address search: Geoverio · US Census Bureau', geoapify: 'Address search: <a href="https://www.geoapify.com/" target="_blank" rel="noopener">Geoapify</a> · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors · US Census Bureau', photon: 'Address search: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors (Photon) · US Census Bureau', census: 'Address search: US Census Bureau' };
 function closeSugg(pre) { SUGG[pre] = []; SUGG_HIT[pre] = -1; SUGG_NONE[pre] = false; const box = document.getElementById('sugg-' + pre); if (box) box.innerHTML = ''; }
 function drawSugg(pre) {
   const box = document.getElementById('sugg-' + pre); if (!box) return;

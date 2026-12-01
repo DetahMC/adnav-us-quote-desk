@@ -67,3 +67,22 @@ test('Geoapify answers are read when the server has its key', async () => {
     assert.ok(asked[0].includes('filter=countrycode%3Aus%2Cpr') && asked[0].includes('apiKey=test-key'));
   } finally { globalThis.fetch = real; delete process.env.GEOAPIFY_API_KEY; }
 });
+
+test('Geoverio answers first with the sales tax key, and a busy Geoverio hands over to the free map', async () => {
+  const real = globalThis.fetch; process.env.GEOVERIO_API_KEY = 'gv_test'; const asked = []; let busy = false;
+  globalThis.fetch = async (url, opts) => {
+    asked.push([String(url), opts?.headers?.Authorization]);
+    if (String(url).includes('autocomplete.geoverio.com')) return busy ? { ok: false, status: 429 } : { ok: true, json: async () => ({ suggestions: [{ house: '1406', street: 'Oak Hill Dr', city: 'Austin', state: 'TX', zip: '78745' }] }) };
+    if (String(url).includes('photon')) return { ok: true, json: async () => ({ features: [{ properties: { countrycode: 'US', housenumber: '1406', street: 'Oak Hill Drive', city: 'Elsewhere', state: 'Ohio', postcode: '44001' } }] }) };
+    return { ok: true, json: async () => ({ result: { addressMatches: [] } }) };
+  };
+  try {
+    const r = await suggestAddress({ q: '1406 Oak Hil', state: 'TX' });
+    assert.equal(r.source, 'geoverio');
+    assert.deepEqual(r.suggestions, [{ street: '1406 Oak Hill Dr', city: 'Austin', state: 'TX', zip: '78745', census: false }]);
+    assert.ok(asked[0][0].includes('state=TX') && asked[0][1] === 'Bearer gv_test');
+    busy = true;
+    const r2 = await suggestAddress({ q: '1406 Oak Hill' });
+    assert.equal(r2.source, 'photon'); assert.equal(r2.suggestions[0].city, 'Elsewhere');
+  } finally { globalThis.fetch = real; delete process.env.GEOVERIO_API_KEY; }
+});
