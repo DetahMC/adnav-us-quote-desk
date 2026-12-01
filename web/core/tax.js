@@ -42,9 +42,9 @@ export function deriveTax(q, cfg) {
   if (!r) return { status: 'unresolved', note: lk.error || 'the rate has not been looked up yet' };
   if (!r.ok) return { status: 'unresolved', note: r.error || 'the rate lookup failed' };
   // Nothing short of a confirmed rate for the street address goes on a quote.
-  if (r.confirmed === false || typeof r.rate !== 'number') return { status: 'unresolved', note: r.reason || 'the rate could not be confirmed', officialLookup: r.officialLookup || '', candidates: r.candidates || [], suggestion: r.suggestion || '', suggested: r.suggested || null };
+  if (r.confirmed === false || typeof r.rate !== 'number') return { status: 'unresolved', note: r.reason || 'the rate could not be confirmed', officialLookup: r.officialLookup || '', candidates: r.candidates || [], suggestion: r.suggestion || '', suggested: r.suggested || null, zipTable: r.zipTable || null };
   return {
-    status: 'calculated', rate: r.rate, jurisdiction: r.jurisdiction, source: r.source, precision: r.precision, checked: r.checked,
+    status: 'calculated', rate: r.rate, jurisdiction: r.jurisdiction, source: r.source, precision: r.precision, checked: r.checked, zipTable: r.zipTable || null,
     parts: r.parts || [], floridaSurtax: r.floridaSurtax || 0, tnSingleArticle: r.tnSingleArticle || null, azSingleItem: r.azSingleItem || null, akCaps: r.akCaps || null, noTax: !!r.noTax,
     dutiesTaxable,
     ...(r.noTax ? { shippingTaxedAmount: 0, shippingTaxable: false } : shippingPart(q, st)),

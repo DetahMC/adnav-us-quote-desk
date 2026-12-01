@@ -578,7 +578,7 @@ function addrCheckHtml() {
   const zs = zipState(Q.shipTo.zip);
   if (Q.shipTo.state && zs && zs !== Q.shipTo.state) return note('warn', `ZIP ${esc(Q.shipTo.zip)} is a ${esc(stateName(zs))} ZIP, but the state is ${esc(stateName(Q.shipTo.state))}. Check both: tax and shipping depend on them.`);
   const lk = (Q._taxLookup || {}).result;
-  if (lk && lk.suggested) { const g = lk.suggested; const label = [titleCase(g.line1), titleCase(g.city), g.zip].filter(Boolean).join(', '); const typed = [(Q.shipTo.street || []).find((x) => /^\d/.test(String(x || '').trim())) || '', Q.shipTo.city, String(Q.shipTo.zip || '').slice(0, 5)].filter(Boolean).join(', '); return note('warn', `The US Census Bureau has this address as <b>${esc(label)}</b>, not ${esc(typed)}. If that is the customer's building, <button class="btn link" data-action="use-street" data-street="${esc(titleCase(g.line1))}" data-city="${esc(titleCase(g.city))}" data-zip="${esc(g.zip)}">use ${esc(label)}</button>; otherwise check the address with the customer. Sales tax cannot be confirmed until this is settled.`); }
+  if (lk && lk.suggested) { const g = lk.suggested; const label = [titleCase(g.line1), titleCase(g.city), g.zip].filter(Boolean).join(', '); const typed = [(Q.shipTo.street || []).find((x) => /^\d/.test(String(x || '').trim())) || '', Q.shipTo.city, String(Q.shipTo.zip || '').slice(0, 5)].filter(Boolean).join(', '); return note('warn', `The US Census Bureau has this address as <b>${esc(label)}</b>, not ${esc(typed)}. If that is the customer's building, <button class="btn link" data-action="use-street" data-street="${esc(titleCase(g.line1))}" data-city="${esc(titleCase(g.city))}" data-zip="${esc(g.zip)}">use ${esc(label)}</button>; otherwise check the address with the customer. ${lk.confirmed ? 'Only the ZIP differs: sales tax is worked out for that building, and the ZIP should match on the quote and the shipping label.' : 'Sales tax cannot be confirmed until this is settled.'}`); }
   if (!lk || !lk.ok || !lk.address) return '';
   if (lk.address.matched) return note('ok', `Address found: ${esc(lk.address.matched)}${lk.address.county ? ', ' + esc(lk.address.county) : ''}.`);
   return (lk.notes || []).filter((n) => /could not find this street/.test(n)).map((n) => note('warn', esc(n))).join('');
@@ -791,6 +791,14 @@ function shipTaxHtml(t, st) {
   if (rule.rule.includes('exempt-to-cost') && Q.shipping.amount && Q.shipping.costSource !== 'FedEx account rate' && !(rule.rule.includes('if-title-first') && Q.deliveryTerm === 'DAP')) h += `<div class="grid">${field('shipCost', 'What this shipment costs us (USD)', { cls: 'c6', type: 'number', step: '0.01', need: true, hint: `${stateName(st)} taxes only what is charged above our cost. Use the FedEx account rate from fedex.com or the shipping team.` })}</div>`;
   return h + '</div>';
 }
+// Leadership's ZIP code tax table: its rate for this ZIP, and whether the quote uses it.
+function zipTableHtml(z, used) {
+  if (!z) return '';
+  const head = `<b>Leadership's ZIP tax table (${esc(z.label)})</b>: ${pctTxt(z.rate)} for ZIP ${esc(z.zip)} (${esc(z.region)})`;
+  if (used == null) return `<p class="small zip-table">${head}.${z.why ? ` ${esc(z.why[0].toUpperCase() + z.why.slice(1))}.` : ''}</p>`;
+  if (Math.abs(z.rate - used) < 0.00005) return `<p class="small zip-table">${head}. Same as the rate on this quote.</p>`;
+  return `<p class="small zip-table">${head}. This quote uses ${pctTxt(used)}, the state's own rate${z.status === 'fixed' && z.use != null && Math.abs(z.use - used) < 0.00005 ? ' for this ZIP' : ' for this street address'}.${z.why ? ` Why: ${esc(z.why)}.` : ''}${z.url ? ` <a href="${esc(z.url)}" target="_blank" rel="noopener" class="muted">Source</a>` : ''}</p>`;
+}
 function taxHtml(ev) {
   const t = Q.tax; const c = ev.calc; const st = Q.shipTo.state;
   const r = (Q._taxLookup || {}).result;
@@ -817,12 +825,14 @@ function taxHtml(ev) {
     body = `<div class="tax-result"><div class="tax-rate"><span class="big">${pctTxt(t.rate)}</span><span class="muted">${esc(t.jurisdiction || stateName(st))}</span></div>
       <div class="tax-amt"><span class="small muted">Tax on the quote</span><b>${money(c.tax)}</b><span class="small muted">on ${money(c.taxBase)}: equipment${t.dutiesTaxable ? ', duties' : ''}${t.shippingTaxable ? (t.shippingTaxedAmount < Q.shipping.amount ? `, ${money(t.shippingTaxedAmount)} of shipping` : ', shipping') : ''}</span></div></div>
       ${t.parts && t.parts.length > 1 ? `<div class="parts">${t.parts.map((p) => `<span>${esc(p.name)} <b>${pctTxt(p.rate)}</b></span>`).join('')}</div>` : ''}
+      ${zipTableHtml(t.zipTable, t.rate)}
       <p class="small muted">Source: ${esc(t.source)}${t.noTax ? '' : t.precision === 'zip' ? ' (rate for the ZIP code)' : ' (rate for the street address)'}, checked ${esc(longDate(t.checked))}.</p>${t.noTax ? '' : shipTaxHtml(t, st)}`;
     if (r && r.notes && r.notes.length) body += r.notes.filter((n) => !/Census Bureau lists ZIP/.test(n)).map((n) => note(/busy|could not/i.test(n) ? 'warn' : 'info', esc(n))).join('');
   } else {
     const link = t.officialLookup ? `<a href="${esc(t.officialLookup)}" target="_blank" rel="noopener">${esc(stateName(st) || 'the state')}'s official rate lookup</a>` : `${esc(stateName(st) || 'the state')}'s tax department rate lookup`;
     body = note('bad', `<b>The quote cannot go out until the sales tax rate is confirmed.</b> ${esc(t.note || '')}${/\.$/.test(t.note || '') ? '' : '.'}<br>Look up the street address in ${link}, then press <b>Enter the rate yourself</b> and type the combined rate and where it came from.`);
     if (t.suggestion) { const g = t.suggested || { line1: t.suggestion.split(',')[0] }; const label = [titleCase(g.line1), g.city ? titleCase(g.city) : '', g.zip || ''].filter(Boolean).join(', '); body += `<p><button class="btn" data-action="use-street" data-street="${esc(titleCase(g.line1))}" data-city="${esc(g.city ? titleCase(g.city) : '')}" data-zip="${esc(g.zip || '')}">Use ${esc(label)}</button> <span class="small muted">Only if that is the customer's building.</span></p>`; }
+    body += zipTableHtml(t.zipTable, null);
     if (t.candidates && t.candidates.length) body += `<ul class="small">${t.candidates.map((x) => `<li>${pctTxt(x.rate)}: ${esc(x.source)}</li>`).join('')}</ul>`;
     if (SERVER.ok && st && Q.shipTo.zip) body += '<button class="btn" data-action="tax-retry">Check again</button> ';
   }
