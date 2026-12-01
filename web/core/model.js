@@ -64,7 +64,7 @@ export function newQuote(settings = {}) {
     exceptions: [],              // [{clause, change, reason}]
     flowdowns: '',               // '' = none
     prototype: false, prototypeProduct: '',
-    budgetary: true, budgetaryText: '', // section 1.2 on by default, template wording only (Sean, 30 Nov 2026 feedback item 9)
+    budgetary: false, budgetaryText: '', // section 1.2 off by default; salesperson can turn it on (Sean, 1 Dec 2026)
     acceptanceBlock: false,
     nonCatalog: false,           // development, services, data deliverable, new certification, RFP...
     nonCatalogReason: '',
