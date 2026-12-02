@@ -77,7 +77,7 @@ node tests/e2e/email.cjs http://localhost:8080/ out/e2e-email 390   # the pasted
 | Sales tax lookup and shipping rates | `server/tax.js`, `server/freight.js`, `web/core/tax.js` |
 | Guided steps and Settings screens | `web/app.js`, `web/styles.css` |
 
-Where the policy, the calculator and the training disagree, the app follows the stricter reading. Those disagreements are listed in `CONFLICTS` in `rules.js` (not yet shown in the review email).
+Where the policy, the calculator and the training disagree, the app follows the stricter reading. Those disagreements are listed in `CONFLICTS` in `rules.js`; the checks in `evaluate()` in the same file put the ones that affect a quote in the review email's notes or approvals.
 
 ## The current (v1, 24 Nov 2026) pricing, calculator and template
 

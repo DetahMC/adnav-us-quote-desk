@@ -3,7 +3,7 @@
 import { money, longDate, pct } from './pricing.js';
 import { addressLines, destination, quoteRef } from './model.js';
 import { paymentText, deliveryHeader } from './docx.js';
-import { CONFLICTS, REVIEW_TO } from './rules.js';
+import { REVIEW_TO } from './rules.js';
 import { evidenceText } from './evidence.js';
 
 const CRLF = '\r\n';
@@ -212,8 +212,4 @@ export function termsCheckEmail(q, ctx = {}) {
     [am.name, am.title, am.email, am.phone].filter(Boolean).join('\n'),
   ].join('\n'));
   return { to: REVIEW_TO, subject: `Terms check: ${q.customer} | ${q.customerTermsDoc || 'customer terms'} | ${quoteRef(q)}`, text };
-}
-
-export function conflictNotes(q, ev) {
-  return CONFLICTS.filter((x) => (x.id === 'fee-base' && ev.calc.anyFee) || (x.id === 'earlier-price' && q.earlierPrice) || (x.id === 'accessory-volume' && ev.calc.lines.some((l) => ['BOR-VIB-PLATE-1', 'SUBSEA-ANT-2'].includes(l.part))) || (x.id === 'chimera-air' && ev.calc.lines.some((l) => /^CHIMERA-AIR/.test(l.part))));
 }
