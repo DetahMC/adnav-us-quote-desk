@@ -352,3 +352,12 @@ test('Duty-free entry: never on the quotation, and BD Operations is told the cla
   assert.ok(evaluate(q).blockers.some((b) => b.field === 'flowdowns'));
   assert.doesNotMatch((await buildPackage(q, env)).quoteText, /folder 03|Flowdowns named/);
 });
+
+test('Customer signature block: kept by default, removed when the salesperson removes it (Sean, 2 Dec)', async () => {
+  const q = base();
+  assert.match((await buildPackage(q, env)).quoteText, /Accepted for and on behalf of Leidos Long Beach/);
+  q.signatureOn = false;
+  const out = await buildPackage(q, env);
+  assert.doesNotMatch(out.quoteText, /Accepted for and on behalf of|Name and title/);
+  assert.deepEqual(out.leftovers, []);
+});
