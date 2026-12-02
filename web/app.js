@@ -2,7 +2,7 @@
 // All business logic lives in web/core; this file asks only the questions a
 // person can answer, runs the automatic lookups (sales tax, freight,
 // packing) and hands the finished files out.
-import { loadPriceList, allParts, nearParts, normalizePart, productName, isAccessory, money, longDate, PAYMENT_TERMS, APPROVERS_PRICE, FEE_SETTERS, FINANCE_APPROVERS, pct } from './core/pricing.js';
+import { calculate, loadPriceList, allParts, nearParts, normalizePart, productName, isAccessory, money, longDate, PAYMENT_TERMS, APPROVERS_PRICE, FEE_SETTERS, FINANCE_APPROVERS, pct } from './core/pricing.js';
 import { parseSalesforceItems, US_STATES } from './core/salesforce.js';
 import { looksGarbled, ocrLinesToItems } from './core/ocr-items.js';
 import { newQuote, fromSalesforce, fromEmail, deriveNames, todayISO, stateName, quoteRef, destination } from './core/model.js';
@@ -146,12 +146,69 @@ function toast(msg, ms = 3600) { const t = $('#toast'); t.textContent = msg; t.c
 
 function route() {
   const h = location.hash;
-  document.querySelectorAll('.top-nav a').forEach((a) => a.classList.toggle('on', (h.startsWith('#/settings') && a.dataset.nav === 'settings') || (!h.startsWith('#/settings') && a.dataset.nav === 'quotes')));
+  const tab = h.startsWith('#/settings') ? 'settings' : h.startsWith('#/prices') ? 'prices' : 'quotes';
+  document.querySelectorAll('.top-nav a').forEach((a) => a.classList.toggle('on', a.dataset.nav === tab));
+  if (tab === 'prices') { Q = null; return renderPrices(); }
   let m = /^#\/q\/([^/]+)(?:\/([a-z]+))?$/.exec(h);
   if (m) { const q = store.getQuote(m[1]); if (q) return openQuote(q, m[2]); }
   m = /^#\/settings(?:\/([a-z]+))?$/.exec(h);
   if (m) { Q = null; return renderSettings(m[1] || 'owners'); }
   Q = null; renderHome();
+}
+
+// ------------------------------------------------------------------ prices (Sean, 2 Dec)
+// A quick price check: part numbers and quantities give the Calculator v9 unit prices, with the
+// standard fee and duty already inside, exactly as a quote would show them. No tax or shipping.
+let PRICES = null;
+function priceRows() {
+  if (!PRICES) { try { PRICES = JSON.parse(sessionStorage.getItem('qd-prices') || 'null'); } catch { PRICES = null; } }
+  if (!PRICES || !Array.isArray(PRICES) || !PRICES.length) PRICES = [{ part: '', qty: 1 }];
+  return PRICES;
+}
+function savePrices() { try { sessionStorage.setItem('qd-prices', JSON.stringify(PRICES)); } catch { /* private window */ } }
+function priceCalc() {
+  const q = newQuote({}); q.rates = { ...q.rates, ...CFG.rates };
+  q.lines = priceRows().map((r) => ({ part: r.part, qty: r.qty, desc: '', specialPrice: '', approver: '', fee: '' }));
+  return calculate(q);
+}
+function renderPrices() {
+  const rows = priceRows();
+  app.innerHTML = `<div class="page narrow prices">
+    <div class="qhead"><div class="grow"><div class="eyebrow">Price check</div><h1>Prices</h1></div></div>
+    <p class="muted">Type a part number and a quantity for today's price from the US Quote Price Calculator v9. The standard fee is already inside each unit price, as on a quote. Sales tax and shipping are not included.</p>
+    <section class="card"><div class="card-bd">
+      <div class="price-table" role="table" aria-label="Prices">
+        <div class="price-row head" role="row"><span role="columnheader">Part number</span><span role="columnheader">Qty</span><span role="columnheader" class="num unit">Unit price</span><span role="columnheader" class="num ext">Total</span><span></span></div>
+        ${rows.map((r, i) => `<div class="price-row" role="row">
+          <span class="part"><input list="parts" data-price="${i}.part" value="${esc(r.part)}" placeholder="e.g. CERTUS-EVO-EK" autocomplete="off" spellcheck="false" aria-label="Part number, row ${i + 1}"><small data-price-name="${i}"></small></span>
+          <span><input type="number" min="1" step="1" inputmode="numeric" data-price="${i}.qty" value="${esc(r.qty)}" aria-label="Quantity, row ${i + 1}"></span>
+          <span class="num unit" data-price-unit="${i}">–</span><span class="num strong ext" data-price-ext="${i}">–</span>
+          <span class="rm">${rows.length > 1 ? `<button class="icon-btn" data-action="price-remove" data-i="${i}" title="Remove this part" aria-label="Remove row ${i + 1}">${ICON.x}</button>` : ''}</span>
+        </div>`).join('')}
+        <div class="price-row foot"><span><button class="btn small" data-action="price-add">${ICON.plus} Add a part</button></span><span class="num muted sublbl">Equipment subtotal</span><span class="num strong ext" id="price-sub">–</span></div>
+      </div>
+      <div class="price-actions"><button class="btn" data-action="price-copy">Copy prices</button><button class="btn ghost" data-action="price-clear">Clear</button><span class="grow"></span><button class="btn primary" data-action="price-quote">Start a quote with these ${ICON.right}</button></div>
+    </div></section>
+  </div>`;
+  livePrices();
+}
+function livePrices() {
+  const c = priceCalc(); let k = -1;
+  priceRows().forEach((r, i) => {
+    const name = app.querySelector(`[data-price-name="${i}"]`), u = app.querySelector(`[data-price-unit="${i}"]`), x = app.querySelector(`[data-price-ext="${i}"]`);
+    if (!String(r.part || '').trim()) { if (name) name.textContent = ''; if (u) u.textContent = '–'; if (x) x.textContent = '–'; return; }
+    const l = c.lines[++k];
+    const near = !l.entry ? nearParts(r.part) : [];
+    if (name) { name.textContent = l.entry ? (productName(l.part) || catalogDesc(l.part) || '') : near.length ? `Not in Calculator v9. Did you mean ${near.join(', ')}?` : 'Not in Calculator v9: end of life, or check the part number'; name.className = l.entry ? 'muted' : 'bad-text'; }
+    if (u) u.textContent = l.unit !== null ? money(l.unit) : '–';
+    if (x) x.textContent = l.ext !== null && l.ok ? money(l.ext) : '–';
+  });
+  const sub = $('#price-sub'); if (sub) sub.textContent = c.lines.length ? money(c.subtotal) : '–';
+}
+function pricesText() {
+  const c = priceCalc();
+  const out = c.lines.filter((l) => l.unit !== null).map((l) => `${l.part}\t${l.qty ?? ''}\t${money(l.unit)}\t${l.ext !== null ? money(l.ext) : ''}`);
+  return ['Part number\tQty\tUnit price\tTotal', ...out, `\t\tEquipment subtotal\t${money(c.subtotal)}`].join('\n');
 }
 
 // ------------------------------------------------------------------ home
@@ -368,8 +425,17 @@ async function openQuote(q, step) {
   if (!Q.deskRef) Q.deskRef = newQuote().deskRef;
   if (!Q.shipContact) Q.shipContact = { ...Q.contact }; // quotes saved before ship-to and bill-to had their own contacts
   STEP = STEPS.some((s) => s.id === step) ? step : (Q.step || 'customer');
-  Q.step = STEP;
   sync();
+  {
+    const ev = evaluate(Q);
+    const why = gateFor(STEP, ev);
+    if (why) {
+      const to = [...STEPS].reverse().find((s) => stepIndex(s.id) < stepIndex(STEP) && !gateFor(s.id, ev)) || STEPS[0];
+      toast(`${STEPS[stepIndex(STEP)].title} opens once the steps before it are done. ${why}.`, 5000);
+      STEP = to.id; history.replaceState(null, '', `#/q/${Q.id}/${STEP}`);
+    }
+  }
+  Q.step = STEP;
   renderQuote();
   window.scrollTo(0, 0);
   autoLookups();
@@ -573,6 +639,11 @@ function renderQuote() {
 // Steven, 30 Nov: nobody moves on to filing or sending until the step before is
 // really finished. The button stays, greyed, and says exactly what is left.
 function gateFor(id, ev) {
+  // Sean, 2 Dec: a step opens once every step before it is finished. Going back to fix
+  // one thing never locks anything again unless the fix leaves an earlier step unfinished.
+  const st = stepStatus(ev);
+  const open = STEPS.slice(0, Math.min(stepIndex(id), 4)).find((s) => st[s.id]);
+  if (open) return `Finish ${open.title} first: ${st[open.id]} thing${st[open.id] > 1 ? 's' : ''} still open`;
   if (id === 'approval' && !ev.ready) return `Finish the ${noun()} first: ${ev.blockers.length} thing${ev.blockers.length > 1 ? 's' : ''} still open`;
   if (id === 'send' && !ev.ready) return `Finish the ${noun()} first: ${ev.blockers.length} thing${ev.blockers.length > 1 ? 's' : ''} still open`;
   if (id === 'send') {
@@ -607,6 +678,8 @@ function stepperHtml(ev) {
     let done = i < 4 ? !st[s.id] && (visited[s.id] || i < cur) : s.id === 'review' ? ev.ready && (visited.review || i < cur) : s.id === 'approval' ? approved : !!Q.issuedAt;
     if (i === cur && i < 4 && st[s.id]) done = false;
     const cls = [i === cur ? 'current' : '', attention ? 'attention' : '', done ? 'done' : ''].join(' ');
+    const lock = i > cur && gateFor(s.id, ev);
+    if (lock) return `<li class="locked"><span class="step-link" title="${esc(lock)}" aria-disabled="true"><span class="dot">${ICON.lock}</span><span class="lbl"><b>${esc(s.title)}</b><small>${esc(s.sub)}</small></span></span></li>`;
     return `<li class="${cls}"><a href="#/q/${Q.id}/${s.id}" ${i === cur ? 'aria-current="step"' : ''}><span class="dot">${attention ? '!' : done ? ICON.check : i + 1}</span><span class="lbl"><b>${esc(s.title)}</b><small>${attention ? `${st[s.id]} to finish` : esc(s.sub)}</small></span></a></li>`;
   }).join('')}</ol><div class="stepper-mobile"><div><b>Step ${cur + 1} of ${STEPS.length}</b> · ${esc(STEPS[cur].title)}</div><div class="bar"><i style="width:${((cur + 1) / STEPS.length) * 100}%"></i></div></div>`;
 }
@@ -1263,6 +1336,7 @@ function refresh(fromLookup) {
   const ev = evaluate(Q);
   const side = $('#side'); if (side) side.innerHTML = sideHtml(ev);
   const sp = $('#stepper'); if (sp) sp.innerHTML = stepperHtml(ev);
+  const nav = $('#step-nav'); if (nav && !nav.contains(document.activeElement)) nav.innerHTML = stepNavHtml(stepIndex(STEP), ev);
   if (fromLookup || STEP === 'delivery') {
     const ae = document.activeElement;
     const typing = ae && ae.closest && ae.closest('#step') && /INPUT|TEXTAREA|SELECT/.test(ae.tagName);
@@ -1316,6 +1390,11 @@ const STRUCTURAL = /^(deliveryTerm|paymentTerms|costOfMoneyBy|ownerId|shipTo\.st
 function onInput(e) {
   const el = e.target;
   if (el.dataset.action === 'pk-find') { const t = el.value.trim().toUpperCase(); document.querySelectorAll('.pack-row').forEach((r) => r.classList.toggle('hidden', !!t && !r.dataset.part.toUpperCase().includes(t))); return; }
+  if (el.dataset.price) {
+    const [i, k] = el.dataset.price.split('.'); const r = priceRows()[+i]; if (!r) return;
+    if (k === 'part') { const n = normalizePart(el.value); if (n !== el.value) el.value = n; r.part = el.value.trim(); } else r.qty = el.value === '' ? '' : Number(el.value);
+    savePrices(); livePrices(); return;
+  }
   if (!Q) return;
   const path = el.dataset.path; if (!path) return;
   if (el.type === 'checkbox' || el.type === 'radio' || el.tagName === 'SELECT') return;
@@ -1400,6 +1479,15 @@ async function onClick(e) {
   if (a === 'new-email') return renderIntake();
   if (a === 'intake-read') return readIntake();
   if (a === 'intake-start') return startFromIntake();
+  if (a === 'price-add') { priceRows().push({ part: '', qty: 1 }); savePrices(); renderPrices(); const ins = app.querySelectorAll('[data-price$=".part"]'); ins[ins.length - 1]?.focus(); return; }
+  if (a === 'price-remove') { priceRows().splice(+b.dataset.i, 1); savePrices(); return renderPrices(); }
+  if (a === 'price-clear') { PRICES = [{ part: '', qty: 1 }]; savePrices(); return renderPrices(); }
+  if (a === 'price-copy') { const t = pricesText(); try { await navigator.clipboard.writeText(t); toast('Copied. Paste into an email or a spreadsheet.'); } catch { toast('Could not copy here. Select the prices and copy them instead.'); } return; }
+  if (a === 'price-quote') {
+    const lines = priceRows().filter((r) => String(r.part || '').trim()).map((r) => ({ part: r.part, desc: '', qty: r.qty || 1, specialPrice: '', approver: '', fee: '', accessory: null }));
+    const q = newQuote({}); q.lines = lines.length ? lines : [{ part: '', desc: '', qty: 1, specialPrice: '', approver: '', fee: '', accessory: null }];
+    initQuote(q); store.saveQuote(q); FILES = {}; Q = q; location.hash = `#/q/${q.id}/customer`; return;
+  }
   if (a === 'new-manual') { const q = newQuote({}); q.lines = [{ part: '', desc: '', qty: 1, specialPrice: '', approver: '', fee: '', accessory: null }]; initQuote(q); store.saveQuote(q); FILES = {}; Q = q; location.hash = `#/q/${q.id}/customer`; return; }
   if (a === 'close-preview') return $('#preview').close();
   if (a === 'print-preview') return window.print();
@@ -1766,6 +1854,7 @@ const ICON = {
   shield: svg('<path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6l8-3z"/><path d="M9 12l2 2 4-4"/>', 22),
   globe: svg('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/>', 22),
   tree: svg('<path d="M4 4h6v4H4zM14 10h6v4h-6zM14 17h6v4h-6z"/><path d="M7 8v11h7M7 12h7"/>', 16),
+  lock: svg('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>', 14),
 };
 
 boot();

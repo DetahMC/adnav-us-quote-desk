@@ -220,7 +220,7 @@
    }
   },
   "compass-ek": {
-   "label": "GNSS Compass Evaluation Kit (1 Compass Box each; not in the guide)",
+   "label": "GNSS Compass Evaluation Kit",
    "perUnit": {
     "Compass Box": 1
    }
@@ -393,7 +393,8 @@
   "^(MOTUS2-(OEM|RUG|RUG-RS422)|ADU2-\\d+-UNIT|CERTUS-MINI-[ADN](-OEM)?|CERTUS(-OEM)?|CERTUS-NLM|CERTUS(-OEM)?-BD992|CERTUS-EVO(-OEM)?(-MX5|-X20P)?(-BLK)?)$",
   "^(CABLE-|AN-CABLE-)",
   "^(SS-\\d+M-(EX)?CABLE|GC-(POE|SER)-(CABLE|BREAK)-\\d+M)$",
-  "^GC2-(POE|SER)$"
+  "^GC2-(POE|SER)$",
+  "^GC2-EK-"
  ],
  "_guideNamed": "Parts the Shipping and Packaging Guide names (its Item groups, Kits and Systems, Accessories and README). Every other physical part is packed by the desk's own assumption and is flagged on the Products step and in the review email."
 }

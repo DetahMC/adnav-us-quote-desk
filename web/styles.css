@@ -705,3 +705,35 @@ body {
 .task.later:not(.open) { background: #d5dde6; }
 .stepper li.current a { background: #f6f8fb; }
 button.choice { text-align: left; padding-left: 16px; font: inherit; color: inherit; }
+
+/* Steps open in order (2 Dec) */
+.stepper li .step-link { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 10px; color: var(--ink-3); cursor: not-allowed; }
+.stepper li.locked .dot { background: var(--tint); border-style: dashed; color: var(--ink-3); }
+.stepper li.locked .dot svg { width: 13px; height: 13px; }
+.stepper li.locked .lbl b { color: var(--ink-3); }
+
+/* Prices tab (2 Dec) */
+.price-table { display: flex; flex-direction: column; }
+.price-row { display: grid; grid-template-columns: minmax(0, 1fr) 90px 120px 130px 40px; gap: 12px; align-items: start; padding: 10px 0; border-bottom: 1px solid var(--line-2); }
+.price-row.head { padding-top: 0; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-3); }
+.price-row.foot { border-bottom: 0; align-items: center; }
+.price-row .part { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.price-row .part small { font-size: 12.5px; min-height: 1em; }
+.price-row input { width: 100%; }
+.price-row .num { text-align: right; padding-top: 9px; font-variant-numeric: tabular-nums; }
+.price-row.head .num, .price-row.foot .num { padding-top: 0; }
+.price-row .strong { font-weight: 700; color: var(--ink); }
+.price-row .bad-text { color: var(--bad); }
+.price-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 16px; }
+.price-row.foot .sublbl { grid-column: 2 / 4; }
+.price-row.foot .ext { grid-column: 4; }
+@media (max-width: 640px) {
+  .price-row { grid-template-columns: minmax(0, 1fr) 64px 32px; gap: 8px 10px; }
+  .price-row .unit { display: none; }
+  .price-row .ext { grid-column: 1 / 3; grid-row: 2; text-align: left; padding-top: 0; }
+  .price-row .rm { grid-column: 3; grid-row: 1; }
+  .price-row.head .ext { display: none; }
+  .price-row.foot { grid-template-columns: 1fr auto; }
+  .price-row.foot .sublbl { grid-column: 1; grid-row: 2; text-align: left; }
+  .price-row.foot .ext { grid-column: 2; grid-row: 2; text-align: right; }
+}
