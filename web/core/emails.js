@@ -140,7 +140,7 @@ export function reviewEmail(q, ev, ctx) {
     `3. Their documents: ${[docs.length ? docs.join(', ') + ' (attached, and in folder 03)' : 'none added', est && q.terms === 'customer' ? `their terms (an estimate does not answer them: please ask Leah Hess and Alli Martin to start the terms check before they ask for a quotation)` : termsLine, q.flowdowns && !est ? `flowdowns: ${q.flowdowns.replace(/\.$/, '')}` : 'no flowdowns'].join('; ')}.${(ev.termsCheck || []).length ? ' Please run the terms check (Leah Hess and Alli Martin) before this goes out.' : ''}`,
     `4. Items:\n${linesText(c)}\n  Ship to: ${addressLines(q.shipTo).join(', ')}. Delivery: ${deliveryHeader(q)}. Payment: ${paymentText(q.paymentTerms)}.`,
     `5. Files: draft ${noun} and price calculator attached. SharePoint request folder: ${ctx.sharepointPath}`,
-    `6. Earlier or negotiated price: ${q.earlierPrice ? 'yes, dated ' + longDate(q.earlierPriceDate) + '. Honoring it below today\'s unit price needs Mike Cohen\'s approval' : 'none'}.`,
+    `6. Earlier or negotiated price: ${q.earlierPrice ? 'yes, dated ' + longDate(q.earlierPriceDate) + '. ' + (c.lines.filter((l) => l.earlier !== null).map((l) => `${l.part}: ${money(l.earlier)} (today ${money(l.start)}; ${!l.earlierLower ? 'not lower, so today\'s price stands' : l.fromEarlier ? 'approved by Mike Cohen, on the ' + noun : 'lower: please take it to Mike Cohen for approval. The ' + noun + ' uses today\'s price until he approves'})`).join('; ') || 'no item price entered') : 'none'}.`,
     `7. Anything unusual: ${unusual.length ? unusual.join('. ') + '.' : 'nothing unusual'}`,
     '',
     'Pricing',

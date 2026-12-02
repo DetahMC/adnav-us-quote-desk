@@ -55,7 +55,7 @@ const SCEN = {
   'special price': { lines: [{ part: 'CERTUS-MINI-D', qty: 2, desc: '', specialPrice: '3100', approver: 'Mike Cohen' }] },
   '120 units: same unit price as one': { lines: [{ part: 'CERTUS-MINI-A', qty: 120, desc: '' }, { part: 'AN-CABLE-M12-ETHERNET', qty: 120, desc: 'Ethernet cable, M12' }] },
   'over $1M needs President': { lines: [{ part: 'BOREAS-D90-MX5-BLK', qty: 30, desc: '' }] },
-  'earlier price within 31 days': { earlierPrice: true, earlierPriceDate: '2026-11-15' },
+  'earlier price within 31 days': { earlierPrice: true, earlierPriceDate: '2026-11-15', earlierApproved: true, lines: [{ part: 'CERTUS-MINI-D', qty: 2, desc: '', earlierUnit: 3000 }, { part: 'AN-CABLE-M12-ETHERNET', qty: 2, desc: 'Ethernet cable, M12' }] },
   'residential DAP to Florida': { deliveryTerm: 'DAP', deliveryDoc: 'Home Office PO 12', shipping: BETH(240), shipTo: { company: 'Home Office', street: ['12 Palm Ct'], city: 'Miami', state: 'FL', zip: '33131', country: 'United States', phone: '' }, tax: { status: 'calculated', rate: 0.07, jurisdiction: 'Miami-Dade', source: 'test', precision: 'address', floridaSurtax: 0.01, parts: [] } },
   'separate bill-to': { billTo: { company: 'Acme Robotics Accounts Payable', street: ['PO Box 9'], city: 'Dallas', state: 'TX', zip: '75201', country: 'United States', phone: '' } },
   'DPAS and program': { dpas: 'DO-A7', program: 'Project Falcon' },
@@ -134,7 +134,7 @@ for (const dealType of ['defense', 'commercial']) for (const [name, over] of Obj
     if (c.costOfMoney > 0) assert.ok(out.quoteText.includes(money(c.costOfMoney)), 'cost of money shown');
     assert.equal(c.costOfMoney > 0, !!q.costOfMoneyBy && !est, 'cost of money only when Troy Spier or Mike Cohen direct it');
     // Quotations carry the signature block; estimates never do.
-    assert.equal(/Accepted for and on behalf of/.test(out.quoteText), !est);
+    assert.equal(/Accepted for and on behalf of/.test(out.quoteText), false, 'signature block removed by default (Sean, 2 Dec)');
     assert.equal(/BUDGETARY ESTIMATE/.test(out.quoteText), est);
     assert.equal(/Lead time \||Estimated lead time \|/.test(out.quoteText), !!q.leadTimeOn, 'lead time row follows the toggle');
     if (q.leadTimeOn) assert.ok(out.quoteText.includes(q.leadTimeText));

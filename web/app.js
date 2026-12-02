@@ -468,6 +468,8 @@ async function openQuote(q, step) {
 }
 /** Apply every automatic decision to Q. Cheap and synchronous; run after each change. */
 function sync() {
+  // Sean, 2 Dec: fees are set in the calculator for now, not on the Desk. A fee left on an older quote is cleared.
+  if (Q.feeOn || Q.feeDefault || Q.feeSetBy || Q.lines.some((l) => l.fee)) { Q.feeOn = false; Q.feeDefault = ''; Q.feeSetBy = ''; for (const l of Q.lines) l.fee = ''; }
   const o = (CFG.owners || []).find((x) => x.id === Q.ownerId);
   if (o) { Q.accountManager = { name: o.name, title: ownerTitle(o), email: o.email || '', phone: o.phone || '', role: ownerTitle(o) }; Q.preparedBy = o.name; } else { Q.accountManager = { name: '', title: '', email: '', phone: '', role: '' }; Q.preparedBy = ''; }
   const sc = CFG.company.secondContact || {};
@@ -792,6 +794,41 @@ function field(path, label, opts = {}) {
   return `<div class="f ${opts.cls || 'c6'}"><label for="${id}">${esc(label)}${opts.optional ? ' <span class="opt">optional</span>' : ''}</label>${inner}${opts.hint ? `<span class="hint">${opts.hint}</span>` : ''}</div>`;
 }
 const stateOpts = [['', 'Choose a state'], ...Object.entries(US_STATES).map(([k, v]) => [k, v])];
+// Sean, 2 Dec: the earlier price goes in right here, item by item, pre-filled from the Salesforce quote where it has a
+// price. Only prices below today's are discounts; one tick records Mike Cohen's approval and puts them on the quote.
+function earlierPriceRows(ev) {
+  const rows = Q.lines.map((l, i) => [l, i]).filter(([l]) => String(l.part || '').trim());
+  if (!rows.length) return '<div class="c12 small muted">Add the products first; each one then gets a box for its earlier price here.</div>';
+  const calcFor = (i) => { let k = -1; for (let j = 0; j <= i; j++) if (String(Q.lines[j].part || '').trim()) k++; return ev.calc.lines.find((x) => x.index === k); };
+  const lower = ev.calc.lines.filter((c) => c.earlierLower && num0(Q.lines.filter((l) => String(l.part || '').trim())[c.index]?.specialPrice) === null);
+  const list = rows.map(([l, i]) => {
+    const c = calcFor(i); const today = c && c.start !== null ? c.start : null;
+    const typedSpecial = String(l.specialPrice ?? '').trim() !== '';
+    const state = typedSpecial ? '<span class="small muted">A special price is already set on the product line.</span>'
+      : !c || c.earlier === null ? '<span class="small muted">Blank: today\'s price.</span>'
+      : !c.earlierLower ? '<span class="small ok-text">Not below today\'s price: today\'s price stands, no approval needed.</span>'
+      : c.fromEarlier ? `<span class="small ok-text">On the ${noun()} at ${money(c.earlier)}.</span>`
+      : `<span class="small warn-text">${money(today - c.earlier)} below today: needs Mike Cohen.</span>`;
+    return `<div class="earlier-row grid tight">
+      <div class="c4 earlier-part"><b class="mono">${esc(l.part)}</b><span class="small muted">Today ${today !== null ? money(today) : '–'}</span></div>
+      ${field(`lines.${i}.earlierUnit`, 'Their earlier unit price (USD)', { cls: 'c4', type: 'number', step: '0.01', optional: true, hint: l.earlierFrom ? esc(l.earlierFrom) : '' })}
+      <div class="c4 earlier-state">${state}</div></div>`;
+  }).join('');
+  const approve = lower.length ? `<div class="c12 earlier-approve">${note(Q.earlierApproved ? 'ok' : 'warn', Q.earlierApproved
+    ? `Mike Cohen's approval is recorded: ${lower.length > 1 ? 'these prices are' : 'this price is'} on the ${noun()}.`
+    : `${lower.length} price${lower.length > 1 ? 's are' : ' is'} below today's. The review email asks BD Operations to take ${lower.length > 1 ? 'them' : 'it'} to Mike Cohen. Until he approves, the ${noun()} uses today's price.`)}
+    <label class="check"><input type="checkbox" data-action="earlier-approved" ${Q.earlierApproved ? 'checked' : ''}> Mike Cohen approved ${lower.length > 1 ? 'these prices' : 'this price'} in writing</label></div>` : '';
+  return `<div class="c12 earlier-list">${list}</div>${approve}`;
+}
+const num0 = (v) => (v === '' || v == null || isNaN(Number(v)) ? null : Number(v));
+/** Yes to "earlier price": pre-fill each item from the Salesforce quote's price (after its discount), where it had one. */
+function prefillEarlier() {
+  for (const l of Q.lines) {
+    if (num0(l.earlierUnit) !== null || num0(l.sfUnit) === null) continue;
+    l.earlierUnit = Math.round(l.sfUnit * (1 - (num0(l.sfDisc) || 0) / 100) * 100) / 100;
+    l.earlierFrom = 'From the Salesforce quote: check it is the price they hold';
+  }
+}
 function yesNo(key, on, question, help, inner) {
   return `<div class="q ${on ? 'open' : ''}"><div class="q-row"><div class="q-text"><b>${question}</b>${help ? `<span>${help}</span>` : ''}</div>
     <div class="seg" role="group" aria-label="${esc(question)}"><button class="${!on ? 'on' : ''}" data-action="yn" data-k="${key}" data-v="no" aria-pressed="${!on}">No</button><button class="${on ? 'on' : ''}" data-action="yn" data-k="${key}" data-v="yes" aria-pressed="${on}">Yes</button></div></div>
@@ -928,7 +965,7 @@ function stepItems(ev) {
   const rows = Q.lines.map((l, i) => {
     if (String(l.part || '').trim()) k++;
     const cl = String(l.part || '').trim() ? byIndex.get(k) : null;
-    const open = l.showExc || l.specialPrice || l.fee;
+    const open = l.showExc || l.specialPrice;
     return `<div class="line" data-line="${i}">
       <div class="line-grid">
         <div class="f"><label for="lp${i}">Part number</label><input id="lp${i}" data-path="lines.${i}.part" data-combo="part" role="combobox" aria-autocomplete="list" aria-expanded="false" value="${esc(l.part)}" placeholder="Start typing" class="${!l.part ? 'need' : ''} mono" autocomplete="off"></div>
@@ -942,8 +979,7 @@ function stepItems(ev) {
       ${open ? `<div class="grid exc">
         ${field(`lines.${i}.specialPrice`, 'Approved special unit price (USD)', { cls: 'c4', type: 'number', step: '0.01', optional: true })}
         ${field(`lines.${i}.approver`, 'Approved by', { cls: 'c4', options: [['', 'Choose'], ...APPROVERS_PRICE.map((a) => [a, a])] })}
-        ${field(`lines.${i}.fee`, 'Fee on this line (%)', { cls: 'c4', type: 'number', step: '0.1', optional: true, hint: 'Only if Carlos, Ted, Mike Cohen or Troy Spier set one' })}
-      </div>` : `<button class="btn link small" data-action="show-exc" data-i="${i}">Special price or fee on this line</button>`}
+      </div>` : `<button class="btn link small" data-action="show-exc" data-i="${i}">Special price on this line</button>`}
     </div>`;
   }).join('');
   const packHtml = packingHtml(ev);
@@ -1147,15 +1183,14 @@ function stepQuestions(ev) {
     ${termsMore}`, { lead: t ? 'The quotation keeps the paragraph you pick and removes the other two.' : 'Nothing is picked for you. The quotation keeps the paragraph you pick and removes the other two.' })}
   ${card('Optional lines', `
     ${keepRow('leadTimeOn', !!Q.leadTimeOn, `${est ? 'Estimated lead time' : 'Lead time'} line`, 'Weeks after receipt of order for each product, from Chuck Matheny or Elizabeth Gomez. Left out, the line is removed.', `${est ? 'Estimated lead time' : 'Lead time'} | <i>what you type</i>`, field('leadTimeText', 'Lead time', { cls: 'c12', need: !String(Q.leadTimeText || '').trim(), ph: 'For example: Certus Mini D 6 weeks, cables 2 weeks, after receipt of order' }), ['Leave out', 'Include'])}
-    ${est || Q.dealType === 'commercial' ? '' : keepRow('flowdownsOn', !!Q.flowdownsOn, 'Prime contract flowdowns', 'Lists the FAR or DFARS clauses from their government contract. Removed, the quotation says the request had none.', 'This request did not include prime contract flowdowns. <i>(or the clauses listed)</i>', field('flowdowns', 'The clauses their request lists', { cls: 'c12', area: true, need: !!Q.flowdownsOn && !String(Q.flowdowns || '').trim(), ph: 'For example: DFARS 252.204-7012, FAR 52.204-21.' }), undefined, { ask: true, evidence: evidenceList(['defense'], { hardOnly: true, none: 'No FAR or DFARS clauses or flowdowns found in their documents.' }) })}
-    ${est ? '' : keepRow('signatureOn', Q.signatureOn !== false, 'Customer signature block', 'The box at the end where the customer signs to accept. Kept unless you remove it.', 'Accepted for and on behalf of <i>their legal name</i> | Signature | Name and title | Date')}
+    ${est || Q.dealType === 'commercial' ? '' : keepRow('flowdownsOn', !!Q.flowdownsOn, 'Prime contract flowdowns', 'Lists the FAR or DFARS clauses from their government contract. Removed, the quotation says the request had none.', 'This request did not include prime contract flowdowns. <i>(or the clauses listed)</i>', field('flowdowns', 'The clauses their request lists', { cls: 'c12', area: true, need: !!Q.flowdownsOn && !String(Q.flowdowns || '').trim(), ph: 'For example: DFARS 252.204-7012, FAR 52.204-21.' }), undefined, { evidence: evidenceList(['defense'], { hardOnly: true, none: 'No FAR or DFARS clauses or flowdowns found in their documents.' }) })}
+    ${est ? '' : keepRow('signatureOn', Q.signatureOn === true, 'Customer signature block', 'The box at the end where the customer signs to accept. Removed unless you keep it.', 'Accepted for and on behalf of <i>their legal name</i> | Signature | Name and title | Date')}
     ${est ? '' : keepRow('prototype', !!Q.prototype, 'Prototype unit terms', 'For development or prototype units: sold as-is, no warranty, limited liability. The price is the one Australia approved for the run.', 'The units are engineering units built to a prototype specification… sold as-is… liability limited to the price paid for the unit…', field('prototypeProduct', 'Which product is the prototype?', { cls: 'c8', need: true, ph: 'For example: Chimera Air Release 2' }), undefined, { ask: evd('prototype'), evidence: evidenceList(['prototype']) })}
   `, { lead: 'Anything with legal effect, or that their documents mention, waits for your answer.' })}
   ${card('Set for you', `<details class="breakdown"><summary>${(autos.match(/<li/g) || []).length} parts of the ${noun()} follow the numbers and your answers. Nothing to do. Show them</summary><ul class="auto-list">${autos}</ul></details>`)}
   ${card('Pricing', `
-    ${yesNo('earlierPrice', !!Q.earlierPrice, 'Do they hold an earlier price from us for these items?', 'A price lower than today\'s unit price is a discount: only Mike Cohen approves it, through BD Operations.', field('earlierPriceDate', 'Date of that earlier price', { cls: 'c4', type: 'date', need: true }) + `<div class="c8 small muted end">The review email asks BD Operations to take it to Mike Cohen. Until he approves, the ${noun()} uses today's price. If he does, enter it as a special price with his name on the product line.</div>`)}
-    ${yesNo('feeOn', !!Q.feeOn, `Did Mike Cohen, Carlos, Ted or Troy Spier set a fee for this ${noun()}?`, 'No fee is added automatically (Calculator v11). Any fee is built into the unit prices, never shown as its own line or mentioned to the customer.', field('feeDefault', 'Fee on every line (%)', { cls: 'c4', type: 'number', step: '0.1', need: true }) + field('feeSetBy', 'Set by', { cls: 'c8', need: true, options: [['', 'Choose'], ...FEE_SETTERS.map((a) => [a, a])] }))}
-    ${yesNo('nonCatalog', !!Q.nonCatalog, 'Non-routine? Is any of it more than a catalog order?', 'Development, integration, services, a data deliverable, a new certification, a formal RFP, a white paper or a multi-year agreement. These are not built in the Quote Desk.', field('nonCatalogReason', 'What is it?', { cls: 'c12', need: true }))}
+    ${yesNo('earlierPrice', !!Q.earlierPrice, 'Do they hold an earlier price from us for these items?', 'A price lower than today\'s unit price is a discount: only Mike Cohen approves it, through BD Operations.', field('earlierPriceDate', 'Date of that earlier price', { cls: 'c4', type: 'date', need: true }) + earlierPriceRows(ev))}
+    ${yesNo('nonCatalog', !!Q.nonCatalog, 'Non-routine? Is any of it more than a catalog order?', 'Development, integration, services, a data deliverable, a new certification, a formal RFP, a white paper or a multi-year agreement. <b>If YES, these are not built in the Quote Desk.</b>', field('nonCatalogReason', 'What is it?', { cls: 'c12', need: true }))}
   `, { lead: 'Most leave these at No.' })}
   ${card('Documents from the customer', `${docs.length ? `<ul class="files">${docs.map(([k, f]) => `<li>${ICON.file}<span class="grow">${esc(f.name)}${((Q.evidence || {})[k] || []).some((e) => e.kind === 'unread') ? ' <span class="pill warn">Could not be read: check it yourself</span>' : (Q.evidence || {})[k] ? ' <span class="pill ok">Checked</span>' : ''}</span><button class="btn link danger" data-action="del-doc" data-k="${esc(k)}">Remove</button></li>`).join('')}</ul>` : '<p class="small muted">None added yet. Add the RFQ, drawings, their terms or their emails. They are filed in folder 03 and attached to the review email.</p>'}
     <label class="btn">${ICON.plus} Add documents<input type="file" multiple hidden data-action="add-docs"></label>`)}`;
@@ -1309,7 +1344,7 @@ function stepSend(ev) {
   }
   const diffs = ev.calc.lines.filter((l) => l.sfUnit !== null && l.unit !== null && Math.abs(l.sfUnit - l.unit) > 0.005);
   const bodies = {
-    customer: () => `<p>Addressed to ${esc(Q.contact.email || 'the customer (add their email on the Customer step)')}, with the ${noun()} PDF${isEst() ? ' attached. A budgetary estimate goes without the bank letter' : ' and the bank letter (Attachment A) attached'}. Open it in Outlook, read it, press Send.</p>
+    customer: () => `<p>Addressed to ${esc(Q.contact.email || 'the customer (add their email on the Customer step)')}, with the ${noun()} PDF${isEst() ? ' attached. A budgetary estimate goes without the bank letter' : ' and the bank letter (Attachment A) attached'}. Open it in Outlook, read it, press Send. Or download the ${noun()} PDF and send it your own way: either one completes this step.</p>
       <div class="row-btns"><button class="btn primary" data-action="dl" data-what="customer">${ICON.mail} Download the customer email</button><button class="btn" data-action="dl" data-what="pdf">${ICON.download} ${isEst() ? 'Estimate' : 'Quotation'} PDF</button>${isEst() ? '' : `<button class="btn" data-action="dl" data-what="bank">${ICON.download} Bank letter</button>`}</div>
       ${!SERVER.pdf ? note('warn', `This copy of the site cannot make PDFs, so the email has no PDF attached. Open the Word ${noun()}, choose File > Save as > PDF, and attach it.`) : ''}`,
     folder07: () => `<p>The same day, upload these into <b>07 Gate 4 Record and Submission</b> in the request folder: the PDF${isEst() ? '' : ', the bank letter'}, the email and the Gate 4 record with the approval. Then drag the sent email from Outlook in too. Not filed is a violation of Policy v2.</p>
@@ -1466,7 +1501,7 @@ function coerce(path, el) {
   return el.value;
 }
 // Changes that alter which questions are shown re-render the step.
-const STRUCTURAL = /^(deliveryTerm|paymentTerms|costOfMoneyBy|ownerId|shipTo\.state|rates\.validityDays|lines\.\d+\.approver|missionTag)$/;
+const STRUCTURAL = /^(deliveryTerm|paymentTerms|costOfMoneyBy|ownerId|shipTo\.state|rates\.validityDays|lines\.\d+\.approver|lines\.\d+\.earlierUnit|missionTag)$/;
 function onInput(e) {
   const el = e.target;
   if (el.dataset.action === 'pk-find') { const t = el.value.trim().toUpperCase(); document.querySelectorAll('.pack-row').forEach((r) => r.classList.toggle('hidden', !!t && !r.dataset.part.toUpperCase().includes(t))); return; }
@@ -1514,6 +1549,7 @@ function onChange(e) {
   if (el.dataset.boxI != null) { Q.boxesManual[Number(el.dataset.boxI)].box = el.value; save(); rerenderStep(); return autoLookups(0); }
   if (el.dataset.boxnI != null) { Q.boxesManual[Number(el.dataset.boxnI)].count = el.value === '' ? '' : Number(el.value); save(); rerenderStep(); return autoLookups(0); }
   if (el.dataset.action === 'svc') { Q.shipService = el.value; save(); return rerenderStep(); }
+  if (el.dataset.action === 'earlier-approved') { Q.earlierApproved = el.checked; save(); return rerenderStep(); }
   if (el.dataset.action === 'issued') { Q.issuedAt = el.checked ? new Date().toISOString() : ''; save(); return rerenderStep(); }
   const path = el.dataset.path; if (!path) return;
   if (el.tagName !== 'SELECT' && !['checkbox', 'radio', 'date'].includes(el.type)) {
@@ -1644,7 +1680,8 @@ function answerYesNo(key, yes) {
     Q[key] = yes;
     if (key === 'feeOn' && !yes) { Q.feeDefault = ''; Q.feeSetBy = ''; }
     if (key === 'flowdownsOn' && !yes) Q.flowdowns = '';
-    if (key === 'earlierPrice' && !yes) Q.earlierPriceDate = '';
+    if (key === 'earlierPrice' && !yes) { Q.earlierPriceDate = ''; Q.earlierApproved = false; for (const l of Q.lines) { delete l.earlierUnit; delete l.earlierBy; delete l.earlierFrom; } }
+    if (key === 'earlierPrice' && yes) prefillEarlier();
     if (key === 'prototype' && !yes) Q.prototypeProduct = '';
     if (key === 'leadTimeOn' && !yes) Q.leadTimeText = '';
     if (key === 'nonCatalog' && !yes) Q.nonCatalogReason = '';
@@ -1757,6 +1794,8 @@ function download(bytes, name, mime) {
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
 async function downloadOne(out, what) {
+  // Sean, 2 Dec: on the Send step, downloading the quotation or estimate itself counts as sending it; the email is optional.
+  if (STEP === 'send' && ['pdf', 'docx'].includes(what)) setTimeout(() => markDone('customer'), 0);
   if (what === 'docx') return download(out.quoteDocx, out.names.quoteDocx, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
   if (what === 'xlsx') return download(out.calcXlsx, out.names.calc, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   if (what === 'bank') return TEMPLATES.bank ? download(TEMPLATES.bank, out.names.bankLetter, 'application/pdf') : toast('The bank letter is not available on this site.');

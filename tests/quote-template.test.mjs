@@ -110,7 +110,7 @@ for (const dealType of ['defense', 'commercial']) for (const [name, over] of Obj
     assert.match(t, new RegExp(`^Acceptance\\. Items are deemed accepted unless ${esc(q.customer)} provides written notice`, 'm'));
     assert.match(t, /^Payment terms\. /m);
     assert.ok(t.includes(q.accountManager.name) && t.includes(q.accountManager.email), 'contact block');
-    assert.match(t, /Accepted for and on behalf of/);
+    assert.doesNotMatch(t, /Accepted for and on behalf of/, 'signature block removed by default (Sean, 2 Dec)');
     // Policy v2 section 9: no internal approval language goes to a customer.
     assert.doesNotMatch(t, /Troy|Beth Barrett|Leah Hess|Alli Martin|Carlos|Mike Cohen|Ted Evans|Dominic|BD Operations|approv|Finance/i);
   });
