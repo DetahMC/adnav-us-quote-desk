@@ -2,8 +2,8 @@
 // editable message with the attachments already in place, ready to send.
 import { money, longDate, pct } from './pricing.js';
 import { addressLines, destination, quoteRef } from './model.js';
-import { paymentText, deliveryHeader } from './docx.js';
-import { REVIEW_TO } from './rules.js';
+import { paymentText, deliveryHeader, warrantyGaps } from './docx.js';
+import { REVIEW_TO, DELIVERY, isDestinationTerm, isEstimate } from './rules.js';
 import { evidenceText } from './evidence.js';
 
 const CRLF = '\r\n';
@@ -81,20 +81,15 @@ function zipTableEmail(t) {
 export function taxStatusText(q, calc) {
   switch (q.tax.status) {
     case 'confirmed': return `Entered by hand: ${money(calc.taxConfirmed)}${q.tax.source ? ' (' + q.tax.source + ')' : ''}, shown as its own line.`;
-    case 'calculated': return `${money(calc.taxConfirmed)}, shown as its own line: ${pct(q.tax.rate, 3)} for ${q.tax.jurisdiction || 'the ship-to address'} (${q.tax.source}${q.tax.precision === 'zip' ? ', ZIP-level rate' : ''}${zipTableEmail(q.tax)}) on ${money(calc.taxBase)} of taxable charges (equipment${q.tax.dutiesTaxable === false ? '' : ', duties'}${q.tax.shippingTaxable ? (q.tax.shippingTaxedAmount < (q.shipping && q.shipping.amount) ? `, ${money(q.tax.shippingTaxedAmount)} of shipping` : ', shipping') : ''}). ${q.tax.shippingRule || ''}${q.tax.shippingCite ? ` Rule: ${q.tax.shippingCite}.` : ''}`;
-    case 'exempt': return `Exempt${q.tax.note ? ': ' + q.tax.note : ''}. No tax line; the quote uses the standard tax wording. The exemption certificate must be on file in the customer's SharePoint folder before shipment.`;
-    case 'excluded': return 'Left off the quote by choice: no tax line; the quote uses the standard tax wording (prices exclude any applicable sales or use tax; tax added at invoice where it applies).';
-    case 'not-collected': return `Not collected: ${q.tax.note || 'Advanced Navigation Corp. is not registered to collect in the ship-to state'}. The quote uses the standard tax wording.`;
-    default: {
-      const est = q.tax.rate ? ` Only the state rate is known (${pct(q.tax.rate, 3)}); local taxes could not be looked up, so no amount is shown.` : '';
-      return `Not worked out${q.tax.note ? ' (' + q.tax.note + ')' : ''}. The quote uses the standard tax wording ("Prices exclude any applicable state or local sales or use tax...") and has no tax line.${est}`;
-    }
+    case 'calculated': return `${money(calc.taxConfirmed)}, shown as its own line: ${pct(q.tax.rate, 3)} for ${q.tax.jurisdiction || 'the ship-to address'} (${q.tax.source}${q.tax.precision === 'zip' ? ', ZIP-level rate' : ''}${zipTableEmail(q.tax)}) on ${money(calc.taxBase)} of taxable charges (equipment${q.tax.shippingTaxable ? (q.tax.shippingTaxedAmount < (q.shipping && q.shipping.amount) ? `, ${money(q.tax.shippingTaxedAmount)} of shipping` : ', shipping') : ''}). ${q.tax.shippingRule || ''}${q.tax.shippingCite ? ` Rule: ${q.tax.shippingCite}. Troy Spier confirms whether shipping is taxable in that state.` : ''}`;
+    case 'exempt': return `None: the customer sent its exemption certificate${q.tax.note ? ' (' + q.tax.note + ')' : ''}. No tax line. The certificate goes in folder 03, with a copy to Elizabeth Gomez and Troy Spier.`;
+    case 'not-collected': return `Not collected: ${q.tax.note || 'Advanced Navigation Corp. is not registered to collect in the ship-to state'}.`;
+    default: return `Not worked out yet${q.tax.note ? ' (' + q.tax.note + ')' : ''}. Ask Finance for the rate for the ship-to ZIP code.`;
   }
 }
 export function shippingStatusText(q, calc) {
-  if (q.deliveryTerm === 'FCA') return 'FCA Huntsville: the customer arranges freight, so there is no shipping line.';
-  if (q.shipping.status === 'confirmed') return `${money(calc.shippingQuoted)} ${q.deliveryTerm}, ${q.shipping.source || 'freight figure'}${q.deliveryTerm === 'DAP' && q.shipping.declaredValue ? ', including declared value cover' : ''}.${q.shipping.detail ? ' ' + q.shipping.detail : ''}`;
-  if (q.shipping.status === 'estimate') return `Estimate only: ${money(Number(q.shipping.amount))} (${q.shipping.source}). Not yet confirmed.`;
+  if (q.deliveryTerm === 'FCA') return 'FCA Huntsville: the customer uses its own carrier, so there is no shipping line.';
+  if (q.shipping.status === 'confirmed') return `${money(calc.shippingQuoted)} ${DELIVERY[q.deliveryTerm] ? DELIVERY[q.deliveryTerm].short : q.deliveryTerm}, ${q.shipping.beth ? "Beth Barrett's freight figure, including transit insurance" : q.shipping.source || 'freight figure'}.${q.shipping.detail ? ' ' + q.shipping.detail : ''}`;
   return 'Outstanding: no freight figure yet.';
 }
 
@@ -106,58 +101,63 @@ function dealWording(ev) {
 }
 export function reviewEmail(q, ev, ctx) {
   const c = ev.calc;
-  const subject = `Quote review: ${q.customer} | ${q.request || quoteRef(q)} | ${q.sfQuote || quoteRef(q) + ' (no Salesforce quote yet)'} | ${money(c.total)}`;
+  const est = isEstimate(q);
+  const Noun = est ? 'Budgetary estimate' : 'Quotation';
+  const noun = est ? 'budgetary estimate' : 'quotation';
+  const subject = `${Noun} review: ${q.customer} | ${q.request || quoteRef(q)} | ${q.sfQuote || quoteRef(q) + ' (no Salesforce quote yet)'} | ${money(c.total)}`;
   const unusual = [];
   if (c.specialApplied) unusual.push('Special price on ' + c.lines.filter((l) => l.special !== null).map((l) => `${l.part} (${money(l.special)}, approved by ${l.approver || 'not named'})`).join(', '));
-  if (c.anyFee) unusual.push(`Fee applied (set by ${q.feeSetBy || 'not named'})`);
-  if (c.paymentDays > 45) unusual.push(`Payment terms ${q.paymentTerms} (approved by ${q.paymentApprover || 'not named'})`);
-  if (q.paymentTerms === 'Prepay') unusual.push('Prepayment before shipment');
-  if (q.prototype) unusual.push(`Prototype units: ${q.prototypeProduct}`);
+  if (c.anyFee) unusual.push(`Fee inside the unit price (set by ${q.feeSetBy || 'not named'})`);
+  if (/^Net \d+/.test(q.paymentTerms || '')) unusual.push(`Net payment terms: ${q.paymentTerms}, approved by ${q.paymentApprover || 'not named'} in Finance`);
+  if (c.costOfMoney > 0) unusual.push(`Cost of money ${money(c.costOfMoney)}, directed by ${q.costOfMoneyBy}`);
+  if (isDestinationTerm(q.deliveryTerm)) unusual.push(`${DELIVERY[q.deliveryTerm].short} delivery term, outside the standard terms, required by ${q.deliveryDoc || 'not named'}. Please review with Beth Barrett`);
+  if (q.deliveryTerm === 'FOBO') unusual.push(`FOB Origin in place of CPT, required by ${q.deliveryDoc || 'not named'}`);
+  if (q.prototype || c.lines.some((l) => l.family === 'prototype')) unusual.push(`Prototype units${q.prototypeProduct ? ': ' + q.prototypeProduct : ''}`);
   if (q.responseDue) unusual.push(`Customer needs the answer by ${longDate(q.responseDue)}`);
-  if (q.dutyFree) unusual.push('Duty-free entry under DFARS 252.225-7013 applied');
-  if (c.over1M) unusual.push('Over US$1 million: needs Gate 4 approval from the US President');
+  if (c.over1M) unusual.push('Above about US$1 million: needs Gate 4 approval from the US President');
+  const gaps = warrantyGaps(c);
+  if (gaps.length) unusual.push(`No warranty line in the templates for ${gaps.join(', ')}: please add one`);
   if (q.source === 'salesforce') {
     const diffs = c.lines.filter((l) => l.sfUnit !== null && l.unit !== null && Math.abs(l.sfUnit - l.unit) > 0.005);
-    if (diffs.length) unusual.push('Salesforce prices differ from the policy price and must be corrected by hand in Salesforce: ' + diffs.map((l) => `${l.part} Salesforce ${money(l.sfUnit)}, quote ${money(l.unit)}`).join('; '));
+    if (diffs.length) unusual.push('Salesforce prices differ from the unit price and are corrected by hand in Salesforce after sending: ' + diffs.map((l) => `${l.part} Salesforce ${money(l.sfUnit)}, ${noun} ${money(l.unit)}`).join('; '));
     if (q.sfShipping && q.sfShipping.length) unusual.push(`The Salesforce shipping line (${q.sfShipping.map((s) => money(s.sfTotal)).join(', ')}) was priced from Australia and is not used`);
   }
   const outstanding = [...ev.blockers.map((b) => b.text), ...ev.questions.filter((x) => !x.soft).map((x) => x.text)];
   const approvals = (ev.checks || []).map((a) => `${a.what}: ${a.who}${a.have ? ' (named: ' + a.have + ')' : ''}`);
-  const path = ev.path === 'quick'
-    ? `Quick-turn. Gates 1 to 3 are waived because this is a catalog commercial product priced from the price calculator on ${q.terms === 'agreed' ? 'terms already agreed with the customer' : 'our standard terms'}, with no development, services, data deliverable or new certification. Gate 4 sign-off still applies.`
-    : `Full bid path, because of: ${ev.fullReasons.join('; ')}.`;
   const docs = (ctx.customerDocs || []).map((d) => d.name);
-  const folder = ctx.sharepointPath;
+  const termsLine = q.terms === 'customer' ? `their terms: ${q.customerTermsDoc || 'named in the request'}` : q.terms === 'agreed' ? `agreed terms: ${q.agreedTerms}` : 'no customer terms';
+  const asked = c.lines.map((l) => `${l.qty} x ${l.part}`).join(', ') + ((ctx.scenarios || []).length ? `, also priced at ${(ctx.scenarios || []).map((x) => x.qty).join(', ')} of each` : '');
   let text = [
     'Hello BD Operations,',
     '',
-    `Please review the attached quote for ${q.customer}. The draft quote and the price calculator are attached.`,
+    `Please review the attached ${noun} for ${q.customer}. The customer's original email is attached separately.`,
     '',
     ...((ev.overrides || []).length ? ['PLEASE CONFIRM FIRST:', ...ev.overrides.map((o) => '  - ' + o), ''] : []),
     `Deal type: ${q.dealType === 'commercial' ? 'Commercial' : 'Defense'}, chosen by ${(q.accountManager && q.accountManager.name) || 'the salesperson'}. ${dealWording(ev)}`,
     '',
-    `1. ${q.dealType === 'commercial' ? 'Commercial' : q.dealType === 'defense' ? 'Defense' : ''} customer: ${q.customer}${q.division && q.division !== q.customer ? ', ' + q.division : ''}. ${contactsText(q)} ${q.sfQuote ? 'Salesforce quote ' + q.sfQuote + '.' : `No Salesforce quote yet (policy asks for one on every offer); the quote goes out as ${quoteRef(q)} until one is created.`}`,
-    `2. Request: ${q.request || 'not stated'}${q.customerRef ? ' (customer reference ' + q.customerRef + ')' : ''}. Answer needed by: ${q.responseDue ? longDate(q.responseDue) : 'not stated'}.`,
-    `3. Customer documents: ${[docs.length ? docs.join(', ') + ' (in folder 03)' : 'none attached', q.terms === 'customer' ? `their terms: ${q.customerTermsDoc || 'named in the request'} (please run the terms check, Leah Hess and Alli Martin: ${(q.exceptions || []).filter((e) => e.clause).length ? `${(q.exceptions || []).filter((e) => e.clause).length} exception(s) already in the quote` : 'quoted without exceptions so far'})` : q.terms === 'agreed' ? `agreed terms: ${q.agreedTerms}` : 'no customer terms', q.flowdowns ? `flowdowns: ${q.flowdowns.replace(/\.$/, '')}` : 'no flowdowns'].join('; ')}.`,
+    `1. Customer: ${q.customer}${q.division && q.division !== q.customer ? ', ' + q.division : ''}. ${contactsText(q)} ${q.sfQuote ? 'Salesforce quote ' + q.sfQuote + '.' : `No Salesforce quote yet; the ${noun} carries ${quoteRef(q)} in the Reference field until one exists.`}`,
+    `2. What they asked for: ${asked}. ${q.request ? 'Request: ' + q.request + '.' : ''}${q.customerRef ? ' Their reference ' + q.customerRef + '.' : ''} Answer needed by: ${q.responseDue ? longDate(q.responseDue) : 'not stated'}.`,
+    `3. Their documents: ${[docs.length ? docs.join(', ') + ' (attached, and in folder 03)' : 'none added', est && q.terms === 'customer' ? `their terms (an estimate does not answer them: please ask Leah Hess and Alli Martin to start the terms check before they ask for a quotation)` : termsLine, q.flowdowns && !est ? `flowdowns: ${q.flowdowns.replace(/\.$/, '')}` : 'no flowdowns'].join('; ')}.${(ev.termsCheck || []).length ? ' Please run the terms check (Leah Hess and Alli Martin) before this goes out.' : ''}`,
     `4. Items:\n${linesText(c)}\n  Ship to: ${addressLines(q.shipTo).join(', ')}. Delivery: ${deliveryHeader(q)}. Payment: ${paymentText(q.paymentTerms)}.`,
-    `5. Files: draft quote and price calculator attached. SharePoint folder: ${folder}`,
-    `6. Earlier or negotiated price: ${q.earlierPrice ? 'yes, dated ' + longDate(q.earlierPriceDate) : 'none'}.`,
+    `5. Files: draft ${noun} and price calculator attached. SharePoint request folder: ${ctx.sharepointPath}`,
+    `6. Earlier or negotiated price: ${q.earlierPrice ? 'yes, dated ' + longDate(q.earlierPriceDate) + '. Honoring it below today\'s unit price needs Mike Cohen\'s approval' : 'none'}.`,
     `7. Anything unusual: ${unusual.length ? unusual.join('. ') + '.' : 'nothing unusual'}`,
     '',
     'Pricing',
     `  Equipment subtotal: ${money(c.subtotal)}`,
-    q.dutyFree ? '  Duties and tariffs: not charged (DFARS 252.225-7013)' : `  Duties and tariffs (${pct(c.dutyRate)}): ${money(c.duties)}`,
     `  Sales or use tax: ${taxStatusText(q, c)}`,
     `  Shipping: ${shippingStatusText(q, c)}`,
     c.costOfMoney > 0 ? `  Cost of money: ${money(c.costOfMoney)}` : null,
     `  Total: ${money(c.total)}`,
+    ...(ctx.scenarios || []).map((x) => `  At ${x.qty} of each: subtotal ${money(x.calc.subtotal)}, tax ${money(x.calc.tax)}, shipping ${money(x.calc.shippingQuoted)}, total ${money(x.calc.total)}`),
+    `  Unit prices: interim, until Calculator v7 is released: the one-unit list price from Calculator v1 with the duty and tariff (${pct(c.dutyRate)}) inside it, about ${money(c.dutiesInside)} on this ${noun}. No duties line.`,
     '',
-    `Gate path: ${path}`,
+    `Gate path: quick-turn ${noun}. Gates 1 to 3 waived; Gate 4 sign-off still applies.`,
     '',
-    'Please approve this quote by replying to this email. Within BD Operations, please also get or confirm:',
+    `Please approve this ${noun} by replying to this email. Within BD Operations, please also get or confirm:`,
     ...approvals.map((a) => '  - ' + a),
     '',
-    outstanding.length ? 'Still outstanding:\n' + outstanding.map((o) => '  - ' + o).join('\n') : 'Nothing outstanding: every calculator check passes.',
+    outstanding.length ? 'Still outstanding:\n' + outstanding.map((o) => '  - ' + o).join('\n') : 'Nothing outstanding on the Still to finish list.',
     '',
     ev.info.length ? 'Notes:\n' + ev.info.map((i) => '  - ' + i).join('\n') : null,
     '',
@@ -173,14 +173,20 @@ function textToHtml(text, calc) {
 }
 
 export function customerEmail(q, ev, ctx) {
-  const subject = `Quotation ${quoteRef(q)}${q.customerRef && q.customerRef !== quoteRef(q) ? ' (' + q.customerRef + ')' : ''} from Advanced Navigation Corp.`;
+  const est = isEstimate(q);
+  const noun = est ? 'budgetary estimate' : 'quotation';
+  const subject = `${est ? 'Budgetary estimate' : 'Quotation'} ${quoteRef(q)}${q.customerRef && q.customerRef !== quoteRef(q) ? ' (' + q.customerRef + ')' : ''} from Advanced Navigation Corp.`;
   const am = q.accountManager || {};
   const text = [
     `Dear ${q.contact.name ? q.contact.name.split(' ')[0] : 'Customer'},`,
     '',
-    `Thank you for your request${q.customerRef ? ' ' + q.customerRef : ''}. Please find attached our quotation ${quoteRef(q)}, valid until ${longDate(ev.calc.validUntil)}.`,
+    est
+      ? `Thank you for your request${q.customerRef ? ' ' + q.customerRef : ''}. Please find attached our budgetary estimate ${quoteRef(q)}. It is for planning only and is not an offer; we will issue a firm quotation on request for a specific order.`
+      : `Thank you for your request${q.customerRef ? ' ' + q.customerRef : ''}. Please find attached our quotation ${quoteRef(q)}, valid until ${longDate(ev.calc.validUntil)}.`,
     '',
-    "Please note that this quotation is issued by Advanced Navigation Corp., our United States company in Huntsville, Alabama. Purchase orders should be addressed to Advanced Navigation Corp., 301 James Record Road SW, Suite 250, Huntsville, Alabama 35824. Our banking details are in Attachment A, also attached separately.",
+    est
+      ? `Please note that this ${noun} is issued by Advanced Navigation Corp., our United States company in Huntsville, Alabama.`
+      : 'Please note that this quotation is issued by Advanced Navigation Corp., our United States company in Huntsville, Alabama. Purchase orders should be addressed to Advanced Navigation Corp., 301 James Record Road SW, Suite 250, Huntsville, Alabama 35824. Our banking details are in Attachment A, also attached separately.',
     '',
     'Please let me know if you have any questions.',
     '',
@@ -198,7 +204,7 @@ export function termsCheckEmail(q, ctx = {}) {
   const text = tidy([
     'Hello BD Operations,',
     '',
-    `Please run a terms check (Leah Hess and Alli Martin) on ${q.customer}'s terms before this quote goes out: ${q.customerTermsDoc || 'their terms, attached'}.`,
+    `Please run a terms check (Leah Hess and Alli Martin) on ${q.customer}'s documents before the ${isEstimate(q) ? 'customer asks for a quotation' : 'quotation goes out'}: ${q.customerTermsDoc || 'their terms, attached'}.`,
     '',
     `1. ${q.dealType === 'commercial' ? 'Commercial' : q.dealType === 'defense' ? 'Defense' : ''} customer: ${q.customer}${q.division && q.division !== q.customer ? ', ' + q.division : ''}. ${contactsText(q)}${q.sfQuote ? ' Salesforce quote ' + q.sfQuote + '.' : ''}`,
     `2. Request: ${q.request || quoteRef(q)}${q.customerRef ? ' (their reference ' + q.customerRef + ')' : ''}. Answer needed by: ${q.responseDue ? longDate(q.responseDue) : 'not stated'}.`,

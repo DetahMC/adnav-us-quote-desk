@@ -29,14 +29,20 @@ const { chromium } = require('playwright'); const settleTax = require('./tax-hel
   const blocked = await page.$eval('#step', (e) => e.innerText); if (!/Blocked: the request has defense contract wording/.test(blocked)) errors.push('Commercial was not blocked');
   await page.screenshot({ path: `${out}/1a-commercial-blocked.png`, fullPage: true });
   await page.click('.note [data-action="deal"][data-v="defense"]'); await page.waitForTimeout(400);
-  const deal = await page.$eval('.deal.on b', (e) => e.innerText); console.log('DEAL', deal);
+  await page.click('.deals [data-action="doc"][data-v="quotation"]'); await page.waitForTimeout(400);
+  const deal = await page.$eval('.deal.on[data-action="deal"] b', (e) => e.innerText); console.log('DEAL', deal);
   if (deal !== 'Defense') errors.push('switch to defense: ' + deal);
   await wide('customer'); await page.screenshot({ path: `${out}/1-customer.png`, fullPage: true });
   await go('items'); await page.screenshot({ path: `${out}/2-items.png`, fullPage: true });
   await go('delivery');
   if (await page.$('label.choice.on input[data-path="deliveryTerm"]')) errors.push('a delivery term was picked for the salesperson');
-  await page.click('label.choice:has(input[data-path="deliveryTerm"][value="DAP"])'); await page.waitForTimeout(500);
-  await page.waitForTimeout(300);
+  // DAP is outside the standard terms (Policy v2 section 5): their document is named, and Beth Barrett gives the freight figure.
+  await page.click('details.breakdown:has(input[value="DAP"]) > summary'); await page.waitForTimeout(300);
+  await page.click('label.choice:has(input[data-path="deliveryTerm"][value="DAP"])'); await page.waitForTimeout(800);
+  { const t = await page.$eval('#step', (e) => e.innerText); if (!/Beth Barrett/.test(t)) errors.push('DAP did not ask for Beth Barrett\'s figure'); }
+  await page.fill('[data-path="deliveryDoc"]', 'Orbital Test Co PO terms, clause 6'); await page.evaluate(() => document.activeElement.blur()); await page.waitForTimeout(600);
+  await page.fill('[data-path="bethFreight.amount"]', '310'); await page.evaluate(() => document.activeElement.blur()); await page.waitForTimeout(600);
+  await page.fill('[data-path="bethFreight.note"]', '2 December 2026 (test)'); await page.evaluate(() => document.activeElement.blur()); await page.waitForTimeout(600);
   await page.waitForTimeout(9000); await page.screenshot({ path: `${out}/3-delivery.png`, fullPage: true });
   await settleTax(page, errors, { rate: '8.25', source: 'State rate lookup, 30 Nov 2026 (test)' });
   await go('questions'); await page.screenshot({ path: `${out}/4-questions.png`, fullPage: true });
@@ -45,11 +51,12 @@ const { chromium } = require('playwright'); const settleTax = require('./tax-hel
   await page.click('label.choice:has(input[data-action="set-terms"][value="standard"])'); await page.waitForTimeout(400);
   if (!/Blocked: their documents refer to their own terms/.test(await page.$eval('#step', (e) => e.innerText))) errors.push('standard terms were not blocked');
   await page.click('label.choice:has(input[data-action="set-terms"][value="customer"])'); await page.waitForTimeout(400);
-  for (const [k, v] of [['flowdownsOn', 'yes'], ['dutyFree', 'yes'], ['acceptanceBlock', 'yes']]) { await page.click(`[data-action="yn"][data-k="${k}"][data-v="${v}"]`); await page.waitForTimeout(300); }
+  for (const [k, v] of [['flowdownsOn', 'yes'], ['leadTimeOn', 'yes']]) { await page.click(`[data-action="yn"][data-k="${k}"][data-v="${v}"]`); await page.waitForTimeout(300); }
+  await page.fill('[data-path="leadTimeText"]', '6 weeks after receipt of order'); await page.evaluate(() => document.activeElement.blur()); await page.waitForTimeout(400);
   await page.fill('[data-path="customerTermsDoc"]', 'Orbital Test Co Terms OT-100 Rev C, 1 June 2026'); await page.waitForTimeout(400);
   // Their terms need no extra step; an exception from the terms check goes straight into the quote.
   const side = await page.$eval('.status-card', (e) => e.innerText);
-  if (/Terms check|lead time/i.test(side)) errors.push('a manual gate is still shown: ' + side.replace(/\s+/g, ' '));
+  if (/lead time/i.test(side)) errors.push('lead time still open: ' + side.replace(/\s+/g, ' '));
   await page.click('[data-action="add-exc"]'); await page.waitForTimeout(300);
   await page.fill('[data-path="exceptions.0.clause"]', '14 Limitation of Liability'); await page.fill('[data-path="exceptions.0.change"]', 'Limit liability to the order value');
   await page.fill('[data-path="exceptions.0.reason"]', 'Commercial item sold at list price'); await page.evaluate(() => document.activeElement && document.activeElement.blur()); await page.waitForTimeout(400);

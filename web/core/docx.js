@@ -1,11 +1,14 @@
-// Fills the approved US Bid Template (word/document.xml) for one quote.
-// The template marks every placeholder and drafting instruction in red
-// (C00000). Each red item is resolved here on purpose: placeholders become the
-// quote's values, chosen options keep their approved wording, and drafting
-// instructions and unused alternatives are removed. Formatting, header, footer
-// and the bank letter (Attachment A) come straight from the template.
+// Fills the US Bid Template v2 (a quotation) or the US Budgetary Estimate
+// Template v1 (word/document.xml and header1.xml) for one quote. Both templates
+// mark every placeholder and drafting instruction in red (C00000). Each red
+// item is resolved here on purpose: placeholders become the quote's values,
+// chosen options keep their approved wording, drafting instructions and unused
+// alternatives are removed, exactly as the red text says. Black wording is never
+// changed, only kept or removed where the template says so. Formatting, header,
+// footer and the bank letter (Attachment A) come straight from the template.
 import { money, longDate, pct } from './pricing.js';
 import { addressLines, destination, stateName, quoteRef } from './model.js';
+import { DELIVERY } from './rules.js';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const XML_NS = 'http://www.w3.org/XML/1998/namespace';
@@ -15,7 +18,6 @@ const kids = (n, name) => Array.from(n.childNodes || []).filter((c) => c.nodeTyp
 const all = (n, name) => Array.from(n.getElementsByTagNameNS(W, name));
 const text = (n) => all(n, 't').map((t) => t.textContent).join('');
 const remove = (n) => n && n.parentNode && n.parentNode.removeChild(n);
-const DUTY_FREE_CELL = 'Not charged: duty-free entry under DFARS 252.225-7013'; // price calculator, Quote Calculator C54
 
 function isRed(r) {
   const rPr = kids(r, 'rPr')[0];
@@ -73,31 +75,39 @@ function findPara(blocks, re) { return blocks.find((b) => b.localName === 'p' &&
 function allRed(p) { const rs = runs(p).filter((r) => text(r)); return rs.length > 0 && rs.every(isRed); }
 
 export function paymentText(term) {
-  if (term === 'Prepay') return 'Payment in advance, before shipment';
-  const m = /^Net (\d+)/.exec(term || 'Net 30');
-  return `Net ${m ? m[1] : 30} days from invoice`;
+  if (!/^Net \d+/.test(term || '')) return 'Prepayment';
+  return `Net ${/^Net (\d+)/.exec(term)[1]} days from invoice`;
 }
+/** The Delivery Basis value in the header table. */
 export function deliveryHeader(q) {
-  if (q.deliveryTerm === 'FCA') return 'FCA (Incoterms 2020), Advanced Navigation Corp., Huntsville, Alabama';
-  if (q.deliveryTerm === 'DAP') return ['DAP (Incoterms 2020)', destination(q)].filter(Boolean).join(', '); // price calculator C51: city and state; Section 3 names the full place
-  return ['CPT (Incoterms 2020)', destination(q)].filter(Boolean).join(', ');
+  const d = destination(q);
+  switch (q.deliveryTerm) {
+    case 'FCA': return 'FCA Huntsville';
+    case 'CPT': return ['CPT', d].filter(Boolean).join(', ');
+    case 'FOBO': return 'FOB Origin, Huntsville, Alabama';
+    case 'DAP': return ['DAP', d].filter(Boolean).join(', ');
+    case 'FOBD': return ['FOB Destination', d].filter(Boolean).join(', ');
+    default: return '';
+  }
 }
 export function namedPlace(q) { return [q.shipTo.street.join(', '), destination(q), q.shipTo.zip].filter(Boolean).join(', '); }
 
+// Bid Template v2 Section 2 warranty sentences, kept whole for the product families quoted.
+const WARRANTY = [
+  ['Boreas: three years from delivery.', (f) => f.has('boreas')],
+  ['Certus, Motus, Compass and Chimera production units: one year.', (f) => ['certus', 'motus', 'compass', 'chimera'].some((x) => f.has(x))],
+  ['Firmware and software: one year.', (f) => ['boreas', 'certus', 'motus', 'compass', 'chimera', 'other'].some((x) => f.has(x))],
+  ['Accessories: 90 days.', (f) => f.has('accessory')],
+  ['Remedy at our discretion: repair, resupply, or a full or partial refund.', () => true],
+  ['Prototype units: no warranty.', (f, q) => f.has('prototype') || !!q.prototype],
+];
 export function warrantyText(calc, q) {
   const fam = new Set(calc.lines.map((l) => l.family));
-  const parts = [];
-  if (fam.has('boreas')) parts.push('Boreas: three years from delivery.');
-  const one = ['certus', 'motus', 'compass', 'chimera'].filter((f) => fam.has(f));
-  const names = { certus: 'Certus', motus: 'Motus', compass: 'Compass', chimera: 'Chimera' };
-  if (one.length) parts.push(`${listJoin(one.map((f) => names[f]))} production units: one year.`);
-  if (fam.has('other')) parts.push('Other products: one year.');
-  if (one.length || fam.has('boreas') || fam.has('other')) parts.push('Firmware and software: one year.');
-  if (fam.has('accessory')) parts.push('Accessories: 90 days.');
-  if (fam.has('warranty')) parts.push('Extended warranties: as stated on the line item.');
-  parts.push('Remedy at our discretion: repair, resupply, or a full or partial refund.');
-  if (q.prototype || fam.has('prototype')) parts.push('Prototype units: no warranty.');
-  return parts.join(' ');
+  return WARRANTY.filter(([, keep]) => keep(fam, q)).map(([t]) => t).join(' ');
+}
+/** Product families the templates give no warranty line for (flagged for BD Operations). */
+export function warrantyGaps(calc) {
+  return [...new Set(calc.lines.filter((l) => l.family === 'other').map((l) => l.part))];
 }
 /** Heading text for 1.1, from the quantities quoted. */
 export function quantityNote(calc) {
@@ -106,81 +116,103 @@ export function quantityNote(calc) {
   const u = (n) => `${n} ${n === 1 ? 'unit' : 'units'}`;
   if (ls.length === 1) return u(ls[0].qty);
   const qs = new Set(ls.map((l) => l.qty));
-  if (qs.size === 1) return `${u(ls[0].qty)} of each item`;
+  if (qs.size === 1) return `${u(ls[0].qty)} of each product`;
   return 'Quantities as listed';
+}
+export function taxRateText(q, calc) {
+  const t = q.tax || {};
+  let r = typeof t.rate === 'number' ? t.rate : null;
+  if (r === null && calc.taxBase) r = calc.taxConfirmed / calc.taxBase;
+  if (r === null && calc.subtotal) r = calc.taxConfirmed / (calc.subtotal + (calc.shippingQuoted || 0));
+  return r === null ? '' : String(Number((r * 100).toFixed(3)));
 }
 function listJoin(a) { return a.length <= 1 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]; }
 
-/**
- * @param {Document} doc    parsed word/document.xml
- * @param {Document} header parsed word/header1.xml
- * @param {object} q quote, {object} ev result of rules.evaluate(q)
- */
-export function fillTemplate(doc, header, q, ev, opts = {}) {
-  const calc = ev.calc;
-  const cust = q.customer;
+/** Lines for the header table's Reference cell. */
+function refValue(q, t) {
+  if (t === '[Customer reference]') return q.customerRef || undefined;
+  if (t === '[Salesforce quote number]') return q.sfQuote || (q.customerRef ? undefined : q.deskRef);
+  return undefined;
+}
+
+/** Fill one price table (rows of items, then subtotal, tax, shipping, cost of money, total). */
+function fillPriceTable(tbl, q, calc, est) {
   const isFCA = q.deliveryTerm === 'FCA';
   const dest = destination(q);
+  const rows = kids(tbl, 'tr');
+  const itemRows = rows.filter((tr) => text(tr).includes('[Part number]'));
+  const tmpl = itemRows[0];
+  for (const l of calc.lines) {
+    const tr = tmpl.cloneNode(true);
+    const tcs = kids(tr, 'tc');
+    setCell(tcs[0], l.part);
+    setCell(tcs[1], l.desc || (l.entry ? l.part : ''));
+    setCell(tcs[2], String(l.qty));
+    setCell(tcs[3], money(l.unit));
+    setCell(tcs[4], money(l.ext));
+    tbl.insertBefore(tr, tmpl);
+  }
+  for (const r of itemRows) remove(r);
+  const taxed = calc.taxConfirmed !== null && q.tax && q.tax.status !== 'exempt';
+  for (const tr of kids(tbl, 'tr')) {
+    const t = text(tr).replace(/^Estimated /, '');
+    const val = (v) => resolveRed(tr, (x) => {
+      if (x.startsWith('[$0.00')) return v;
+      if (x === '[rate]') return taxRateText(q, calc);
+      if (x === '[CPT, FOB Origin, DAP or FOB Destination]' || x === '[CPT]') return DELIVERY[q.deliveryTerm] ? DELIVERY[q.deliveryTerm].line : q.deliveryTerm;
+      if (x === '[destination]') return dest;
+      if (x === '[60]') return String(calc.paymentDays);
+      return undefined; // drafting notes in the row
+    });
+    if (t.startsWith('Equipment Subtotal')) val(money(calc.subtotal));
+    else if (t.startsWith('Sales or Use Tax')) { if (taxed) val(money(calc.tax)); else remove(tr); }
+    else if (t.startsWith('Shipping,')) { if (isFCA) remove(tr); else val(money(calc.shippingQuoted)); }
+    else if (t.startsWith('Cost of Money')) { if (!est && calc.costOfMoney > 0) val(money(calc.costOfMoney)); else remove(tr); }
+    else if (t.startsWith('Total')) val(money(calc.total));
+  }
+}
+
+/** Header table rows shared by both templates. */
+function fillInfoTable(infoTbl, q, calc, est) {
+  const cust = q.customer;
   const sent = longDate(q.quoteDate);
   const until = longDate(calc.validUntil);
-  const days = q.rates.validityDays || 30;
-  const generic = (t) => {
-    if (t === '[customer]' || t === '[Customer]') return cust;
-    if (t === '[customer legal name]' || t === '[Customer legal name]') return cust;
-    if (t === '[destination]') return dest;
-    if (t === '[date sent]' || t === '[Date sent]') return sent;
-    return undefined;
-  };
-
-  // Header: "[Customer]  |  [Program or request]"
-  replaceInRuns(header, '[Customer]', cust);
-  replaceInRuns(header, '[Program or request]', q.program || q.request || quoteRef(q));
-
-  let blocks = bodyBlocks(doc);
-  // Drafting instruction paragraphs at the top (fully red).
-  for (const b of blocks.slice(0, 6)) if (b.localName === 'p' && allRed(b)) remove(b);
-  blocks = bodyBlocks(doc);
-  const tables = blocks.filter((b) => b.localName === 'tbl');
-  const [infoTbl, addrTbl, priceTbl, detailTbl, acceptTbl] = tables;
-
-  // ---- Information table
+  const days = (q.rates && q.rates.validityDays) || 30;
   for (const tr of kids(infoTbl, 'tr')) {
     const rowText = text(tr);
     resolveRed(tr, (t) => {
-      switch (t) {
-        case '[Customer reference]': return q.customerRef || undefined;
-        case '[Salesforce quote number]': return q.sfQuote || (q.customerRef ? undefined : q.deskRef);
-        case '[Date sent]': return sent;
-        case '[Date]': return until;
-        case '[date sent]': return sent;
-        case '[Customer legal name]': return cust;
-        case '[Buyer name and title]': return [q.contact.name, q.contact.title].filter(Boolean).join(', ') || 'Purchasing';
-        case '[Program name, or delete this row]': return q.program || undefined;
-        case '[FCA Huntsville, CPT (destination) or DAP (named place): pick one in Section 3]': return deliveryHeader(q);
-        case '[Rating as stated, or "Not stated in the request"]': return q.dpas || 'Not stated in the request';
-        default:
-          if (t.startsWith('[Customer request number')) return q.request || quoteRef(q);
-          return undefined;
-      }
+      if (t === '[Customer reference]' || t === '[Salesforce quote number]') return refValue(q, t);
+      if (t === '[Date sent]' || t === '[date sent]') return sent;
+      if (t === '[Date]') return until;
+      if (t === '[Customer legal name]') return cust;
+      if (t === '[Buyer name and title]') return [q.contact.name, q.contact.title].filter(Boolean).join(', ') || 'Purchasing';
+      if (t === '[Program name, or delete this row]') return q.program || undefined;
+      if (t.startsWith('[FCA Huntsville or CPT (destination)')) return deliveryHeader(q);
+      if (t === '[Rating as stated, or "Not stated in the request"]') return q.dpas || 'Not stated in the request';
+      if (t.startsWith('[Customer request number')) return q.request || quoteRef(q);
+      return undefined; // drafting notes, e.g. after "Prepayment"
     });
-    if (/Reference:/.test(rowText) && !(q.customerRef && q.sfQuote)) {
+    if (/Reference:/.test(rowText) && !(refValue(q, '[Customer reference]') && refValue(q, '[Salesforce quote number]'))) {
       for (const t of all(tr, 't')) if (t.textContent === ' / ') remove(t.parentNode);
     }
-    // Commercial quotes carry no DPAS rating: blank its label and value (it shares the row with Payment Terms).
+    // Commercial documents carry no DPAS rating (Training Deck v9 slide 11): blank its label and value.
     if (q.dealType === 'commercial') for (const tc of kids(tr, 'tc')) if (/^DPAS Rating:?$/.test(text(tc).trim()) || text(tc).trim() === 'Not stated in the request') for (const t of all(tc, 't')) t.textContent = '';
-    // "Program" shares its row with "Request": with no program, blank the label (the value is already removed).
     if (!q.program) for (const tc of kids(tr, 'tc')) if (text(tc).trim() === 'Program:') for (const t of all(tc, 't')) t.textContent = '';
     if (/Valid Until:/.test(rowText) && days !== 30) replaceInRuns(tr, '(30 days', `(${days} days`);
-    if (/Payment Terms:/.test(rowText)) replaceInRuns(tr, 'Net 30 days from invoice ', paymentText(q.paymentTerms));
+    if (/Payment Terms:/.test(rowText)) {
+      for (const t of all(tr, 't')) if (/^Prepayment\s*$/.test(t.textContent)) t.textContent = paymentText(q.paymentTerms);
+    }
   }
+}
 
-  // ---- Bill To / Ship To
+function fillAddresses(addrTbl, q) {
+  const cust = q.customer;
   const [billTc, shipTc] = kids(kids(addrTbl, 'tr')[1], 'tc');
   const billAddr = addressLines(q.billTo, { includeCompany: false });
   const contactLine = [q.contact.phone, q.contact.email].filter(Boolean).join('  |  ');
   resolveRed(billTc, (t) => ({
     '[Buyer name]': q.contact.name || undefined,
-    '[Customer legal name]': cust,
+    '[Customer legal name]': q.billTo.company || cust,
     '[Billing address]': billAddr.join('\n') || undefined,
     '[Phone and email]': contactLine || undefined,
   })[t]);
@@ -195,10 +227,106 @@ export function fillTemplate(doc, header, q, ev, opts = {}) {
     '[Phone]': shipPhone || undefined,
   })[t]);
   for (const tc of [billTc, shipTc]) for (const p of kids(tc, 'p')) if (!text(p).trim() && kids(tc, 'p').length > 1) remove(p);
+}
 
-  // ---- Attachments line: the name the customer actually receives (Filing Guide naming habit).
+/** Section 2 table, shared rows. */
+function fillDetails(detailTbl, q, calc, est, secRef) {
+  const sent = longDate(q.quoteDate);
+  const until = longDate(calc.validUntil);
+  const days = (q.rates && q.rates.validityDays) || 30;
+  const products = calc.lines.filter((l) => l.family !== 'service' && l.family !== 'warranty').map((l) => l.part);
+  for (const tr of kids(detailTbl, 'tr')) {
+    const [k, v] = kids(tr, 'tc');
+    const key = text(k).trim();
+    if (key === 'Validity') {
+      resolveRed(v, (t) => (t === '[date sent]' ? sent : t === '[valid until date]' ? until : undefined));
+      if (days !== 30) replaceInRuns(v, 'valid for 30 days', `valid for ${days} days`);
+    } else if (key === 'Status') resolveRed(v, (t) => (t === '[date sent]' ? sent : undefined));
+    else if (key === 'Warranty') setCell(v, warrantyText(calc, q));
+    else if (key === 'Lead time' || key === 'Estimated lead time') {
+      // Toggle (Sean, 2 Dec 2026): include the row with the weeks typed in, or leave it out.
+      if (!q.leadTimeOn || !String(q.leadTimeText || '').trim()) { remove(tr); continue; }
+      setCell(v, String(q.leadTimeText).trim());
+    } else if (key === 'CAGE code') resolveRed(v, () => (q.uei ? `Unique Entity ID (SAM.gov) ${q.uei}.` : undefined));
+    else if (key === 'Country of origin') resolveRed(v, (t) => (t === '[Product]' ? listJoin(products) || 'All products' : undefined));
+    else if (key === 'Commercial Item Determination' && q.dealType === 'commercial') { remove(tr); continue; } // FAR 2.101 is government-contract wording (deck slide 11)
+    else if (key === 'Commercial Item Determination') resolveRed(v, () => (!est && q.prototype ? `The ${q.prototypeProduct} prototype units are not commercial products; ${secRef(5)} applies to them.` : undefined));
+    else if (key === 'Pricing') {
+      resolveRed(v, () => undefined);
+      if (calc.specialApplied) for (const r of runs(v)) if (text(r).includes('No volume discount or special pricing applies.')) setText(r, text(r).replace(' No volume discount or special pricing applies.', '').replace('No volume discount or special pricing applies.', ''));
+    } else resolveRed(v, () => undefined);
+    replaceInRuns(v, '  ', ' ');
+  }
+}
+
+function fillContacts(blocks, q, heading) {
+  const s7 = findPara(blocks, heading);
+  if (!s7) return;
+  const p1 = s7.nextSibling, p2 = p1.nextSibling;
+  const am = q.accountManager || {};
+  const sc = q.secondContact || {};
+  const amLine = [am.name, am.title, am.email, am.phone].filter(Boolean).join(', ');
+  const scLine = [sc.name, sc.title, sc.email].filter(Boolean).join(', ');
+  resolveRed(p1, () => amLine || 'BD Operations, usasales@adnav.us');
+  if (scLine) resolveRed(p2, () => scLine); else remove(p2);
+}
+
+function tidyDoc(doc) {
+  for (const p of all(doc, 'p')) {
+    const ts = all(p, 't').filter((t) => t.textContent !== '');
+    for (let i = 1; i < ts.length; i++) if (/\s$/.test(ts[i - 1].textContent) && /^\s/.test(ts[i].textContent)) ts[i].textContent = ts[i].textContent.replace(/^\s+/, '');
+    if (ts.length) ts[ts.length - 1].textContent = ts[ts.length - 1].textContent.replace(/\s+$/, '');
+    // A name ending in a period ("Acme Inc.") followed by the sentence's own period.
+    for (let i = 0; i < ts.length; i++) {
+      ts[i].textContent = ts[i].textContent.replace(/([A-Za-z])\.\.(?!\.)/g, '$1.');
+      if (i && /[A-Za-z]\.$/.test(ts[i - 1].textContent) && /^\.(?!\.)/.test(ts[i].textContent)) ts[i].textContent = ts[i].textContent.slice(1);
+    }
+  }
+  // Safety net: no red text may reach the customer.
+  const leftovers = [];
+  for (const r of runs(doc)) if (isRed(r) && text(r).trim()) { leftovers.push(text(r)); remove(r); }
+  return leftovers;
+}
+
+/**
+ * @param {Document} doc    parsed word/document.xml of the template for q.docType
+ * @param {Document} header parsed word/header1.xml
+ * @param {object} q quote, {object} ev result of rules.evaluate(q)
+ * opts: { bankLetterName, scenarios: [{label, calc}] extra quantity tables (estimate only) }
+ */
+export function fillTemplate(doc, header, q, ev, opts = {}) {
+  return q.docType === 'estimate' ? fillEstimate(doc, header, q, ev, opts) : fillQuotation(doc, header, q, ev, opts);
+}
+
+function fillHeader(header, q) {
+  replaceInRuns(header, '[Customer]', q.customer);
+  replaceInRuns(header, '[Program or request]', q.program || q.request || quoteRef(q));
+}
+function dropTopInstructions(doc) {
+  for (const b of bodyBlocks(doc).slice(0, 8)) if (b.localName === 'p' && allRed(b)) remove(b);
+}
+
+export function fillQuotation(doc, header, q, ev, opts = {}) {
+  const calc = ev.calc;
+  const cust = q.customer;
+  const isFCA = q.deliveryTerm === 'FCA';
+  const dest = destination(q);
+  const exempt = q.tax && q.tax.status === 'exempt';
+  const generic = (t) => {
+    if (t === '[customer]' || t === '[Customer]' || t === '[customer legal name]' || t === '[Customer legal name]') return cust;
+    if (t === '[destination]') return dest;
+    if (t === '[date sent]' || t === '[Date sent]') return longDate(q.quoteDate);
+    return undefined;
+  };
+  fillHeader(header, q);
+  dropTopInstructions(doc);
+  let blocks = bodyBlocks(doc);
+  const [infoTbl, addrTbl, priceTbl, detailTbl, acceptTbl] = blocks.filter((b) => b.localName === 'tbl');
+  fillInfoTable(infoTbl, q, calc, false);
+  fillAddresses(addrTbl, q);
+
+  // Attachments line and the bank letter page heading: the name the customer receives (Filing Guide v2 naming habit).
   if (opts.bankLetterName) {
-    // The line in the header table and the heading on the bank letter page itself.
     for (const att of all(doc, 'p').filter((p) => /^Attachment A - Advanced Navigation Corp Bank Letter JPMorgan(\.pdf)?$/.test(text(p).trim()))) {
       const rs = runs(att).filter((r) => text(r)); if (!rs.length) continue;
       setText(rs[0], /\.pdf$/.test(text(att).trim()) ? opts.bankLetterName : opts.bankLetterName.replace(/\.pdf$/, '')); unred(rs[0]);
@@ -206,147 +334,48 @@ export function fillTemplate(doc, header, q, ev, opts = {}) {
     }
   }
 
-  // ---- Opening paragraph
+  // Opening paragraph: kept as written. "Under FCA, delete the shipping sentence. If the customer sent
+  // an exemption certificate, delete the tax sentence."
   const opening = findPara(blocks, /^Advanced Navigation Corp\., our United States company/);
   if (opening) {
     const rs = runs(opening);
     if (isFCA) {
-      // "Under FCA, delete the shipping sentence."
       const i = rs.findIndex((r) => text(r).includes('Shipping from our Huntsville facility to '));
       if (i >= 0) {
-        const r = rs[i];
-        setText(r, text(r).replace('Shipping from our Huntsville facility to ', ''));
-        remove(rs[i + 1]); remove(rs[i + 2]);
+        setText(rs[i], text(rs[i]).replace('Shipping from our Huntsville facility to ', ''));
+        for (let j = i + 1; j < rs.length; j++) { const t = text(rs[j]); remove(rs[j]); if (t.includes('is shown as a separate line.')) break; }
       }
     }
-    if (q.dutyFree) {
-      // Duty-free entry: nothing is charged for duties, so drop "and are paid by [customer]" (removal only, Sean 30 Nov 2026: no new quote wording).
-      const i = rs.findIndex((x) => text(x).includes('Import duties and tariffs are shown as a separate line and are paid by '));
-      if (i >= 0) {
-        setText(rs[i], text(rs[i]).replace('Import duties and tariffs are shown as a separate line and are paid by ', 'Import duties and tariffs are shown as a separate line.'));
-        for (let j = i + 1; j < rs.length && j <= i + 2; j++) { const t = text(rs[j]); if (isRed(rs[j]) || t === '[customer]') { remove(rs[j]); continue; } if (t.startsWith('.')) { setText(rs[j], t.slice(1)); break; } }
-      }
-    }
-    if (!(calc.taxConfirmed !== null && calc.taxConfirmed > 0)) {
-      // No tax row on the quote: don't claim one is shown.
-      // The tax paragraph after the price table explains it instead.
-      const r = rs.find((x) => text(x).includes('Any sales or use tax is shown as a separate line.'));
-      if (r) setText(r, text(r).replace('Any sales or use tax is shown as a separate line. ', '').replace('Any sales or use tax is shown as a separate line.', ''));
-    }
+    if (exempt) for (const r of runs(opening)) if (text(r).includes('Sales or use tax is shown as a separate line. ')) setText(r, text(r).replace('Sales or use tax is shown as a separate line. ', ''));
     resolveRed(opening, generic);
     replaceInRuns(opening, '  ', ' ');
   }
 
-  // ---- 1.1 heading
   const h11 = findPara(blocks, /^1\.1 /);
-  if (h11) resolveRed(h11, () => q.quantityNote || quantityNote(calc));
-
-  // ---- Price table
-  const rows = kids(priceTbl, 'tr');
-  const itemRows = rows.filter((tr) => text(tr).includes('[Part number]'));
-  const tmpl = itemRows[0];
-  for (const l of calc.lines) {
-    const tr = tmpl.cloneNode(true);
-    const tcs = kids(tr, 'tc');
-    setCell(tcs[0], l.part);
-    setCell(tcs[1], l.desc || (l.entry ? l.part : ''));
-    setCell(tcs[2], String(l.qty));
-    setCell(tcs[3], money(l.unit));
-    setCell(tcs[4], money(l.ext));
-    priceTbl.insertBefore(tr, tmpl);
-  }
-  for (const r of itemRows) remove(r);
-  const rate = pct(calc.dutyRate);
-  for (const tr of kids(priceTbl, 'tr')) {
-    const t = text(tr);
-    const val = (v) => resolveRed(tr, (x) => (x.startsWith('[$0.00') ? v : (x === '[CPT or DAP]' ? q.deliveryTerm : (x === '[destination]' ? dest : (x === '[60]' ? String(calc.paymentDays) : undefined)))));
-    if (t.startsWith('Equipment Subtotal')) val(money(calc.subtotal));
-    else if (t.startsWith('Duties and Tariffs')) { replaceInRuns(tr, '14.3%', rate); val(q.dutyFree ? DUTY_FREE_CELL : money(calc.duties)); }
-    else if (t.startsWith('Sales or Use Tax')) { if (calc.taxConfirmed !== null && calc.taxConfirmed > 0) val(money(calc.tax)); else remove(tr); }
-    else if (t.startsWith('Shipping,')) { if (isFCA) remove(tr); else val(money(calc.shippingQuoted)); }
-    else if (t.startsWith('Cost of Money')) { if (calc.costOfMoney > 0) val(money(calc.costOfMoney)); else remove(tr); }
-    else if (t.startsWith('Total')) val(money(calc.total));
-  }
+  if (h11) resolveRed(h11, () => quantityNote(calc));
+  fillPriceTable(priceTbl, q, calc, false);
 
   blocks = bodyBlocks(doc);
-  // Instruction paragraph after the table.
   for (const b of blocks) if (b.localName === 'p' && allRed(b) && /^\[Copy every figure/.test(text(b))) remove(b);
-
-  // ---- Duties, duty-free and tax paragraphs
-  const dutyP = findPara(blocks, /^Duties and tariffs are priced in/);
-  const dfP = findPara(blocks, /^Duty-free entry under DFARS/);
-  const taxP = findPara(blocks, /^Sales and use tax: prices exclude/);
-  if (q.dutyFree) {
-    // The price calculator's own wording for the duties row ("Copy into the bid template", cell C54) fills the row.
-    // Sentences that would say duties are charged are removed, never reworded.
-    remove(dutyP);
-    const impP = findPara(blocks, /^Import\. Advanced Navigation Corp\. is the importer of record/);
-    if (impP) replaceInRuns(impP, ' These are charged on the Duties and Tariffs line of this quotation.', '');
-    if (dfP) {
-      resolveRed(dfP, generic);
-      // The line is already not charged, so the closing "If applied, ... the total reduces to" sentence is removed.
-      const rs = runs(dfP); const i = rs.findIndex((r) => text(r).includes(' If applied, the Duties and Tariffs line is removed'));
-      if (i >= 0) { setText(rs[i], text(rs[i]).slice(0, text(rs[i]).indexOf(' If applied, the Duties and Tariffs line is removed'))); for (const r of rs.slice(i + 1)) remove(r); }
-    }
-  } else {
-    if (dutyP) {
-      resolveRed(dutyP, () => undefined);
-      replaceInRuns(dutyP, '14.3%', rate);
-      replaceInRuns(dutyP, '1.8% duty', `${pct(q.rates.dutyRegular)} duty`);
-      replaceInRuns(dutyP, '12.5% Section 301', `${pct(q.rates.duty301)} Section 301`);
-    }
-    if (dfP) resolveRed(dfP, (t) => (t === '[equipment subtotal plus tax and shipping]' ? money(calc.totalDutyFree) : generic(t)));
-  }
-  if (q.dealType === 'commercial' && !q.dutyFree && dfP) remove(dfP); // DFARS duty-free entry applies only under a US government prime contract
-  if (taxP) { if (calc.taxConfirmed !== null && calc.taxConfirmed > 0) remove(taxP); else resolveRed(taxP, () => undefined); }
-
-  // ---- 1.2 Budgetary
-  const b12 = findPara(blocks, /^1\.2 Budgetary/);
-  if (b12) {
-    const bBody = b12.nextSibling; const bInstr = bBody && bBody.nextSibling;
-    if (q.budgetary) {
-      // On by default (Sean, 30 Nov 2026): the template's heading and statement. The red
-      // instruction paragraph becomes the salesperson's planning figures, or goes when there are none.
-      resolveRed(b12, () => undefined);
-      resolveRed(bBody, generic);
-      if (q.budgetaryText) { setText(runs(bInstr)[0], q.budgetaryText); unred(runs(bInstr)[0]); for (const r of runs(bInstr).slice(1)) remove(r); }
-      else remove(bInstr);
-    } else { remove(b12); remove(bBody); remove(bInstr); }
+  const taxP = findPara(blocks, /^Sales and use tax: sales or use tax is charged/);
+  if (taxP) {
+    if (exempt) { const rs = runs(taxP); setText(rs[0], 'Sales and use tax: not charged. An exemption certificate is on file.'); unred(rs[0]); for (const r of rs.slice(1)) remove(r); }
+    else resolveRed(taxP, () => undefined);
   }
 
-  // ---- Section numbering (sections 4 and 5 are conditional)
-  // Section 4 only when the terms check came back with exceptions.
+  // Optional sections and their numbers.
   const exceptions = (q.exceptions || []).filter((e) => e.clause && e.change && e.reason);
   const keep4 = q.terms === 'customer' && exceptions.length > 0;
   const keep5 = !!q.prototype;
-  const keep6 = q.dealType !== 'commercial'; // prime contract flowdowns are government-contract wording
+  const keep6 = q.dealType !== 'commercial'; // prime contract flowdowns are government contract wording (deck slide 11)
   const num = { 4: 4, 5: keep4 ? 5 : 4, 6: 4 + (keep4 ? 1 : 0) + (keep5 ? 1 : 0) };
   num[7] = num[6] + (keep6 ? 1 : 0);
   const secRef = (n) => `Section ${num[n]}`;
+  fillDetails(detailTbl, q, calc, false, secRef);
 
-  // ---- Quotation details table
-  for (const tr of kids(detailTbl, 'tr')) {
-    const [k, v] = kids(tr, 'tc');
-    const key = text(k).trim();
-    if (key === 'Validity') {
-      resolveRed(v, (t) => (t === '[date sent]' ? sent : t === '[valid until date]' ? until : (t.startsWith('[Section 1.2') && q.budgetary ? 'Section 1.2 is budgetary pricing for planning only.' : undefined)));
-      if (days !== 30) replaceInRuns(v, 'valid for 30 days', `valid for ${days} days`);
-    } else if (key === 'Warranty') setCell(v, warrantyText(calc, q));
-    else if (key === 'Lead time') { remove(tr); continue; } // lead times change, so the quote never states one
-    else if (key === 'CAGE code') resolveRed(v, () => (q.uei ? `Unique Entity ID (SAM.gov) ${q.uei}.` : undefined));
-    else if (key === 'Country of origin') resolveRed(v, (t) => (t === '[Product]' ? 'All products quoted' : undefined));
-    else if (key === 'Commercial Item Determination' && q.dealType === 'commercial') { remove(tr); continue; } // FAR 2.101 is government-contract wording
-    else if (key === 'Commercial Item Determination') resolveRed(v, () => (q.prototype ? `The ${q.prototypeProduct} prototype units are not commercial products; ${secRef(5)} applies to them.` : undefined));
-    else if (key === 'Pricing') {
-      resolveRed(v, () => (calc.volumeApplied ? 'The volume price for 100 or more units of the same item on one purchase order is applied.' : undefined));
-      if (calc.specialApplied) for (const r of runs(v)) if (text(r).includes('No other volume discount')) remove(r);
-    } else resolveRed(v, () => undefined);
-    replaceInRuns(v, '  ', ' ');
-  }
-
-  // ---- Section 3 Terms
+  // Section 3
   blocks = bodyBlocks(doc);
-  for (const b of blocks) if (b.localName === 'p' && allRed(b) && /^\[(Keep one of the three|Delivery basis: keep|FCA Huntsville\. Use|CPT, the default|DAP\. Use|All three:)/.test(text(b))) remove(b);
+  for (const b of blocks) if (b.localName === 'p' && allRed(b) && /^\[(Keep one of the three|Delivery basis: keep|FCA Huntsville\. Standard|CPT\. Standard|FOB Origin\. Use|DAP and FOB Destination\.|All five:)/.test(text(b))) remove(b);
   blocks = bodyBlocks(doc);
   const gov = blocks.filter((b) => b.localName === 'p' && /^Governing terms\./.test(text(b)));
   const govKeep = { standard: 'Option 1', agreed: 'Option 2', customer: 'Option 3' }[q.terms] || 'Option 1';
@@ -360,7 +389,7 @@ export function fillTemplate(doc, header, q, ev, opts = {}) {
       return generic(t);
     });
     if ((q.terms || 'standard') === 'standard') {
-      if (!q.prototype) replaceInRuns(p, ' Section 5 applies to prototype units.', '');
+      if (!keep5) replaceInRuns(p, ' Section 5 applies to prototype units.', '');
       else replaceInRuns(p, 'Section 5 applies', `${secRef(5)} applies`);
     }
     if (q.terms === 'customer') {
@@ -370,17 +399,20 @@ export function fillTemplate(doc, header, q, ev, opts = {}) {
     replaceInRuns(p, '  ', ' ');
   }
   const del = blocks.filter((b) => b.localName === 'p' && /^Delivery basis\./.test(text(b)));
-  const delKeep = { FCA: 'Option A', CPT: 'Option B', DAP: 'Option C' }[q.deliveryTerm];
+  const delKeep = { FCA: 'Option A', CPT: 'Option B', FOBO: 'Option C', DAP: 'Option D', FOBD: 'Option E' }[q.deliveryTerm];
   for (const p of del) {
     if (!text(p).includes(`[${delKeep}`)) { remove(p); continue; }
-    resolveRed(p, (t) => (t.startsWith('[Option') ? undefined : t === '[named place]' ? namedPlace(q) : generic(t)));
+    resolveRed(p, (t) => (t.startsWith('[Option') ? undefined : t === '[named place]' ? namedPlace(q) : t === '[delivery address]' ? namedPlace(q) : generic(t)));
     replaceInRuns(p, '  ', ' ');
   }
   const acc = findPara(blocks, /^Acceptance\./); if (acc) resolveRed(acc, generic);
   const pay = findPara(blocks, /^Payment terms\./);
-  if (pay) { resolveRed(pay, () => undefined); replaceInRuns(pay, 'Net 30 days from invoice. ', paymentText(q.paymentTerms) + '.'); }
+  if (pay) {
+    resolveRed(pay, () => undefined);
+    if (/^Net \d+/.test(q.paymentTerms || '')) replaceInRuns(pay, 'Prepayment. Payment in full is due before the order is processed.', `${paymentText(q.paymentTerms)}.`);
+  }
 
-  // ---- Section 4 exceptions
+  // Section 4 exceptions
   blocks = bodyBlocks(doc);
   const s4 = findPara(blocks, /^4\. Exceptions to customer terms/);
   if (s4) {
@@ -404,7 +436,7 @@ export function fillTemplate(doc, header, q, ev, opts = {}) {
     }
   }
 
-  // ---- Section 5 prototype terms
+  // Section 5 prototype terms
   blocks = bodyBlocks(doc);
   const s5 = findPara(blocks, /^5\. Special terms for prototype units/);
   if (s5) {
@@ -414,54 +446,88 @@ export function fillTemplate(doc, header, q, ev, opts = {}) {
     else for (const p of group) resolveRed(p, (t) => (t === '[prototype product]' ? q.prototypeProduct : t === '[delete if not used]' ? undefined : generic(t)));
   }
 
-  // ---- Section 6 flowdowns, 7 contacts
+  // Section 6 flowdowns
   blocks = bodyBlocks(doc);
   const s6 = findPara(blocks, /^6\. Prime contract flowdowns/);
   if (s6) {
     const p = s6.nextSibling;
     if (!keep6) { remove(p); remove(s6); }
-    else resolveRed(p, () => (q.flowdowns && q.flowdowns.trim() ? q.flowdowns.trim() : 'This request did not include prime contract flowdowns.'));
+    else resolveRed(p, () => (q.flowdownsOn !== false && q.flowdowns && q.flowdowns.trim() ? q.flowdowns.trim() : 'This request did not include prime contract flowdowns.'));
   }
-  const s7 = findPara(blocks, /^7\. Contacts/);
-  if (s7) {
-    const p1 = s7.nextSibling, p2 = p1.nextSibling;
-    const am = q.accountManager || {};
-    const sc = q.secondContact || {};
-    const amLine = [am.name, am.title, am.email, am.phone].filter(Boolean).join(', ');
-    const scLine = [sc.name, sc.title, sc.email].filter(Boolean).join(', ');
-    resolveRed(p1, () => amLine || 'BD Operations, usasales@adnav.us');
-    if (scLine) resolveRed(p2, () => scLine); else remove(p2);
-  }
-  // Renumber 6 and 7 after optional sections.
+  fillContacts(bodyBlocks(doc), q, /^7\. Contacts/);
   for (const [from, to] of [[6, num[6]], [7, num[7]]]) {
     const h = findPara(bodyBlocks(doc), new RegExp(`^${from}\\. `));
     if (h && from !== to) replaceInRuns(h, `${from}. `, `${to}. `);
   }
   if (keep5 && !keep4) { const h = findPara(bodyBlocks(doc), /^5\. Special terms/); if (h) replaceInRuns(h, '5. ', '4. '); }
 
-  // ---- Customer acceptance block (only when the customer's document requires one)
-  if (acceptTbl) {
-    const prev = acceptTbl.previousSibling;
-    if (!q.acceptanceBlock) { remove(acceptTbl); if (prev && prev.localName === 'p' && !text(prev).trim()) remove(prev); }
-    else resolveRed(acceptTbl, generic);
-  }
+  // Customer signature block: always on a quotation (Bid Template v2; Training Deck v9 slide 7).
+  if (acceptTbl) resolveRed(acceptTbl, generic);
 
-  // ---- Tidy spacing left where drafting runs were removed.
-  for (const p of all(doc, 'p')) {
-    const ts = all(p, 't').filter((t) => t.textContent !== '');
-    for (let i = 1; i < ts.length; i++) if (/\s$/.test(ts[i - 1].textContent) && /^\s/.test(ts[i].textContent)) ts[i].textContent = ts[i].textContent.replace(/^\s+/, '');
-    if (ts.length) ts[ts.length - 1].textContent = ts[ts.length - 1].textContent.replace(/\s+$/, '');
-    // A name ending in a period ("Acme Inc.") followed by the sentence's own period.
-    for (let i = 0; i < ts.length; i++) {
-      ts[i].textContent = ts[i].textContent.replace(/([A-Za-z])\.\.(?!\.)/g, '$1.');
-      if (i && /[A-Za-z]\.$/.test(ts[i - 1].textContent) && /^\.(?!\.)/.test(ts[i].textContent)) ts[i].textContent = ts[i].textContent.slice(1);
+  return { leftovers: tidyDoc(doc) };
+}
+
+export function fillEstimate(doc, header, q, ev, opts = {}) {
+  const calc = ev.calc;
+  const cust = q.customer;
+  const isFCA = q.deliveryTerm === 'FCA';
+  const dest = destination(q);
+  const generic = (t) => {
+    if (t === '[customer]' || t === '[Customer]' || t === '[Customer legal name]') return cust;
+    if (t === '[destination]') return dest;
+    if (t === '[date sent]' || t === '[Date sent]') return longDate(q.quoteDate);
+    return undefined;
+  };
+  fillHeader(header, q);
+  dropTopInstructions(doc);
+  let blocks = bodyBlocks(doc);
+  const [infoTbl, addrTbl, priceTbl, detailTbl] = blocks.filter((b) => b.localName === 'tbl');
+  fillInfoTable(infoTbl, q, calc, true);
+  fillAddresses(addrTbl, q);
+
+  // Opening paragraph: "Under FCA, delete the words about shipping."
+  const opening = findPara(blocks, /^Advanced Navigation Corp\., our United States company/);
+  if (opening) {
+    if (isFCA) {
+      const rs = runs(opening);
+      const i = rs.findIndex((r) => text(r).includes(' and estimated shipping from our Huntsville facility to '));
+      if (i >= 0) { setText(rs[i], text(rs[i]).replace(' and estimated shipping from our Huntsville facility to ', '')); if (rs[i + 1] && isRed(rs[i + 1])) remove(rs[i + 1]); }
     }
+    resolveRed(opening, generic);
+    replaceInRuns(opening, '  ', ' ');
   }
+  const note = findPara(blocks, /^BUDGETARY ESTIMATE FOR PLANNING PURPOSES ONLY/);
+  if (note) resolveRed(note, generic);
 
-  // ---- Safety net: no red text may reach the customer.
-  const leftovers = [];
-  for (const r of runs(doc)) if (isRed(r) && text(r).trim()) { leftovers.push(text(r)); remove(r); }
-  return { leftovers };
+  // 1.1 table, then one copy of the heading and table for each extra quantity
+  // ("Copy this heading and the table for each quantity the customer asked about").
+  const h11 = findPara(blocks, /^1\.1 /);
+  const extra = (opts.scenarios || []);
+  const copies = extra.map(() => [h11.cloneNode(true), priceTbl.cloneNode(true)]);
+  resolveRed(h11, () => quantityNote(calc));
+  fillPriceTable(priceTbl, q, calc, true);
+  let after = priceTbl;
+  extra.forEach((sc, i) => {
+    const [h, t] = copies[i];
+    replaceInRuns(h, '1.1 ', `1.${i + 2} `);
+    resolveRed(h, () => quantityNote(sc.calc));
+    fillPriceTable(t, sc.q || q, sc.calc, true);
+    after.parentNode.insertBefore(h, after.nextSibling);
+    h.parentNode.insertBefore(t, h.nextSibling);
+    after = t;
+  });
+
+  blocks = bodyBlocks(doc);
+  for (const b of blocks) if (b.localName === 'p' && allRed(b) && /^\[(Build the figures|Keep all four)/.test(text(b))) remove(b);
+  fillDetails(detailTbl, q, calc, true, () => '');
+  const asm = findPara(bodyBlocks(doc), /^Assumptions\./);
+  if (asm) {
+    resolveRed(asm, (t) => (t.startsWith('[FCA Huntsville, or CPT') ? (isFCA ? 'FCA Huntsville' : ['CPT to', dest].filter(Boolean).join(' ')) : undefined));
+    if (/^Net \d+/.test(q.paymentTerms || '')) replaceInRuns(asm, 'payment by prepayment', `payment ${paymentText(q.paymentTerms)}`);
+    replaceInRuns(asm, '  ', ' ');
+  }
+  fillContacts(bodyBlocks(doc), q, /^4\. Contacts/);
+  return { leftovers: tidyDoc(doc) };
 }
 
 /** Plain-text rendering of the filled document, used for checks and tests. */

@@ -36,12 +36,14 @@ export function newQuote(settings = {}) {
     secondContact: settings.secondContact || { name: '', title: '', email: '' },
     dealType: '',                // 'defense' | 'commercial': always the salesperson's own choice
     commercialReason: '',        // why defense wording in the request does not apply (goes to BD Operations)
-    deliveryTerm: '',            // 'FCA' | 'CPT' | 'DAP': from Salesforce, or chosen; never assumed
+    docType: '',                 // 'quotation' | 'estimate': always the salesperson's own choice (Policy v2 section 7)
+    deliveryTerm: '',            // 'FCA' | 'CPT' | 'FOBO' | 'DAP' | 'FOBD': from Salesforce, or chosen; never assumed
     deliveryTermSource: '',
+    deliveryDoc: '',             // the customer document that requires FOB Origin, DAP or FOB Destination (Policy v2 section 5)
     shipVia: '',
-    dutyFree: false,
-    paymentTerms: 'Net 30',
-    paymentApprover: '',
+    paymentTerms: 'Prepay',      // Policy v2 section 10: prepayment is the default
+    paymentApprover: '',         // the person in Finance who approved net terms (any length)
+    costOfMoneyBy: '',           // Troy Spier or Mike Cohen, only when they direct a cost of money charge
     earlierPrice: false,
     earlierPriceDate: '',
     feeDefault: '',
@@ -51,12 +53,13 @@ export function newQuote(settings = {}) {
     shipping: { status: 'unresolved', amount: '', source: '', note: '' }, // 'confirmed' | 'estimate' | 'unresolved'
     tax: { status: 'unresolved', amount: '', source: '', note: '', rate: null }, // 'confirmed' | 'exempt' | 'not-collected' | 'wording' | 'unresolved'
     rates: { ...DEFAULT_RATES, ...(settings.rates || {}) },
-    leadTime: '',                // never stated on a quote: lead times change
+    leadTimeOn: false,           // Lead time row in either template: include or leave out (Sean, 2 Dec 2026)
+    leadTimeText: '',            // weeks after receipt of order, per product (from Chuck Matheny or Elizabeth Gomez)
+    extraQtys: [],               // budgetary estimate only: more quantities the customer asked about, one table each [{qty, shipping}]
     terms: '',                   // 'standard' | 'agreed' | 'customer': always chosen, never assumed
     standardTermsReason: '',     // why their terms named in the request do not apply
     shipCost: '',                // what the shipment costs us, when the FedEx account rate is not available (CA, IL, MA, MI)
-    taxOnQuote: 'yes',           // 'no': no tax line; the template's "prices exclude any applicable ... sales or use tax" sentence instead (Sean, 30 Nov 2026 feedback item 13)
-    taxExempt: 'no',             // 'yes' only when the customer tells us they are exempt (Sean, 30 Nov 2026)
+    taxExempt: 'no',             // 'yes' only when the customer has sent its exemption certificate (Policy v2 section 6)
     evidence: {},                // what their documents say, by source (evidence.js)
     answered: {},
     agreedTerms: '', agreedTermsDate: '',
@@ -64,8 +67,6 @@ export function newQuote(settings = {}) {
     exceptions: [],              // [{clause, change, reason}]
     flowdowns: '',               // '' = none
     prototype: false, prototypeProduct: '',
-    budgetary: false, budgetaryText: '', // section 1.2 off by default; salesperson can turn it on (Sean, 1 Dec 2026)
-    acceptanceBlock: false,
     nonCatalog: false,           // development, services, data deliverable, new certification, RFP...
     nonCatalogReason: '',
     approvals: [],               // [{gate, by, date, evidence, hash}]
@@ -100,7 +101,7 @@ export function fromSalesforce(fields, fileName, settings = {}) {
   q.deliveryTerm = normalizeDelivery(fields.shippingTermsRaw) || '';
   q.deliveryTermSource = q.deliveryTerm ? `Salesforce quote: "${fields.shippingTermsRaw}"` : '';
   q.shipVia = fields.shippingVia || '';
-  q.paymentTerms = normalizePayment(fields.paymentTermsRaw) || 'Net 30';
+  q.paymentTerms = normalizePayment(fields.paymentTermsRaw) || 'Prepay';
   q.paymentTermsSource = normalizePayment(fields.paymentTermsRaw) ? `Salesforce quote: "${fields.paymentTermsRaw}"` : '';
   q.lines = (fields.lines || []).map((l) => ({ part: l.part, desc: l.desc, qty: l.qty, specialPrice: '', approver: '', fee: '', accessory: null, sfUnit: l.sfUnit, sfDisc: l.sfDisc }));
   deriveNames(q);
@@ -121,8 +122,8 @@ export function fromEmail(f, settings = {}) {
   q.requestDate = f.requestDate || '';
   q.responseDue = f.responseDue || '';
   q.dpas = f.dpas || '';
-  // What the email says about delivery, terms, flowdowns, duty-free, signature,
-  // budgetary pricing and tax exemption is shown as evidence next to each
+  // What the email says about delivery, terms, flowdowns, signature,
+  // a budgetary estimate and tax exemption is shown as evidence next to each
   // question. None of it is answered for the salesperson.
   if (f.flowdowns) q.flowdowns = f.flowdowns; // wording ready if they keep the flowdowns section
   if (f.taxExemptHint) q.taxExemptHint = true;
@@ -170,7 +171,7 @@ export function defaultRequestTitle(q) {
   const when = q.requestDate ? ` of ${longDate(q.requestDate)}` : '';
   if (q.customerRef) return `${/^(RFQ|RFP|RFI|PO|Request)\b/i.test(q.customerRef) ? '' : 'Request '}${q.customerRef}${when}`;
   if (!m) return ref ? `Request ${ref}${when}` : '';
-  return `${productName(m.part) || (m.desc || '').trim() || m.part} quote request${when}`;
+  return `${productName(m.part) || (m.desc || '').trim() || m.part} ${q.docType === 'estimate' ? 'pricing' : 'quote'} request${when}`;
 }
 export function defaultRequestFolder(q) {
   const m = mainLine(q);

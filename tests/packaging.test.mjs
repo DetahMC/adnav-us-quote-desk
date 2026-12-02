@@ -18,14 +18,13 @@ test('packing follows the guide', () => {
   assert.deepEqual(boxes([{ part: 'CERTUS-MINI-D', qty: 13 }]), { Large: 1, Small: 1 });
   assert.deepEqual(boxes([{ part: 'GC-POE-CABLE-20M', qty: 1 }]), { Medium: 1 });
   assert.deepEqual(boxes([{ part: 'SUBSONUS-EK', qty: 1 }]), { Large: 2, Medium: 1, 'Compass Box': 1 });
-  // A GNSS Compass evaluation kit ships complete in one Compass Box, kit cables included (guide, Kits & Systems).
+  // The re-sent Shipping Guide (2 Dec 2026) has no GNSS Compass Evaluation Kit row: one Compass Box per kit, flagged.
   assert.deepEqual(boxes([{ part: 'GC2-EK-POE', qty: 1 }]), { 'Compass Box': 1 });
   assert.deepEqual(boxes([{ part: 'GC2-EK-POE', qty: 2 }]), { 'Compass Box': 2 });
-  // Compass cables ordered on their own use the Subsonus and GNSS Compass cables rule; the kits add nothing to them.
-  assert.deepEqual(boxes([{ part: 'GC2-EK-POE', qty: 2 }, { part: 'GC-POE-CABLE-20M', qty: 3 }]), { 'Compass Box': 2 }); // cables with a kit ride in its Compass Box (Sean, 30 Nov 2026)
-  assert.deepEqual(boxes([{ part: 'GC2-EK-POE', qty: 5 }, { part: 'GC-POE-CABLE-20M', qty: 5 }]), { 'Compass Box': 5 }); // feedback item 2: no extra Large box
-  assert.deepEqual(boxes([{ part: 'GC2-EK-POE', qty: 1 }, { part: 'SUBSONUS-CABLE-5M', qty: 1 }].filter((l) => l.part !== 'SUBSONUS-CABLE-5M')), { 'Compass Box': 1 });
-  assert.deepEqual(packOrder([{ part: 'GC2-EK-POE', qty: 1 }]).assumed, []);
+  assert.deepEqual(packOrder([{ part: 'GC2-EK-POE', qty: 1 }]).assumed.map((x) => x.part), ['GC2-EK-POE']);
+  // Compass cables always follow the guide's Large cables rule (Accessories sheet), with or without a kit.
+  assert.deepEqual(boxes([{ part: 'GC2-EK-POE', qty: 2 }, { part: 'GC-POE-CABLE-20M', qty: 3 }]), { 'Compass Box': 2, Medium: 1 });
+  assert.deepEqual(boxes([{ part: 'GC2-EK-POE', qty: 5 }, { part: 'GC-POE-CABLE-20M', qty: 5 }]), { 'Compass Box': 5, Large: 1 });
   assert.deepEqual(boxes([{ part: 'WARRANTY-2YR-CERTUS', qty: 1 }]), {});
 });
 

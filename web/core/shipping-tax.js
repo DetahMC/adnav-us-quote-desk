@@ -84,13 +84,13 @@ export function shippingTaxBase(q, state) {
   const r = s.rule;
   if (r.includes('taxable')) return { ...base, amount: shipping, summary: 'Shipping is taxed.' };
   if (r.includes('if-title-first')) {
-    if (!q.deliveryTerm) return { ...base, need: 'choose the delivery term (CPT or DAP): it decides whether shipping is taxed here' };
-    if (q.deliveryTerm === 'DAP') return { ...base, amount: shipping, summary: 'Shipping is taxed: under DAP our delivery ends at the customer, so the sale happens after the goods travel.' };
+    if (!q.deliveryTerm) return { ...base, need: 'choose the delivery term: it decides whether shipping is taxed here' };
+    if (q.deliveryTerm === 'DAP' || q.deliveryTerm === 'FOBD') return { ...base, amount: shipping, summary: `Shipping is taxed: under ${q.deliveryTerm === 'FOBD' ? 'FOB Destination' : 'DAP'} our delivery ends at the customer, so the sale happens after the goods travel.` };
   }
-  // The quote's own wording makes our FedEx shipping part of the deal (CPT or DAP); it does not
+  // The quote's own wording makes our FedEx shipping part of the deal (any term but FCA); it does not
   // offer collection instead, so the customer cannot avoid the charge and the state taxes it.
-  if (r.includes('if-optional') && (q.deliveryTerm === 'CPT' || q.deliveryTerm === 'DAP')) return { ...base, amount: shipping, summary: 'Shipping is taxed: the quote does not let the customer collect instead, so the charge cannot be avoided.' };
-  if (r.includes('if-optional') && !q.deliveryTerm) return { ...base, need: 'choose the delivery term (CPT or DAP): it decides whether shipping is taxed here' };
+  if (r.includes('if-optional') && q.deliveryTerm && q.deliveryTerm !== 'FCA') return { ...base, amount: shipping, summary: 'Shipping is taxed: the quote does not let the customer collect instead, so the charge cannot be avoided.' };
+  if (r.includes('if-optional') && !q.deliveryTerm) return { ...base, need: 'choose the delivery term: it decides whether shipping is taxed here' };
   if (r.includes('exempt-to-cost')) {
     const cost = Number(q.shipping && q.shipping.cost);
     if (!(cost >= 0) || !(q.shipping && q.shipping.cost !== '' && q.shipping.cost != null)) return { ...base, need: 'our own FedEx cost for this shipment is needed (connect the FedEx account, or enter what the shipment costs us)' };

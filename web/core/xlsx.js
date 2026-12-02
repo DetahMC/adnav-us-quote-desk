@@ -58,7 +58,7 @@ export function calculatorInputs(q, ev) {
   const qc = {
     C4: q.customer, C5: q.sfQuote, C6: excelSerial(q.quoteDate), C8: q.preparedBy || (q.accountManager && q.accountManager.name) || '',
     C9: [q.shipTo.city, stateName(q.shipTo.state)].filter(Boolean).join(', '), C10: q.shipTo.zip || '',
-    C11: (DELIVERY_TERMS[q.deliveryTerm] || {}).xl || '', C12: q.dutyFree ? 'Yes' : 'No', C13: pay.xl, C14: q.paymentApprover || '',
+    C11: (DELIVERY_TERMS[q.deliveryTerm] || {}).xl || '', C12: 'No', C13: pay.xl, C14: q.paymentApprover || '',
     C15: q.earlierPrice ? 'Yes' : 'No', C16: q.earlierPrice ? excelSerial(q.earlierPriceDate) : null,
     C17: num(q.feeDefault) !== null ? num(q.feeDefault) / 100 : null, C18: q.feeSetBy || '',
     K39: calc.taxConfirmed ?? 0, K40: q.deliveryTerm === 'FCA' ? 0 : (num(q.shipping.amount) ?? 0),
@@ -69,14 +69,18 @@ export function calculatorInputs(q, ev) {
     qc[`B${r}`] = l ? l.part : null;
     qc[`C${r}`] = l ? l.qty : null;
     qc[`F${r}`] = l && l.accessory ? 'Yes' : null;
-    qc[`G${r}`] = l && l.special !== null ? l.special : null;
+    // Interim pricing (until Calculator v7): the Desk's special price already has the 14.3% import cost
+    // inside it, while Calculator v1 adds its duties line on top, so v1 gets the price before that cost.
+    qc[`G${r}`] = l && l.special !== null ? Math.round((l.special / (1 + calc.dutyRate)) * 100) / 100 : null;
     qc[`H${r}`] = l ? l.approver || null : null;
     qc[`I${r}`] = l && l.lineFeeSet ? l.feePct / 100 : null;
   }
   const r = calc.rates; // quote rates merged over the defaults
   const rates = {
     B4: r.dutyRegular, B5: r.duty301, B7: excelSerial(q.quoteDate),
-    B8: r.validityDays, B9: num(r.costOfMoneyRate),
+    B8: r.validityDays,
+    // Policy v2: cost of money only when Troy Spier or Mike Cohen direct it.
+    B9: q.costOfMoneyBy ? num(r.costOfMoneyRate) : 0,
   };
   return { qc, rates, truncated: calc.lines.length > MAX_LINES };
 }

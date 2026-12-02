@@ -11,6 +11,8 @@ loadPackaging(JSON.parse(read('web/data/packaging.json')));
 export const env = {
   JSZip, DOMParser, XMLSerializer,
   bidTemplate: new Uint8Array(read('web/templates/bid-template.docx')),
+  estimateTemplate: new Uint8Array(read('web/templates/estimate-template.docx')),
   calcTemplate: new Uint8Array(read('web/templates/price-calculator.xlsx')),
+  bankLetter: new Uint8Array(read('web/templates/bank-letter.pdf')),
   directory: {},
 };

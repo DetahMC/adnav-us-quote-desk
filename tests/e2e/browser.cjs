@@ -20,7 +20,8 @@ const { chromium } = require('playwright'); const settleTax = require('./tax-hel
   if (await page.$('#own_phone')) await page.fill('#own_phone', '256-555-0100');
   if (await page.$('[data-action="save-owner"]')) { await page.click('[data-action="save-owner"]'); await page.waitForTimeout(800); }
   // Nothing is picked for the salesperson: they choose the deal type, and see that the Salesforce PDF has no defense wording.
-  if (await page.$('.deal.on')) errors.push('a deal type was picked for the salesperson');
+  if (await page.$('.deal.on')) errors.push('a document or deal type was picked for the salesperson');
+  await page.click('.deals [data-action="doc"][data-v="quotation"]'); await page.waitForTimeout(400);
   await page.click('.deals [data-action="deal"][data-v="defense"]'); await page.waitForTimeout(400);
   await go('items');
   // The salesperson can correct the boxes for this quote, and go back to the guide's boxes.
@@ -38,9 +39,9 @@ const { chromium } = require('playwright'); const settleTax = require('./tax-hel
   await page.waitForTimeout(9000); await settleTax(page, errors, { rate: '7', source: 'Mississippi DOR rate lookup, 30 Nov 2026 (test)' });
   await go('questions');
   await page.click('label.choice:has(input[data-action="set-terms"][value="standard"])'); await page.waitForTimeout(300);
-  for (const k of ['flowdownsOn', 'dutyFree']) { await page.click(`[data-action="yn"][data-k="${k}"][data-v="no"]`); await page.waitForTimeout(300); }
+  for (const k of ['flowdownsOn']) { await page.click(`[data-action="yn"][data-k="${k}"][data-v="no"]`); await page.waitForTimeout(300); }
   await go('review'); await page.waitForTimeout(4000); await page.screenshot({ path: `${out}/review.png`, fullPage: true });
-  { const st = await page.$eval('#step', (e) => e.innerText.replace(/\s+/g, ' ').slice(0, 300)); console.log('REVIEW', st); if (!/The quote is complete/.test(st)) errors.push('Leidos quote not complete: ' + st);
+  { const st = await page.$eval('#step', (e) => e.innerText.replace(/\s+/g, ' ').slice(0, 300)); console.log('REVIEW', st); if (!/The quotation is complete/.test(st)) errors.push('Leidos quotation not complete: ' + st);
     // The Census correction of the ZIP must reach the billing address too (billing = shipping is on).
     if (/39532/.test(await page.$eval('#step', (e) => e.innerText))) errors.push('billing address kept the old ZIP 39532 after the Census correction'); }
   await dl('[data-action="dl"][data-what="docx"]', 'docx'); await dl('[data-action="dl"][data-what="xlsx"]', 'xlsx'); await dl('[data-action="dl"][data-what="pdf"]', 'pdf');

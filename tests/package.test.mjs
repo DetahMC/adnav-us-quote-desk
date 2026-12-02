@@ -17,7 +17,7 @@ const base = () => {
   q.quoteDate = '2026-11-25';
   q.shipping = { status: 'confirmed', amount: 125, source: "Our own figure" };
   // The answers the salesperson gives on screen (none is assumed by the import).
-  Object.assign(q, { dealType: 'defense', terms: 'standard', residential: 'no', taxExempt: 'no', answered: { flowdownsOn: true, dutyFree: true } });
+  Object.assign(q, { docType: 'quotation', dealType: 'defense', terms: 'standard', residential: 'no', taxExempt: 'no', answered: { flowdownsOn: true } });
   return q;
 };
 
@@ -41,18 +41,17 @@ test('Salesforce import reads every field of Q-030347', () => {
   assert.equal(parsed.missing.length, 0);
 });
 
-test('Leidos package: totals match the output example, everything consistent', async () => {
+test('Leidos package: interim unit price, totals, files and emails consistent', async () => {
   const q = base();
   const out = await buildPackage(q, env, { salesforcePdf: { name: 'Q-030347.pdf', bytes: read('tests/fixtures/Q-030347.pdf') } });
+  // Interim pricing (plan approved by Sean, 2 Dec 2026): Calculator v1 one-unit list price with the 14.3% duty and tariff inside it.
+  assert.equal(out.ev.calc.lines[0].unit, 182.88);
+  assert.equal(out.ev.calc.duties, 0, 'no duties line (Policy v2 section 4)');
   assert.equal(out.ev.calc.total, 307.88);
-  assert.equal(out.ev.calc.duties, 22.88);
   assert.deepEqual(out.leftovers, [], 'no red template text left');
   assert.doesNotMatch(out.quoteText, /\[[^\]]*\]/, 'no [placeholder] left in the quote');
-  for (const s of ['$160.00', '$22.88', '$125.00', '$307.88', 'Q-030347', 'Debora Bourgeois', '25 December 2026', 'Payment in advance', 'CPT (Incoterms 2020), Long Beach, Mississippi', 'Accessories: 90 days', 'This request did not include prime contract flowdowns.']) assert.ok(out.quoteText.includes(s), `quote contains ${s}`);
-  assert.doesNotMatch(out.quoteText, /Boreas: three years/, 'warranty lists only products quoted');
-  assert.doesNotMatch(out.quoteText, /Sales or Use Tax \(USD\)/, 'no tax row while tax is unconfirmed');
-  assert.match(out.quoteText, /prices exclude any applicable state or local sales or use tax/);
-  assert.doesNotMatch(out.quoteText, /Any sales or use tax is shown as a separate line/, 'no claim of a tax line that is not there');
+  for (const s of ['$182.88', '$125.00', '$307.88', 'Q-030347', 'Debora Bourgeois', '25 December 2026', 'Prepayment', 'CPT, Long Beach, Mississippi', 'Accessories: 90 days', 'This request did not include prime contract flowdowns.', 'Accepted for and on behalf of Leidos Long Beach']) assert.ok(out.quoteText.includes(s), `quote contains ${s}`);
+  assert.doesNotMatch(out.quoteText, /Boreas: three years|Duties and Tariffs/);
   assert.doesNotMatch(out.quoteText, /286\.19/, 'Salesforce shipping never reaches the quote');
   // ZIP: nine folders and files in place
   const z = await JSZip.loadAsync(out.zipBytes);
@@ -60,9 +59,7 @@ test('Leidos package: totals match the output example, everything consistent', a
   for (const f of NUMBERED_FOLDERS) assert.ok(z.folder(root + f) && Object.keys(z.files).some((k) => k.startsWith(root + f + '/')), f);
   const docxInZip = await z.file(root + '06 Proposal or Quote/' + out.names.quoteDocx).async('uint8array');
   assert.deepEqual(Buffer.from(docxInZip), Buffer.from(out.quoteDocx));
-  // Review email carries the same files as the ZIP
-  assert.deepEqual(out.emails.map((e) => e.file.split(' - ')[0]), ['1 Review request to usasales@adnav.us', '2 Quote to customer']);
-  assert.ok(!out.emails.some((e) => /Beth|Troy/.test(e.text)), 'no Beth or Troy steps for freight, duties or tax');
+  assert.deepEqual(out.emails.map((e) => e.file.split(' - ')[0]), ['1 Review request to usasales@adnav.us', '2 Quotation to customer']);
   const rev = emlAttachments(out.emlFiles[0].bytes);
   assert.match(rev.text, /^To: usasales@adnav\.us/m);
   assert.match(rev.text, /X-Unsent: 1/);
@@ -70,57 +67,55 @@ test('Leidos package: totals match the output example, everything consistent', a
   assert.deepEqual(rev.attachments[out.names.calc], Buffer.from(out.calcXlsx));
   const body = out.emails[0].text;
   assert.match(body, /Total: \$307\.88/);
-  assert.match(body, /Sales or use tax: Not worked out/);
-  assert.doesNotMatch(body, /Sales or use tax: Confirmed/);
-  assert.match(body, /Quick-turn/);
+  assert.match(body, /interim, until Calculator v7 is released/);
+  assert.match(body, /quick-turn quotation/);
 });
 
 test('FCA removes the shipping line and the shipping sentence', async () => {
   const q = base(); q.deliveryTerm = 'FCA';
   const out = await buildPackage(q, env);
   assert.equal(out.ev.calc.total, 182.88);
+  assert.doesNotMatch(out.quoteText, /Delivery basis\. CPT/);
   assert.doesNotMatch(out.quoteText, /Shipping, /);
   assert.doesNotMatch(out.quoteText, /Shipping from our Huntsville facility/);
   assert.match(out.quoteText, /FCA \(Free Carrier, Incoterms 2020\)/);
   assert.equal(out.emails.length, 2, 'review and customer emails only');
 });
 
-test('DAP, confirmed tax, Net 60 with cost of money, fee, volume price, duty-free', async () => {
+test('DAP with Beth\'s figure, confirmed tax, Net 60 with cost of money directed, fee: same unit price at any quantity', async () => {
   const q = base();
-  q.deliveryTerm = 'DAP'; q.tax = { status: 'confirmed', amount: '50.00', source: 'State tax lookup' };
-  q.paymentTerms = 'Net 60'; q.paymentApprover = 'Troy Spier'; q.rates.costOfMoneyRate = 0.08;
+  q.deliveryTerm = 'DAP'; q.deliveryDoc = 'Leidos PO terms, clause 4'; q.shipping = { status: 'confirmed', amount: 410, source: 'Beth Barrett', beth: true };
+  q.tax = { status: 'confirmed', amount: '50.00', source: 'State tax lookup' };
+  q.paymentTerms = 'Net 60'; q.paymentApprover = 'Troy Spier'; q.costOfMoneyBy = 'Troy Spier'; q.rates.costOfMoneyRate = 0.08;
   q.lines = [{ part: 'BOREAS-D90-MX5-BLK-EK', qty: 100, desc: 'Boreas D90 kit' }, { part: 'SUBSEA-ANT-2', qty: 150, desc: 'Antenna' }];
   q.feeDefault = 5; q.feeSetBy = 'Carlos Aguirre';
+  const ev = evaluate(q);
+  assert.ok(ev.ready, ev.blockers.map((b) => b.text).join('; '));
   const out = await buildPackage(q, env);
   const c = out.ev.calc;
-  assert.equal(c.lines[0].unit, Math.round(76223 * 1.05 * 100) / 100, 'volume price plus fee');
-  assert.equal(c.lines[1].vol, null, 'antenna never gets the volume price');
+  assert.equal(c.lines[0].unit, Math.round(Math.round(c.lines[0].entry.highest * 1.143 * 100) / 100 * 1.05 * 100) / 100, 'list price + 14.3% inside, then the fee; no volume price');
+  assert.equal(c.lines[0].vol, null);
   assert.ok(c.costOfMoney > 0);
   assert.match(out.quoteText, /Cost of Money, payment terms of Net 60 days/);
-  assert.match(out.quoteText, /Sales or Use Tax \(USD\) \| \$50\.00/);
-  assert.doesNotMatch(out.quoteText, /prices exclude any applicable/);
+  assert.match(out.quoteText, /Sales or Use Tax[^|]*\| \$50\.00/);
   assert.match(out.quoteText, /DAP \(Delivered at Place, Incoterms 2020\)/);
-  assert.match(out.quoteText, /volume price for 100 or more units/);
   assert.match(out.quoteText, /Boreas: three years from delivery/);
+  assert.match(out.quoteText, /Payment Terms: \| Net 60 days from invoice/);
   assert.doesNotMatch(out.quoteText, /\[[^\]]*\]/);
   assert.ok(out.quoteText.includes(money(c.total)));
-  q.dutyFree = true;
-  const out2 = await buildPackage(q, env);
-  assert.equal(out2.ev.calc.duties, 0);
-  assert.match(out2.quoteText, /Duties and Tariffs \([^|]*\| Not charged: duty-free entry under DFARS 252\.225-7013/);
-  assert.ok(out2.quoteText.includes(money(out2.ev.calc.total)));
+  assert.match(out.emails[0].text, /Beth Barrett/);
+  // Without Troy Spier or Mike Cohen directing it, Net 60 carries no cost of money (Policy v2 section 10).
+  q.costOfMoneyBy = '';
+  assert.equal(evaluate(q).calc.costOfMoney, 0);
 });
 
-test('Customer terms, prototype, budgetary, flowdowns: full bid with renumbered sections', async () => {
+test('Customer terms, prototype, flowdowns: renumbered sections, terms check in 05, still quick-turn', async () => {
   const q = base();
   q.terms = 'customer'; q.customerTermsDoc = 'Leidos Terms LGL-50 Rev F, 1 June 2026';
   q.exceptions = [{ clause: '12 Liability', change: 'Cap at order value', reason: 'Commercial item' }];
   q.prototype = true; q.prototypeProduct = 'Chimera Air Release 2';
-  q.budgetary = true; q.budgetaryText = '50 units in 2027: $150.00 each.';
   q.flowdowns = 'FAR 52.204-21 noted.';
-  q.acceptanceBlock = true;
   const out = await buildPackage(q, env);
-  assert.equal(out.ev.path, 'full');
   const t = out.quoteText;
   assert.match(t, /^4\. Exceptions to customer terms/m);
   assert.match(t, /\(a\) 12 Liability\. Requested change: Cap at order value\. Reason: Commercial item\./);
@@ -129,20 +124,20 @@ test('Customer terms, prototype, budgetary, flowdowns: full bid with renumbered 
   assert.match(t, /FAR 52\.204-21 noted\./);
   assert.match(t, /^7\. Contacts/m);
   assert.match(t, /with the exceptions in Section 4/);
-  assert.match(t, /BUDGETARY PRICING FOR PLANNING PURPOSES ONLY/);
-  assert.match(t, /50 units in 2027/);
   assert.match(t, /Accepted for and on behalf of Leidos Long Beach/);
   assert.doesNotMatch(t, /\[[^\]]*\]/);
   assert.deepEqual(out.leftovers, []);
+  assert.ok(out.ev.termsCheck.length, 'terms check before it goes out');
   const z = await JSZip.loadAsync(out.zipBytes);
   const keys = Object.keys(z.files);
   assert.ok(keys.some((k) => k.includes('05 Compliance Matrix and Exceptions/') && k.endsWith('_Terms_Check_Request.eml')), 'terms check request in 05');
-  assert.ok(keys.some((k) => k.includes('05 Compliance Matrix and Exceptions/') && k.endsWith('_Compliance_Matrix.csv')), 'compliance matrix in 05');
-  assert.ok(keys.some((k) => k.includes('04 Gate 3 Capture Plan/') && k.endsWith('_Gate3_Opportunity_Overview.txt')), 'opportunity overview in 04');
-  const csv = await z.file(keys.find((k) => k.endsWith('_Compliance_Matrix.csv'))).async('string');
-  assert.match(csv, /12 Liability.*Exception/);
-  assert.match(csv, /FAR 52\.204-21/);
-  assert.match(out.gate4, /Path: full bid/);
+});
+
+test('Services or non-catalog work stop the Desk: send it to usasales@adnav.us today (Policy v2 section 16)', () => {
+  const q = base(); q.nonCatalog = true; q.nonCatalogReason = 'integration services';
+  const ev = evaluate(q);
+  assert.equal(ev.path, 'full');
+  assert.match(ev.blockers[0].text, /send the customer's request to usasales@adnav\.us today/);
 });
 
 test('Standard quote without prototype drops the Section 5 reference and renumbers', async () => {
@@ -150,7 +145,7 @@ test('Standard quote without prototype drops the Section 5 reference and renumbe
   assert.doesNotMatch(out.quoteText, /Section 5 applies/);
   assert.match(out.quoteText, /^4\. Prime contract flowdowns/m);
   assert.match(out.quoteText, /^5\. Contacts/m);
-  assert.doesNotMatch(out.quoteText, /Accepted for and on behalf/);
+  assert.match(out.quoteText, /Accepted for and on behalf/, 'Bid Template v2 keeps the signature block');
 });
 
 test('Approvals are void after any change', async () => {
@@ -164,14 +159,13 @@ test('Approvals are void after any change', async () => {
 
 test('Calculated tax from the address rate flows into the quote, calculator total and email', async () => {
   const q = base();
-  q.tax = { status: 'calculated', rate: 0.07, jurisdiction: 'Mississippi', source: 'OpenTaxRate address lookup', precision: 'address', dutiesTaxable: true, shippingTaxable: true };
+  q.tax = { status: 'calculated', rate: 0.07, jurisdiction: 'Mississippi', source: 'OpenTaxRate address lookup', precision: 'address', shippingTaxable: true };
   const out = await buildPackage(q, env);
   const c = out.ev.calc;
   assert.equal(c.taxBase, 307.88);
   assert.equal(c.tax, 21.55);
   assert.equal(c.total, 329.43);
-  assert.match(out.quoteText, /Sales or Use Tax \(USD\) \| \$21\.55/);
-  assert.match(out.quoteText, /Any sales or use tax is shown as a separate line/);
+  assert.match(out.quoteText, /Sales or Use Tax, 7% \(USD\) \| \$21\.55/);
   assert.match(out.emails[0].text, /Sales or use tax: \$21\.55, shown as its own line: 7\.000% for Mississippi/);
   q.tax.shippingTaxable = false;
   const out2 = await buildPackage(q, env);
@@ -198,7 +192,7 @@ test('No Program row when there is no program; 1.1 states the quantity; UEI only
   q.lines = [{ part: 'GC-POE-CABLE-20M', qty: 2 }, { part: 'SUBSEA-ANT-2', qty: 2 }];
   out = await buildPackage(q, env);
   assert.match(out.quoteText, /Program: \| Next Gen MCM/);
-  assert.match(out.quoteText, /^1\.1 2 units of each item/m);
+  assert.match(out.quoteText, /^1\.1 2 units of each product/m);
   assert.match(out.quoteText, /Unique Entity ID \(SAM\.gov\) ABCDEFGH1234/);
 });
 
@@ -214,7 +208,7 @@ test('Approved quote: 07 holds what went to the customer, bank letter named per 
   const z = await JSZip.loadAsync(out.zipBytes);
   const s7 = 'SharePoint/Leidos/Leidos Long Beach/Q-030347 GC-POE-CABLE-20M 1 unit/07 Gate 4 Record and Submission/';
   for (const n of [out.names.quotePdf, out.names.bankLetter, out.names.sentEmail, out.names.gate4]) assert.ok(z.file(s7 + n), n);
-  assert.match(out.gate4, /\[x\] BD Operations approval before the quote goes to the customer\. Approved by Dominic Day on 26 November 2026/);
+  assert.match(out.gate4, /\[x\] BD Operations approval in writing before the quotation goes to the customer\. Approved by Dominic Day on 26 November 2026/);
   const cust = emlAttachments(out.emlFiles[1].bytes);
   assert.ok(cust.attachments[out.names.bankLetter], 'customer email carries the bank letter');
   assert.ok(cust.attachments[out.names.quotePdf], 'customer email carries the PDF');
@@ -231,7 +225,7 @@ test('Filing: new customer, existing customer and revision of a filed request', 
   q.filing = {};
   q.tax = { status: 'exempt', note: 'Resale certificate' };
   out = await buildPackage(q, env);
-  assert.match(out.filing.steps.join(' '), /exemption certificate in the customer folder "Leidos"/);
+  assert.match(out.filing.steps.join(' '), /exemption certificate in 03 Customer Request/);
 });
 
 test('Customer terms: the quote names their document as written and never makes up wording', async () => {
@@ -253,11 +247,29 @@ test('Customer terms: the quote names their document as written and never makes 
   assert.match(out.quoteText, /\(a\) 9 Warranty\. Requested change: Our warranty applies\. Reason: Commercial item\./);
 });
 
-test('The quote never states a lead time and never asks for one', async () => {
-  const q = base(); q.leadTime = '6 weeks';
-  assert.ok(!evaluate(q).blockers.some((b) => /lead/i.test(b.text)));
-  const out = await buildPackage(q, env);
+test('Lead time: the template row is kept only when the toggle is on and filled', async () => {
+  const q = base();
+  let out = await buildPackage(q, env);
   assert.doesNotMatch(out.quoteText, /Lead time/);
+  q.leadTimeOn = true;
+  assert.ok(evaluate(q).blockers.some((b) => /Lead time: type the weeks/.test(b.text)));
+  q.leadTimeText = '6 weeks after receipt of order';
+  out = await buildPackage(q, env);
+  assert.match(out.quoteText, /^Lead time \| 6 weeks after receipt of order$/m);
+});
+
+test('Budgetary estimate: its own template, extra quantities as 1.2, no bank letter, never called a quote', async () => {
+  const q = base(); q.docType = 'estimate';
+  q.extraQtys = [{ qty: 5, shipping: { status: 'confirmed', amount: 140 } }];
+  const out = await buildPackage(q, env);
+  assert.deepEqual(out.leftovers, []);
+  assert.match(out.quoteText, /^BUDGETARY ESTIMATE ONLY\./m);
+  assert.match(out.quoteText, /^1\.2 5 units/m);
+  assert.match(out.quoteText, /GC-POE-CABLE-20M \| [^|]+ \| 5 \| \$182\.88 \| \$914\.40/);
+  assert.doesNotMatch(out.quoteText, /Attachment A|Accepted for and on behalf/);
+  assert.match(out.names.quoteDocx, /_Estimate\.docx$/);
+  assert.equal(out.emails[1].file.split(' - ')[0], '2 Estimate to customer');
+  assert.ok(!emlAttachments(out.emlFiles[1].bytes).attachments[out.names.bankLetter]);
 });
 
 test('The Attachments line names the bank letter file the customer receives, and Word shows no proofing marks', async () => {
