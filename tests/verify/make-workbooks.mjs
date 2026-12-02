@@ -1,4 +1,4 @@
-// Builds US Quote Price Calculator v9 workbooks for every price-list part under many
+// Builds US Quote Price Calculator v11 workbooks for every price-list part under many
 // scenarios, plus the figures the Desk shows, so an independent spreadsheet engine
 // (LibreOffice) can recalculate the real workbook and compare (tests/verify/compare.py).
 import fs from 'fs';

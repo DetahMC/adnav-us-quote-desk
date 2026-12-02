@@ -3,10 +3,10 @@
 // any fee inside it; then shipping and sales or use tax on their own lines. No
 // discounts, no duties line.
 //
-// The figures follow the US Quote Price Calculator v8 (2 December 2026) cell for
+// The figures follow the US Quote Price Calculator v11 (2 December 2026) cell for
 // cell: unit price on the quote = one-unit list price + duty and tariff on the
-// transfer price, plus the standard or set fee; a special price is final.
-// Cell references in comments point at the v8 workbook.
+// transfer price, plus a fee only when one is set; a special price is final.
+// Cell references in comments point at the v11 workbook.
 
 export const APPROVERS_PRICE = ['Mike Cohen']; // Policy v2 sections 2 and 11: any discount or special price
 export const FINANCE_APPROVERS = ['Troy Spier', 'Elizabeth Gomez']; // Policy v2 section 18: Finance
@@ -17,7 +17,7 @@ export const DEFAULT_RATES = {
   duty301: 0.125,         // Rates!B5  Section 301, from 24 July 2026
   validityDays: 30,       // Rates!B8
   costOfMoneyRate: null,  // Rates!B9  not set yet (Troy Spier or Mike Cohen)
-  standardFee: 0.1,       // Rates!B10 where the transfer price equals the list price
+  standardFee: 0,         // Rates!B10 switched off in v11 (2 Dec 2026); if set, applies where the list price equals the price before the 15% reduction
 };
 
 // Policy v2 section 10: prepayment is the default; net terms need Finance approval.
@@ -29,7 +29,7 @@ export const PAYMENT_TERMS = [
   { value: 'Net 90', label: 'Net 90 (Finance approved)', days: 90, xl: 'Net 90 (needs approval)' },
 ];
 
-// Calculator v8 delivery term list (C12).
+// Calculator v11 delivery term list (C12).
 export const DELIVERY_TERMS = {
   FCA: { xl: 'FCA Huntsville (customer uses its own carrier)' },
   CPT: { xl: 'CPT customer destination (we arrange freight)' },
@@ -55,10 +55,11 @@ export function paymentDays(term) {
 
 let PRICE_INDEX = null;
 export function loadPriceList(rows) {
-  // rows: [part, listName, one-unit list price, transfer price, note] (Calculator v8 Price List tab)
+  // rows: [part, listName, one-unit list price, transfer price, note, price before the 15% reduction, standard unit price on the quote]
+  // (Calculator v11 Price List A, B, C, D, I, J, H). Column H is the quotable unit price; tests check the Desk gives it for every part.
   PRICE_INDEX = new Map();
-  for (const [part, list, highest, transfer, note] of rows) {
-    PRICE_INDEX.set(part.toUpperCase(), { part, list, highest, transfer, note });
+  for (const [part, list, highest, transfer, note, full, quoted] of rows) {
+    PRICE_INDEX.set(part.toUpperCase(), { part, list, highest, transfer, note, full: full ?? transfer, quoted: quoted ?? null });
   }
   return PRICE_INDEX;
 }
@@ -159,8 +160,8 @@ export function calculate(q) {
     const dutyUnit = transfer !== null ? round2(transfer * dutyRate) : 0;
     // F25: unit price before fee = list price + duty and tariff.
     const before = !entry ? 'Not on list' : dutyUnit === 0 ? 'No transfer price' : round2(listPrice + dutyUnit);
-    // Price List column G: the standard fee where the transfer price equals the list price.
-    const stdFee = entry && transfer !== null && round2(listPrice - transfer) === 0 ? rates.standardFee * 100 : 0;
+    // Price List column G: the standard fee (0% in v11) where the list price equals the price before the 15% reduction (column J).
+    const stdFee = entry && transfer !== null && round2(listPrice - num(entry.full)) === 0 ? (rates.standardFee || 0) * 100 : 0;
     const special = num(l.specialPrice); // a price Mike Cohen approved: the final unit price, no fee
     const lineFee = num(l.fee);
     const priced = typeof before === 'number';
@@ -177,7 +178,7 @@ export function calculate(q) {
     else if (qty <= 0 || !Number.isInteger(qty)) check = 'Quantity must be a whole number above zero';
     else if (special !== null && l.approver !== 'Mike Cohen') check = "Special price: needs Mike Cohen's approval, through BD Operations (usasales@adnav.us)";
     else if (special !== null && special > standardUnit) check = 'Special price is above the standard unit price: check';
-    else if (special === null && lineFee !== null && lineFee < stdFee && !q.feeSetBy) check = 'Fee is below the standard fee for this part: Carlos, Ted, Mike Cohen or Troy Spier must be named in Fee set by';
+    else if (special === null && lineFee !== null && lineFee < stdFee && !q.feeSetBy) check = 'Fee is below the standard fee for this part: Mike Cohen, Carlos Aguirre or Ted Evans must be named in Fee set by';
     else if (special === null && lineFee !== null && lineFee < stdFee) check = `OK. Fee below the standard fee, set by ${q.feeSetBy}`;
     else if (entry.note) check = 'OK. See the note for this part on the Price List tab';
     else if (special === null && lineFee === null && stdFee > 0 && feePct === stdFee) check = 'OK. Standard fee applied';

@@ -27,6 +27,6 @@ for f in sorted(glob.glob(os.path.join(d, 'recalc', '*.xlsx'))):
     if not e['ready']: continue  # the Desk blocks this one too
     if e['zeroTax'] and v.strip() == 'Enter the sales tax rate, or mark the customer exempt if it sent a certificate.': zero_tax.append(name); continue
     bad += 1; print('CALCULATOR NOT READY', name, v)
-if zero_tax: print(f'{len(zero_tax)} calculators with no sales tax (0%) show only the v9 tax prompt:', ', '.join(zero_tax))
+if zero_tax: print(f'{len(zero_tax)} calculators with no sales tax (0%) show only the v11 tax prompt:', ', '.join(zero_tax))
 print(f'{pages} quote pages scanned for red, {len(glob.glob(os.path.join(d, "recalc", "*.xlsx")))} calculators checked, {bad} problems')
 sys.exit(1 if bad else 0)
