@@ -5,7 +5,7 @@
 const { chromium } = require('playwright'); const settleTax = require('./tax-helper.cjs'); const path = require('path'); const fs = require('fs');
 (async () => {
   const base = process.argv[2] || 'http://localhost:8091/'; const out = process.argv[3] || 'out/e2e-email'; const W = +(process.argv[4] || 1400); fs.mkdirSync(out, { recursive: true });
-  const b = await chromium.launch(); const page = await b.newPage({ viewport: { width: W, height: 950 }, acceptDownloads: true });
+  const b = await chromium.launch(); const page = await b.newPage({ viewport: { width: W, height: 950 }, acceptDownloads: true }); await page.route('**/api/**', (r) => r.continue({ headers: { ...r.request().headers(), 'x-quote-desk-test': '1' } })); // never change the real settings
   const errors = []; page.on('pageerror', (e) => errors.push('pageerror: ' + e.message)); page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
   const dl = async (sel, name) => { const [d] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.click(sel)]); const p = `${out}/${d.suggestedFilename()}`; await d.saveAs(p); console.log('DL', name, d.suggestedFilename()); return p; };
   const wide = async (where) => { const w = await page.evaluate(() => document.documentElement.scrollWidth); if (w > W + 1) errors.push(`${where}: page is ${w}px wide at ${W}px`); };

@@ -63,9 +63,7 @@ async function boot() {
   try { const h = await fetch('api/health').then((r) => (r.ok ? r.json() : null)); if (h && h.ok) SERVER = { ...h, ok: true }; } catch { /* static hosting */ }
   await loadShared();
   if (window.pdfjsLib) window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js';
-  const dl = document.createElement('datalist'); dl.id = 'parts';
-  dl.innerHTML = allParts().map((p) => `<option value="${esc(p.part)}">${esc(catalogDesc(p.part))} ${money(p.highest)}</option>`).join('');
-  document.body.appendChild(dl);
+  initPartCombo();
   window.addEventListener('hashchange', route);
   document.addEventListener('click', onClick);
   document.addEventListener('input', onInput);
@@ -90,7 +88,21 @@ function mirrorShared() { try { localStorage.setItem(MIRROR, JSON.stringify(SHAR
 async function restoreShared() {
   let mine = null; try { mine = JSON.parse(localStorage.getItem(MIRROR) || 'null'); } catch { /* none */ }
   const at = (d, k) => ((d._updated || {})[k] || {}).at || '';
-  for (const k of ['owners', 'company', 'tax', 'shipping', 'packaging', 'rates', 'customers', 'catalog']) {
+  // Owners are merged person by person, never replaced: a browser that has not seen the saved list (a new
+  // laptop, a cleared browser) must never be able to wipe the people another browser still remembers.
+  // People are never deleted, only taken out of the list (active: false), so a merge cannot bring anyone back.
+  if (mine && Array.isArray(mine.owners) && mine.owners.length) {
+    const server = Array.isArray(SHARED.owners) ? SHARED.owners : [];
+    const merged = mergeOwners(server, mine.owners, at(SHARED, 'owners') >= at(mine, 'owners'));
+    if (JSON.stringify(merged) !== JSON.stringify(server)) {
+      try {
+        const newest = [at(SHARED, 'owners'), at(mine, 'owners')].sort().pop();
+        const r = await fetch('api/config/owners', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value: merged, by: ((mine._updated || {}).owners || {}).by || 'restored', restoredAt: newest }) });
+        const j = await r.json().catch(() => ({})); if (r.ok && j.ok) SHARED = j.data || SHARED;
+      } catch { /* try again next visit */ }
+    }
+  }
+  for (const k of ['company', 'tax', 'shipping', 'packaging', 'rates', 'customers', 'catalog']) {
     if (!mine || mine[k] == null) continue;
     const merge = ['customers', 'catalog'].includes(k);
     const missing = merge ? Object.fromEntries(Object.entries(mine[k]).filter(([key]) => !(SHARED[k] || {})[key])) : null;
@@ -101,6 +113,14 @@ async function restoreShared() {
     } catch { /* try again next visit */ }
   }
   mirrorShared();
+}
+/** One owner list from two: everyone in either; for someone in both, the newer copy, with blanks filled from the older. */
+function mergeOwners(a, b, aNewer) {
+  const key = (o) => o.id || String(o.name || '').trim().toLowerCase();
+  const [newer, older] = aNewer ? [a, b] : [b, a];
+  const out = newer.map((o) => { const x = older.find((y) => key(y) === key(o)); if (!x) return o; const m = { ...o }; for (const [k, v] of Object.entries(x)) if ((m[k] === '' || m[k] == null) && v !== '' && v != null) m[k] = v; return m; });
+  for (const o of older) if (!out.some((x) => key(x) === key(o) || String(x.name || '').trim().toLowerCase() === String(o.name || '').trim().toLowerCase())) out.push(o);
+  return out;
 }
 function mergeCfg() {
   const s = SHARED;
@@ -160,6 +180,11 @@ function route() {
 // A quick price check: part numbers and quantities give the Calculator v9 unit prices, with the
 // standard fee and duty already inside, exactly as a quote would show them. No tax or shipping.
 let PRICES = null;
+// The example part in the part box. Current products only (Sean, 2 Dec: CERTUS-EVO-EK is end of life even
+// though v9 still prices it), and only if Calculator v9 still lists it, so the hint can never show a
+// part the desk cannot price. tests/examples.test.mjs checks every one is in v9.
+const EXAMPLE_PARTS = ['BOREAS-D90-MX5-BLK', 'GC2-POE', 'CERTUS-MINI-D'];
+const examplePart = () => { const have = new Set(allParts().map((x) => x.part)); return EXAMPLE_PARTS.find((p) => have.has(p)) || ''; };
 function priceRows() {
   if (!PRICES) { try { PRICES = JSON.parse(sessionStorage.getItem('qd-prices') || 'null'); } catch { PRICES = null; } }
   if (!PRICES || !Array.isArray(PRICES) || !PRICES.length) PRICES = [{ part: '', qty: 1 }];
@@ -180,7 +205,7 @@ function renderPrices() {
       <div class="price-table" role="table" aria-label="Prices">
         <div class="price-row head" role="row"><span role="columnheader">Part number</span><span role="columnheader">Qty</span><span role="columnheader" class="num unit">Unit price</span><span role="columnheader" class="num ext">Total</span><span></span></div>
         ${rows.map((r, i) => `<div class="price-row" role="row">
-          <span class="part"><input list="parts" data-price="${i}.part" value="${esc(r.part)}" placeholder="e.g. CERTUS-EVO-EK" autocomplete="off" spellcheck="false" aria-label="Part number, row ${i + 1}"><small data-price-name="${i}"></small></span>
+          <span class="part"><input data-combo="part" role="combobox" aria-autocomplete="list" aria-expanded="false" data-price="${i}.part" value="${esc(r.part)}" placeholder="${examplePart() ? `For example ${examplePart()}` : 'Part number'}" autocomplete="off" spellcheck="false" aria-label="Part number, row ${i + 1}"><small data-price-name="${i}"></small></span>
           <span><input type="number" min="1" step="1" inputmode="numeric" data-price="${i}.qty" value="${esc(r.qty)}" aria-label="Quantity, row ${i + 1}"></span>
           <span class="num unit" data-price-unit="${i}">–</span><span class="num strong ext" data-price-ext="${i}">–</span>
           <span class="rm">${rows.length > 1 ? `<button class="icon-btn" data-action="price-remove" data-i="${i}" title="Remove this part" aria-label="Remove row ${i + 1}">${ICON.x}</button>` : ''}</span>
@@ -503,6 +528,61 @@ function suggestSoon(pre) {
   }, 150);
 }
 // Arrow keys move through the list, Enter picks, Escape closes. Without an open list the keys work as usual.
+// ------------------------------------------------------------------ part picker (Sean, 2 Dec)
+// Replaces the browser's own part list, which ran the full height of the screen in the system's colours:
+// a short list under the box, in the site's style, filtered as you type, with the product name.
+const COMBO = { input: null, items: [], hit: -1 };
+const squash = (t) => String(t || '').toUpperCase().replace(/[\s_-]+/g, '');
+function partMatches(text, max = 60) {
+  const t = String(text || '').trim().toUpperCase(); const q = squash(t);
+  const all = allParts().map((x) => ({ part: x.part, name: productName(x.part) || catalogDesc(x.part) || '' }));
+  if (!q) return all.slice(0, max);
+  const rank = (x) => { const P = x.part.toUpperCase(); const S = squash(P); return P === t ? 0 : P.startsWith(t) || S.startsWith(q) ? 1 : S.includes(q) ? 2 : squash(x.name).includes(q) ? 3 : 9; };
+  return all.map((x) => [rank(x), x]).filter(([r]) => r < 9).sort((a, b) => a[0] - b[0] || a[1].part.localeCompare(b[1].part)).map(([, x]) => x).slice(0, max);
+}
+function initPartCombo() {
+  const pop = document.createElement('div'); pop.id = 'part-pop'; pop.className = 'combo-pop'; pop.setAttribute('role', 'listbox'); pop.setAttribute('aria-label', 'Part numbers'); pop.hidden = true;
+  document.body.appendChild(pop);
+  pop.addEventListener('mousedown', (e) => e.preventDefault()); // keep focus in the box
+  pop.addEventListener('click', (e) => { const o = e.target.closest('.combo-opt'); if (o) pickPart(+o.dataset.i); });
+  document.addEventListener('focusin', (e) => { if (e.target?.dataset?.combo === 'part') { COMBO.input = e.target; drawCombo(); } });
+  document.addEventListener('input', (e) => { if (e.target === COMBO.input) { COMBO.hit = -1; drawCombo(); } });
+  document.addEventListener('focusout', (e) => { if (e.target === COMBO.input) setTimeout(() => { if (document.activeElement !== e.target) closeCombo(); }, 120); });
+  document.addEventListener('keydown', comboKey);
+  window.addEventListener('resize', placeCombo); window.addEventListener('scroll', placeCombo, true);
+}
+function drawCombo() {
+  const pop = $('#part-pop'); const inp = COMBO.input; if (!pop || !inp || !inp.isConnected) return closeCombo();
+  COMBO.items = partMatches(inp.value);
+  pop.innerHTML = COMBO.items.length
+    ? COMBO.items.map((x, i) => `<div class="combo-opt${i === COMBO.hit ? ' on' : ''}" role="option" id="po-${i}" aria-selected="${i === COMBO.hit}" data-i="${i}"><b>${esc(x.part)}</b>${x.name ? `<span>${esc(x.name)}</span>` : ''}</div>`).join('')
+    : '<div class="combo-none">No part in Calculator v9 matches. It may be end of life.</div>';
+  pop.hidden = false; inp.setAttribute('aria-expanded', 'true'); inp.setAttribute('aria-controls', 'part-pop');
+  if (COMBO.hit >= 0) inp.setAttribute('aria-activedescendant', `po-${COMBO.hit}`); else inp.removeAttribute('aria-activedescendant');
+  placeCombo();
+  const on = pop.querySelector('.combo-opt.on'); if (on) on.scrollIntoView({ block: 'nearest' });
+}
+function placeCombo() {
+  const pop = $('#part-pop'); const inp = COMBO.input; if (!pop || pop.hidden || !inp) return;
+  if (!inp.isConnected) return closeCombo();
+  const r = inp.getBoundingClientRect(); const below = window.innerHeight - r.bottom;
+  pop.style.left = `${Math.max(8, r.left)}px`; pop.style.width = `${Math.min(Math.max(r.width, 280), window.innerWidth - 16)}px`;
+  if (below < 200 && r.top > below) { pop.style.top = ''; pop.style.bottom = `${window.innerHeight - r.top + 4}px`; } else { pop.style.bottom = ''; pop.style.top = `${r.bottom + 4}px`; }
+}
+function closeCombo() { const pop = $('#part-pop'); if (pop) { pop.hidden = true; pop.innerHTML = ''; } if (COMBO.input) { COMBO.input.setAttribute('aria-expanded', 'false'); COMBO.input.removeAttribute('aria-activedescendant'); } COMBO.input = null; COMBO.hit = -1; }
+function pickPart(i) {
+  const x = COMBO.items[i]; const inp = COMBO.input; if (!x || !inp) return;
+  inp.value = x.part; closeCombo();
+  inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true }));
+}
+function comboKey(e) {
+  if (!COMBO.input || e.target !== COMBO.input) return;
+  const pop = $('#part-pop'); const n = COMBO.items.length;
+  if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && n) { e.preventDefault(); if (pop.hidden) drawCombo(); COMBO.hit = e.key === 'ArrowDown' ? (COMBO.hit + 1) % n : (COMBO.hit <= 0 ? n - 1 : COMBO.hit - 1); drawCombo(); }
+  else if (e.key === 'Enter' && !pop.hidden && COMBO.hit >= 0) { e.preventDefault(); pickPart(COMBO.hit); }
+  else if (e.key === 'Escape' && !pop.hidden) { e.preventDefault(); const inp = COMBO.input; closeCombo(); COMBO.input = inp; }
+  else if (e.key === 'Tab') closeCombo();
+}
 function onSuggKey(e) {
   const m = /^(shipTo|billTo)\.street$/.exec(e.target?.dataset?.path || ''); if (!m) return;
   const pre = m[1]; const list = SUGG[pre] || []; if (!list.length) return;
@@ -851,7 +931,7 @@ function stepItems(ev) {
     const open = l.showExc || l.specialPrice || l.fee;
     return `<div class="line" data-line="${i}">
       <div class="line-grid">
-        <div class="f"><label for="lp${i}">Part number</label><input id="lp${i}" data-path="lines.${i}.part" list="parts" value="${esc(l.part)}" placeholder="Start typing" class="${!l.part ? 'need' : ''} mono" autocomplete="off"></div>
+        <div class="f"><label for="lp${i}">Part number</label><input id="lp${i}" data-path="lines.${i}.part" data-combo="part" role="combobox" aria-autocomplete="list" aria-expanded="false" value="${esc(l.part)}" placeholder="Start typing" class="${!l.part ? 'need' : ''} mono" autocomplete="off"></div>
         <div class="f"><label for="ld${i}">Description on the ${noun()}</label><input id="ld${i}" data-path="lines.${i}.desc" value="${esc(l.desc)}" placeholder="${esc(productName(l.part) ? productName(l.part) + ' (automatic)' : 'From the datasheet')}"></div>
         <div class="f qty"><label for="lq${i}">Quantity</label><input id="lq${i}" type="number" min="1" step="1" inputmode="numeric" data-path="lines.${i}.qty" value="${esc(l.qty)}"></div>
         <div class="price"><span>Unit</span><b data-unit="${i}">${cl && cl.unit !== null ? money(cl.unit) : '–'}</b></div>

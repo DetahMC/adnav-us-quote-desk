@@ -3,11 +3,22 @@
 const { chromium } = require('playwright'); const fs = require('fs');
 (async () => {
   const base = process.argv[2] || 'http://localhost:8091/'; const out = process.argv[3] || 'out/e2e-prices'; const width = +(process.argv[4] || 1280); fs.mkdirSync(out, { recursive: true });
-  const b = await chromium.launch(); const page = await b.newPage({ viewport: { width, height: 900 } });
+  const b = await chromium.launch(); const page = await b.newPage({ viewport: { width, height: 900 } }); await page.route('**/api/**', (r) => r.continue({ headers: { ...r.request().headers(), 'x-quote-desk-test': '1' } })); // never change the real settings
   const errors = []; page.on('pageerror', (e) => errors.push('pageerror: ' + e.message)); page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
   const num = (t) => Number(String(t).replace(/[^0-9.]/g, ''));
   await page.goto(base.replace(/\/?$/, '/') + '#/prices'); await page.waitForSelector('[data-price="0.part"]');
   if (!(await page.$eval('.top-nav a.on', (e) => e.textContent)).includes('Prices')) errors.push('Prices tab not highlighted');
+  // The part picker: a short list under the box, filtered as you type, never the browser's full-screen list.
+  { const ph = await page.getAttribute('[data-price="0.part"]', 'placeholder'); console.log('PLACEHOLDER', ph); if (/CERTUS-EVO-EK/.test(ph)) errors.push('end-of-life example part');
+    await page.click('[data-price="0.part"]'); await page.keyboard.type('gc2 p'); await page.waitForSelector('#part-pop:not([hidden]) .combo-opt');
+    const box = await page.$eval('#part-pop', (e) => { const r = e.getBoundingClientRect(); return { h: r.height, top: r.top, w: r.width, n: e.querySelectorAll('.combo-opt').length, first: e.querySelector('.combo-opt b').textContent }; });
+    const inp = await page.$eval('[data-price="0.part"]', (e) => e.getBoundingClientRect().bottom);
+    console.log('PICKER', JSON.stringify(box)); await page.screenshot({ path: `${out}/picker-${width}.png` });
+    if (box.h > 400 || box.top < inp || box.first !== 'GC2-POE') errors.push('part picker: ' + JSON.stringify(box));
+    await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter');
+    if ((await page.inputValue('[data-price="0.part"]')) !== 'GC2-POE') errors.push('arrow and Enter did not pick the part');
+    if (!(await page.$eval('#part-pop', (e) => e.hidden))) errors.push('picker stayed open after a pick');
+    await page.fill('[data-price="0.part"]', ''); }
   await page.fill('[data-price="0.part"]', 'certus evo ek'); await page.fill('[data-price="0.qty"]', '2');
   await page.click('[data-action="price-add"]'); await page.fill('[data-price="1.part"]', 'GC2-POE'); await page.fill('[data-price="1.qty"]', '3');
   await page.click('[data-action="price-add"]'); await page.fill('[data-price="2.part"]', 'NOT-A-PART');

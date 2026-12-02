@@ -86,7 +86,8 @@ const server = http.createServer(async (req, res) => {
     }
     if (url.pathname === '/api/fedex/check') return json(res, 200, await fedexCheck());
     if (url.pathname === '/api/freight' && req.method === 'POST') return json(res, 200, await freightQuote(await readJson(req, 1e5)));
-    if (url.pathname === '/api/config' && req.method === 'GET') return json(res, 200, { ok: true, backend: backend(), data: await loadConfig() });
+    const test = req.headers['x-quote-desk-test'] === '1'; // automated checks: a throwaway copy of the settings
+    if (url.pathname === '/api/config' && req.method === 'GET') return json(res, 200, { ok: true, backend: backend(), data: await loadConfig(false, test) });
     // A salesperson fills in their own missing title, email or phone from the Customer step (no admin password).
     const om = /^\/api\/owner\/([A-Za-z0-9_-]+)\/contact$/.exec(url.pathname);
     if (om && req.method === 'PUT') {
@@ -100,7 +101,7 @@ const server = http.createServer(async (req, res) => {
         const upd = { ...o };
         for (const [k, v] of Object.entries({ title, email, phone, role })) if (clean(v) && !o[k]) upd[k] = clean(v); // fills blanks only; admins change existing details
         return upd;
-      }), 'account owner');
+      }), 'account owner', '', test);
       return json(res, found ? 200 : 404, found ? { ok: true, backend: backend(), data } : { ok: false, error: 'Unknown account owner' });
     }
     // A salesperson adds themselves (or a colleague) to the "Quote from" list from the Customer step.
@@ -115,7 +116,7 @@ const server = http.createServer(async (req, res) => {
         if (same) { id = same.id; return list.map((o) => (o === same ? { ...o, active: true, title: o.title || o.role || clean(title) || clean(role), email: o.email || clean(email), phone: o.phone || clean(phone) } : o)); }
         id = clean(name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '-' + crypto.randomBytes(2).toString('hex');
         return [...list, { id, name: clean(name), title: clean(title) || clean(role), email: clean(email), phone: clean(phone), active: true }];
-      }, 'account owner');
+      }, 'account owner', '', test);
       return json(res, 200, { ok: true, id, backend: backend(), data });
     }
     const cm = /^\/api\/config\/([a-z]+)$/.exec(url.pathname);
@@ -127,7 +128,7 @@ const server = http.createServer(async (req, res) => {
       // restoredAt: a browser putting back its copy after the free host restarted keeps the original save time.
       const at = typeof restoredAt === 'string' && !Number.isNaN(Date.parse(restoredAt)) && Date.parse(restoredAt) <= Date.now() ? new Date(restoredAt).toISOString() : '';
       // merge: add or update keys without replacing the section, so two people saving customers at once do not overwrite each other.
-      const data = await saveSection(cm[1], merge ? (cur) => ({ ...(cur || {}), ...merge }) : value, String(by || '').slice(0, 80) || 'someone', at);
+      const data = await saveSection(cm[1], merge ? (cur) => ({ ...(cur || {}), ...merge }) : value, String(by || '').slice(0, 80) || 'someone', at, test);
       return json(res, 200, { ok: true, backend: backend(), data });
     }
     if (url.pathname === '/api/pdf' && req.method === 'POST') {
