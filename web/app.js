@@ -969,7 +969,7 @@ function stepQuestions(ev) {
     autoRow('Delivery paragraph', del(Q.deliveryTerm), `From the Delivery step. The other delivery ${est ? 'wording is' : 'paragraphs are'} removed.`),
     autoRow('Shipping line', Q.deliveryTerm === 'FCA' ? 'removed' : money(c.shippingQuoted), Q.deliveryTerm === 'FCA' ? 'They collect, so there is no shipping charge.' : isDestinationTerm(Q.deliveryTerm) ? "Beth Barrett's freight figure, with transit insurance." : 'FedEx published rate, Huntsville to the delivery address, rated as a home delivery.'),
     autoRow('Sales or use tax', taxState, Q.tax.status === 'calculated' ? `${pctTxt(Q.tax.rate)} for ${esc(Q.tax.jurisdiction || 'the address')}.` : esc(Q.tax.note || 'Worked out from the delivery address.')),
-    autoRow('No duties, tariffs or fees', 'never on the document', 'Policy v2 sections 3 and 4: they are inside the unit price and never mentioned to the customer.'),
+    autoRow('No duties, tariffs, duty-free entry or fees', 'never on the document', 'Policy v2 sections 3 and 4: import costs and any fee are inside the unit price, and the customer never reads about them. A duty-free entry clause in their terms changes nothing and is left off.'),
     c.costOfMoney > 0 ? autoRow('Cost of money line', money(c.costOfMoney), `Directed by ${esc(Q.costOfMoneyBy)}.`) : '',
     autoRow('Warranty', 'lines for the products quoted only', 'Boreas 3 years; other units 1 year; accessories 90 days.'),
     est ? '' : autoRow('Signature block', 'kept', 'Bid Template v2: the customer signs to accept. We never add our own signature.'),

@@ -125,6 +125,7 @@ export function fromEmail(f, settings = {}) {
   // What the email says about delivery, terms, flowdowns, signature,
   // a budgetary estimate and tax exemption is shown as evidence next to each
   // question. None of it is answered for the salesperson.
+  if (f.dutyFreeClauses && f.dutyFreeClauses.length) q.dutyFreeClauses = f.dutyFreeClauses;
   if (f.flowdowns) q.flowdowns = f.flowdowns; // wording ready if they keep the flowdowns section
   if (f.taxExemptHint) q.taxExemptHint = true;
   q.lines = [

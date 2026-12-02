@@ -7,6 +7,8 @@ import { evidenceFor } from './evidence.js';
 import { packOrder, quotePacking, boxesText } from './packaging.js';
 import { zipState, validZip } from './zipstate.js';
 import { stateName } from './model.js';
+import { dutyFreeClauses, customerFlowdowns } from './dutyfree.js';
+export { dutyFreeClauses, customerFlowdowns };
 
 // Policy v2 section 9: every review request goes to usasales@adnav.us.
 export const REVIEW_TO = 'usasales@adnav.us';
@@ -162,6 +164,8 @@ export function evaluate(q0) {
   if (feeSet) approvals.push({ who: q.feeSetBy || FEE_SETTERS.slice(0, 3).join(', '), what: `Fee set on this ${doc}, other than the standard fee (inside the unit price, never shown)`, have: q.feeSetBy });
   for (const l of calc.lines) if (l.special !== null) approvals.push({ who: `${DISCOUNT_APPROVER}, through BD Operations`, what: `Special price ${money(l.special)} for ${l.part} (today's unit price ${money(l.start)})`, have: l.approver });
   const tx = q.tax || {};
+  { const df = [...new Set([...(q.dutyFreeClauses || []), ...dutyFreeClauses(q.flowdowns)])];
+    if (df.length && q.dealType !== 'commercial') info.push(`Their request names a duty-free entry clause (${df.join(', ')}). We no longer use duty-free entry, and the clause changes nothing: the customer is not the importer and the unit price stays the same (Policy v2 section 4). It is left off the ${doc}, which never mentions duties, tariffs or fees.`); }
   if (tx.status === 'calculated' && tx.azSingleItem) info.push(`Arizona single item rule applied: ${tx.azSingleItem.city} city tax of ${(tx.azSingleItem.cityRate * 100).toFixed(2)}% on the first ${money(tx.azSingleItem.over)} of each item and ${(tx.azSingleItem.overRate * 100).toFixed(2)}% on the rest (Arizona DOR remote seller rate table).`);
   if (tx.status === 'calculated' && tx.tnSingleArticle) info.push(`Tennessee single article rule applied: local tax only on the first ${money(tx.tnSingleArticle.localLimit)} of each item, plus the state's 2.75% single article tax on the part of each item between $1,600 and $3,200.`);
   if (tx.status === 'calculated' && Array.isArray(tx.akCaps) && tx.akCaps.some((l) => l.item != null || l.txn != null)) info.push(`Alaska tax caps applied (ARSSTC rate sheet): ${tx.akCaps.map((l) => `${l.name} ${(l.rate * 100).toFixed(2)}%${l.item != null ? ` on the first ${money(l.item)} of each item` : ''}${l.txn != null ? `${l.item != null ? ' and' : ''} on the first ${money(l.txn)} of the sale` : ''}`).join('; ')}.`);

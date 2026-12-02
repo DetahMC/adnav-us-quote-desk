@@ -8,7 +8,7 @@
 // footer and the bank letter (Attachment A) come straight from the template.
 import { money, longDate, pct } from './pricing.js';
 import { addressLines, destination, stateName, quoteRef } from './model.js';
-import { DELIVERY } from './rules.js';
+import { DELIVERY, customerFlowdowns } from './rules.js';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const XML_NS = 'http://www.w3.org/XML/1998/namespace';
@@ -452,7 +452,7 @@ export function fillQuotation(doc, header, q, ev, opts = {}) {
   if (s6) {
     const p = s6.nextSibling;
     if (!keep6) { remove(p); remove(s6); }
-    else resolveRed(p, () => (q.flowdownsOn !== false && q.flowdowns && q.flowdowns.trim() ? q.flowdowns.trim() : 'This request did not include prime contract flowdowns.'));
+    else resolveRed(p, () => (q.flowdownsOn !== false && customerFlowdowns(q.flowdowns) ? customerFlowdowns(q.flowdowns) : 'This request did not include prime contract flowdowns.'));
   }
   fillContacts(bodyBlocks(doc), q, /^7\. Contacts/);
   for (const [from, to] of [[6, num[6]], [7, num[7]]]) {

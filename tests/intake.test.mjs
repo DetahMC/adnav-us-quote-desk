@@ -92,7 +92,9 @@ Buyer, Orbital Test Co`;
   assert.equal(q.dealType, ''); assert.equal(q.terms, ''); assert.equal(q.deliveryTerm, ''); assert.equal(q.taxExempt, 'no', 'tax stays on until the salesperson says the customer told us they are exempt');
   assert.equal(!!q.flowdownsOn, false); assert.equal(q.docType, '');
   // The wording is ready if they keep the section.
-  assert.match(q.flowdowns, /DFARS 252\.225-7013, DFARS 252\.204-7012, FAR 52\.204-21/);
+  // The duty-free entry clause is left off: we no longer use duty-free entry (Policy v2 section 4).
+  assert.equal(q.flowdowns, 'Flowdowns noted: DFARS 252.204-7012, FAR 52.204-21.');
+  assert.deepEqual(q.dutyFreeClauses, ['DFARS 252.225-7013']);
   // Every finding is shown, word for word, with where it was found.
   q.evidence = { email: scanText(raw, 'Their email') };
   const ev = dealEvidence(q);
