@@ -2,7 +2,7 @@
 // TAXRATES_ZIP5_<ST><YYYYMM>.csv per state, 50 states + DC + PR), with every ZIP checked against
 // the states' own data, and tax/zip-table-audit.csv listing every difference and how it is resolved.
 //
-// Usage (python helpers first, see README in this folder):
+// Usage (run the python helpers in this folder first; each one explains its inputs at the top):
 //   node tools/tax-tables/zip_table.mjs <csv dir> <work dir>
 // <work dir> holds what the helpers made from the states' own files:
 //   sst_zip.json      Streamlined Sales Tax rate and boundary files: every ZIP's combined rates (sst_zip.py)

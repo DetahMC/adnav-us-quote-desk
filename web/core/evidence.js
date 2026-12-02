@@ -23,13 +23,14 @@ const RULES = [
   { kind: 'terms', hard: true, label: 'Their own terms sent or referred to', re: /\b(?:our|attached|enclosed|the attached|see)\s+(?:standard\s+|general\s+|purchase order\s+|PO\s+)?(?:terms(?:\s+and|\s*&)\s+conditions|T\s*&\s*Cs?|T's\s*&\s*C's|general provisions)\b|\bLGL-\d+/gi },
   { kind: 'terms', hard: false, label: 'Terms mentioned', re: /\bterms(?:\s+and|\s*&)\s+conditions\b|\bT\s*&\s*Cs?\b|\bpurchase order terms\b|\bgeneral provisions\b/gi },
   // Optional sections and pricing answers.
-  { kind: 'dutyFree', hard: false, label: 'Duty-free clause DFARS 252.225-7013', re: /(?<![\d.])252\.225-7013\b/g },
   { kind: 'signature', hard: false, label: 'Signed acceptance asked for', re: /\bsign(?:ed)?\s+and\s+return\b|\bcountersign\w*\b|\bacceptance\s+block\b|\bsignature\s+block\b|\bsign\s+the\s+attached\b|\bsigned acceptance\b/gi },
-  { kind: 'budgetary', hard: false, label: 'Budgetary or planning pricing', re: /\bbudgetary\b|\brough order of magnitude\b|\bROM (?:price|pricing|quote|estimate)\b|\bfor planning purposes\b/gi },
+  { kind: 'budgetary', hard: false, label: 'Budgetary estimate or planning pricing asked for', re: /\bbudgetary\b|\brough order of magnitude\b|\bROM (?:price|pricing|quote|estimate)\b|\bfor planning purposes\b/gi },
   { kind: 'prototype', hard: false, label: 'Prototype or development units', re: /\bprototypes?\b|\bengineering (?:units?|samples?)\b|\bdevelopment units?\b/gi },
   { kind: 'taxExempt', hard: false, label: 'Sales tax exemption', re: /\btax[- ]exempt\w*\b|\bresale certificate\b|\bexemption certificate\b|\bexempt from (?:sales )?tax\b/gi },
-  { kind: 'delivery', hard: false, label: 'Delivered to their site', value: 'DAP', re: /\bDAP\b|\bdeliver(?:ed)? (?:duty paid|at place)\b|\bFOB destination\b/gi },
-  { kind: 'delivery', hard: false, label: 'They collect with their own carrier', value: 'FCA', re: /\bFCA\b|\bFOB (?:origin|shipping point|huntsville)\b|\bour (?:fedex|ups|dhl) account\b|\bour (?:own )?carrier\b|\bthird[- ]party billing\b/gi },
+  { kind: 'delivery', hard: false, label: 'Delivered to their site (DAP)', value: 'DAP', re: /\bDAP\b|\bdeliver(?:ed)? (?:duty paid|at place)\b/gi },
+  { kind: 'delivery', hard: false, label: 'FOB Destination', value: 'FOBD', re: /\bFOB\s+destination\b/gi },
+  { kind: 'delivery', hard: false, label: 'FOB Origin', value: 'FOBO', re: /\bFOB\s+(?:origin|shipping point|huntsville)\b/gi },
+  { kind: 'delivery', hard: false, label: 'They collect with their own carrier', value: 'FCA', re: /\bFCA\b|\bour (?:fedex|ups|dhl) account\b|\bour (?:own )?carrier\b|\bthird[- ]party billing\b/gi },
   { kind: 'delivery', hard: false, label: 'We ship, they carry the risk', value: 'CPT', re: /\bCPT\b|\bcarriage paid to\b/gi },
 ];
 

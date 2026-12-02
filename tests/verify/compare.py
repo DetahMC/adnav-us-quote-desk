@@ -1,26 +1,28 @@
-# Compare LibreOffice-recalculated workbooks against the website engine.
-import json, sys, openpyxl, os, warnings
+# Compare LibreOffice-recalculated US Quote Price Calculator v9 workbooks against the Desk.
+# Every line (list price, duty and tariff, unit price before fee, fee, unit price on the
+# quote, extended, check) and every total must match to the cent.
+import json, sys, openpyxl, os, warnings, csv
 warnings.filterwarnings('ignore')
 d = sys.argv[1]; rd = os.path.join(d, 'recalc')
 exp = json.load(open(os.path.join(d, 'expected.json')))
 bad = 0; n = 0
-rows = [['Workbook', 'Row', 'Part', 'Quantity', 'Calculator unit (Excel formula)', 'Site unit', 'Calculator line total', 'Site line total', 'Calculator check (L)', 'Site check', 'Match']]
-tot = [['Workbook', 'Cell', 'What', 'Calculator (Excel formula)', 'Site', 'Match']]
-WHAT = {'K37': 'Equipment subtotal', 'K38': 'Duties and tariffs', 'K39': 'Sales tax', 'K41': 'Shipping quoted', 'K42': 'Cost of money', 'K43': 'Total', 'K44': 'Total if duty-free'}
+rows = [['Workbook', 'Row', 'Part', 'Calculator unit (K)', 'Desk unit', 'Calculator extended (L)', 'Desk extended', 'Calculator check (M)', 'Desk check', 'Match']]
+tot = [['Workbook', 'Cell', 'Calculator', 'Desk', 'Match']]
+near = lambda a, b: abs((a or 0) - (b or 0)) <= 0.005
 for name, e in exp.items():
     ws = openpyxl.load_workbook(os.path.join(rd, name), data_only=True)['Quote Calculator']
     for i, l in enumerate(e['lines']):
-        r = 21 + i; n += 1
-        J, K, L = ws[f'J{r}'].value, ws[f'K{r}'].value, ws[f'L{r}'].value
-        ok = not (abs((J or 0) - (l['unit'] or 0)) > 0.005 or abs((K or 0) - (l['ext'] or 0)) > 0.005 or (str(L).startswith('OK') != l['ok']))
-        rows.append([name, r, l['part'], ws[f'C{r}'].value, J, l['unit'], K, l['ext'], L, l['check'], 'yes' if ok else 'NO'])
-        if abs((J or 0) - (l['unit'] or 0)) > 0.005 or abs((K or 0) - (l['ext'] or 0)) > 0.005 or (str(L).startswith('OK') != l['ok']):
-            bad += 1; print('LINE MISMATCH', name, l['part'], 'xl', J, K, L, 'site', l['unit'], l['ext'], l['check'])
-    for k in ['K37', 'K38', 'K39', 'K41', 'K42', 'K43', 'K44']:
+        r = 25 + i; n += 1
+        D, E, F, J, K, L, M = (ws[f'{c}{r}'].value for c in 'DEFJKLM')
+        ok = near(D, l['list']) and near(E, l['duty']) and near(F, l['before']) and near((J or 0) * 100, l['fee']) and near(K, l['unit']) and near(L, l['ext']) and str(M).startswith('OK') == l['ok']
+        rows.append([name, r, l['part'], K, l['unit'], L, l['ext'], M, l['check'], 'yes' if ok else 'NO'])
+        if not ok: bad += 1; print('LINE MISMATCH', name, l['part'], (D, E, F, J, K, L, M), l)
+    for k in ['L41', 'L43', 'L44', 'L45', 'L46', 'L47']:
         v = ws[k].value or 0
-        tot.append([name, k, WHAT[k], v, e[k], 'yes' if abs(v - e[k]) <= 0.005 else 'NO'])
-        if abs(v - e[k]) > 0.005: bad += 1; print('TOTAL MISMATCH', name, k, 'xl', v, 'site', e[k])
-import csv
+        tot.append([name, k, v, e[k], 'yes' if near(v, e[k]) else 'NO'])
+        if not near(v, e[k]): bad += 1; print('TOTAL MISMATCH', name, k, 'calculator', v, 'desk', e[k])
+    ready = str(ws['C49'].value or '')
+    if ready.startswith('Ready') != e['linesOk']: bad += 1; print('READY MISMATCH', name, ready[:200], 'desk lines ok:', e['linesOk'])
 with open(os.path.join(d, 'backtest-lines.csv'), 'w', newline='') as f: csv.writer(f).writerows(rows)
 with open(os.path.join(d, 'backtest-totals.csv'), 'w', newline='') as f: csv.writer(f).writerows(tot)
 print(f'{len(exp)} workbooks, {n} lines checked, {bad} mismatches')

@@ -223,7 +223,9 @@ export function normalizePayment(raw) {
 export function normalizeDelivery(raw) {
   const s = (raw || '').toUpperCase();
   if (/FCA|EXW|CUSTOMER ACCOUNT|COLLECT/.test(s)) return 'FCA';
-  if (/DAP|DDP|FOB DEST/.test(s)) return 'DAP';
-  if (/CPT|CIP|FOB ORIGIN|PREPAID/.test(s)) return 'CPT';
+  if (/FOB\s*DEST/.test(s)) return 'FOBD';
+  if (/DAP|DDP/.test(s)) return 'DAP';
+  if (/FOB\s*(ORIGIN|SHIPPING|HUNTSVILLE)/.test(s)) return 'FOBO';
+  if (/CPT|CIP|PREPAID/.test(s)) return 'CPT';
   return '';
 }

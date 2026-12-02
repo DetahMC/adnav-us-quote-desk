@@ -18,10 +18,13 @@ const fwd = read('tests/fixtures/emails/rfq-forward.eml').toString();
 test('plain pasted email: customer, parts, quantities, reference, due date, delivery', () => {
   const r = parseRequestEmail(plain, parts, { today });
   const f = r.fields;
-  assert.deepEqual(f.lines.map((l) => [l.part, l.qty]).sort(), [['BOREAS-A70-EK', 1], ['CERTUS-MINI-A', 3], ['GC-POE-CABLE-20M', 3]]);
+  assert.deepEqual(f.lines.map((l) => [l.part, l.qty]).sort(), [['CERTUS-MINI-A', 3], ['GC-POE-CABLE-20M', 3]]);
+  // BOREAS-A70-EK left the price list in Calculator v9: kept with its quantity and the nearest parts offered.
+  const a70 = f.unknownParts.find((x) => x.text === 'BOREAS-A70-EK');
+  assert.ok(a70 && a70.qty === 1 && a70.near.includes('BOREAS-A70-BLK-EK'), JSON.stringify(f.unknownParts));
   assert.equal(f.customerRef, '2026-4471');
   assert.equal(f.responseDue, '2026-12-04');
-  assert.equal(f.deliveryTerm, 'DAP');
+  assert.equal(f.deliveryTerm, 'FOBD', 'FOB Destination is its own term in Bid Template v2 (Option E)');
   assert.match(f.customer, /Northrop/);
   assert.ok(f.shipTo && f.shipTo.zip && f.shipTo.state, 'ship-to address found');
   assert.ok(f.contact.email, 'contact email found');
@@ -87,7 +90,7 @@ Buyer, Orbital Test Co`;
   const q = fromEmail(r.fields, {});
   // Nothing answered for them.
   assert.equal(q.dealType, ''); assert.equal(q.terms, ''); assert.equal(q.deliveryTerm, ''); assert.equal(q.taxExempt, 'no', 'tax stays on until the salesperson says the customer told us they are exempt');
-  assert.equal(!!q.flowdownsOn, false); assert.equal(!!q.dutyFree, false); assert.equal(!!q.acceptanceBlock, false);
+  assert.equal(!!q.flowdownsOn, false); assert.equal(q.docType, '');
   // The wording is ready if they keep the section.
   assert.match(q.flowdowns, /DFARS 252\.225-7013, DFARS 252\.204-7012, FAR 52\.204-21/);
   // Every finding is shown, word for word, with where it was found.
@@ -95,13 +98,12 @@ Buyer, Orbital Test Co`;
   const ev = dealEvidence(q);
   const has = (kind, found) => ev.some((e) => e.kind === kind && e.found === found && /Their email, line 9|Their email, line 10/.test(e.where));
   assert.ok(has('defense', '252.225-7013') && has('defense', '252.204-7012') && has('defense', '52.204-21'), JSON.stringify(ev.map((e) => [e.kind, e.found, e.where])));
-  assert.ok(has('dutyFree', '252.225-7013'));
   assert.ok(has('terms', 'attached terms and conditions'));
   assert.ok(has('signature', 'sign and return'));
   assert.ok(has('taxExempt', 'tax exempt'));
   // Each of those questions blocks until answered.
   const fields = evaluate(q).blockers.map((b) => b.field);
-  for (const f of ['dealType', 'terms', 'deliveryTerm', 'acceptanceBlock']) assert.ok(fields.includes(f), f);
+  for (const f of ['docType', 'dealType', 'terms', 'deliveryTerm']) assert.ok(fields.includes(f), f);
 });
 
 test('Commercial is blocked while the request has defense contract wording, until Defense is chosen or a reason is given', () => {
@@ -115,9 +117,9 @@ test('Commercial is blocked while the request has defense contract wording, unti
   assert.match(evaluate(q).overrides[0], /COMMERCIAL although the request has defense contract wording .*Reason given: Clauses are in their standard footer/);
   q.commercialReason = ''; q.dealType = 'defense';
   assert.equal(block(), undefined);
-  // A defense quote must answer flowdowns and duty-free itself.
+  // A defense quote must answer flowdowns itself.
   const fields = evaluate(q).blockers.map((b) => b.field);
-  assert.ok(fields.includes('flowdownsOn') && fields.includes('dutyFree'));
+  assert.ok(fields.includes('flowdownsOn'));
 });
 
 test('Our standard terms are blocked while their documents send their own terms, until changed or a reason is given', () => {
@@ -146,20 +148,21 @@ test('phone comes from the signature, never a DFARS clause number', () => {
   assert.equal(r.fields.responseDue, '2026-12-09');
 });
 
-test('duty-free quote from an email: no reference to a duties line anywhere, readable descriptions', async () => {
+test('quotation from an email with their terms, flowdowns and a signature request: no duties line, readable descriptions', async () => {
   const q = fromEmail(parseRequestEmail(read('tests/fixtures/emails/rfq-paperwork.txt').toString(), parts, { today }).fields, {});
   q.quoteDate = '2026-11-29'; q.customerTermsDoc = 'Orbital Test Co Terms OT-100 Rev C';
   // The salesperson's answers, given on screen with the email's wording beside each one.
-  Object.assign(q, { dealType: 'defense', terms: 'customer', deliveryTerm: 'DAP', residential: 'no', taxExempt: 'yes', flowdownsOn: true, dutyFree: true, acceptanceBlock: true, answered: { flowdownsOn: true, dutyFree: true, acceptanceBlock: true } });
+  Object.assign(q, { docType: 'quotation', dealType: 'defense', terms: 'customer', deliveryTerm: 'CPT', residential: 'no', taxExempt: 'yes', tax: { status: 'exempt', note: 'certificate' }, flowdownsOn: true, answered: { flowdownsOn: true } });
   q.accountManager = { name: 'Test Person', title: 'Account Manager', email: 'test@example.com', phone: '256-555-0100' };
   q.shipping = { status: 'confirmed', amount: 24.82, source: 'test' };
   const out = await buildPackage(q, env);
   assert.deepEqual(out.leftovers, []);
-  assert.doesNotMatch(out.quoteText, /charged on the Duties and Tariffs line/);
-  // Price calculator wording (Quote Calculator C54) on the duties row; template sentences that say duties are charged are removed.
-  assert.match(out.quoteText, /Duties and Tariffs \([^|]*\| Not charged: duty-free entry under DFARS 252\.225-7013/);
-  assert.doesNotMatch(out.quoteText, /are paid by|total reduces to|Under the duty-free entry noted/);
+  assert.doesNotMatch(out.quoteText, /Duties and Tariffs/);
   assert.match(out.quoteText, /Certus Mini A/);
   assert.match(out.quoteText, /\(520\) 555-0188/);
+  // Bid Template v2 always carries the signature block on a quotation.
   assert.match(out.quoteText, /Accepted for and on behalf of Orbital Test Co/);
+  // Their terms and flowdowns: the terms check runs before the quotation goes out.
+  assert.ok(out.ev.termsCheck.length);
+  assert.ok(out.ev.ready, out.ev.blockers.map((b) => b.text).join('; '));
 });

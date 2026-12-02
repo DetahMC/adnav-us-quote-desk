@@ -1,10 +1,10 @@
 # US Quote Desk
 
-Internal web app for Advanced Navigation Corp. A salesperson pastes the customer's request email, drops in a Salesforce quote PDF, or types the details, picks who the quote is from (account manager, AE or SDR; there is no default), and is walked through seven steps: Customer (starting with defense or commercial, guessed from the request; commercial quotes never carry DPAS, FAR or DFARS wording), Products, Delivery and tax, Wording (every optional part of the quote as a plain keep or remove switch), Review, File and approve, Send. The app produces everything needed to issue the quote under the US Pricing and Bid Policy v1:
+Internal web app for Advanced Navigation Corp. A salesperson pastes the customer's request email, drops in a Salesforce quote PDF, or types the details, picks who the quote is from (account manager, AE or SDR; there is no default), and is walked through seven steps: Customer (starting with defense or commercial, guessed from the request; commercial quotes never carry DPAS, FAR or DFARS wording), Products, Delivery and tax, Wording (every optional part of the quote as a plain keep or remove switch), Review, File and approve, Send. First the salesperson picks the document: a quotation (an offer, on the US Bid Template v2) or a budgetary estimate (not an offer, on the US Budgetary Estimate Template v1, with extra quantity tables when asked). The app produces everything needed to issue it under the US Pricing and Bid Policy v2 and the Quote Filing Guide v2 (2 December 2026):
 
-- the customer quotation on the US Bid Template (Word, plus PDF when the server has LibreOffice), with every red instruction resolved from the salesperson's answers
-- the filled US Quote Price Calculator (Excel). It recalculates on open and its figures match the app.
-- email drafts (.eml, attachments included): the review request to sales@adnav.us, and after approval the customer email with the PDF and the bank letter (Attachment A)
+- the customer quotation or estimate on its template (Word, plus PDF when the server has LibreOffice), with every red instruction resolved from the salesperson's answers
+- the filled US Quote Price Calculator v9 (Excel). It recalculates on open, and every figure and its "Ready" line match the app.
+- email drafts (.eml, attachments included): the review request to usasales@adnav.us, and after approval the customer email with the PDF and the bank letter (Attachment A)
 - the Gate 4 record and the nine numbered SharePoint folders in one ZIP, with filing steps for a new customer, an existing customer or a revised request (`START HERE.html`), plus the folder 07 copies of what was sent
 
 Worked out automatically:
@@ -12,9 +12,11 @@ Worked out automatically:
 - **The customer's email** (`web/core/intake.js`): customer, contact and signature phone, ship-to and bill-to, price-list parts and quantities (with "did you mean" for unknown parts), their RFQ number, the answer-by date, DAP or FCA hints, FAR/DFARS flowdowns, DFARS 252.225-7013 duty-free entry, their own terms, a signed-acceptance request and tax-exemption mentions. A Salesforce quote number is not needed: the customer's reference (or a desk number) is used until one exists, and the review email says so.
 
 - **Address suggestions** while typing a Ship to or Bill to street (`server/address.js`), like a maps search box: arrow keys and Enter, or a click, fill street, city, state and ZIP. Suggestions come from Google Places when `GOOGLE_MAPS_API_KEY` is set (ZIP fetched once when a suggestion is picked), otherwise from Geoverio Address Autocomplete (the same `GEOVERIO_API_KEY` as the tax cross-check, free tier 10,000 requests a month), then Geoapify if `GEOAPIFY_API_KEY` is set, then Photon (OpenStreetMap, no key) when the others are busy, unset or know nothing on that street. Places in the quote's state and in the salesperson's own state (from their internet address, via the free GeoJS lookup) come first. With Google on, a place name with no house number ("Leidos Long Beach") is searched too. Each one is checked with the US Census Bureau geocoder, the same match the sales tax lookup uses, and only the house number and street that were typed are ever offered.
-- **Sales tax** in every state from the ship-to address (`server/tax.js`): US Census geocoder (checks the address and the ZIP), California CDTFA and Washington DOR address lookups, Pennsylvania, Florida and New York City local rates, OpenTaxRate, the Streamlined Sales Tax ZIP tables, then the state rate. Only street, city, state and ZIP are sent. Whether the company collects tax, whether duties and shipping are taxed, and customer exemptions are separate settings and questions. If no rate can be found, the quote uses the standard "tax added at invoice" wording; it never assumes zero. OpenTaxRate allows about 10 lookups a minute per server without a key; the desk queues lookups, waits out a busy answer and re-checks by itself. An `OPENTAXRATE_KEY` from opentaxrate.com raises that limit.
+- **Sales tax** in every state from the ship-to address (`server/tax.js`): the law itself (no-tax and one-rate states), the states' own address lookups and tables (California CDTFA, Washington DOR, Florida, Pennsylvania, New York Pub 718, South Carolina, Virginia, Arizona, New Mexico, Illinois, Texas, Alabama, Missouri, Colorado, Alaska), the Streamlined Sales Tax rate and boundary files, Geoverio as a cross-check, and leadership's ZIP code tax table (`server/zip-table.js`), placed by the US Census geocoder. The full order is at the top of `server/tax.js`. Only street, city, state and ZIP are sent. Whether the company collects tax, whether duties and shipping are taxed, and customer exemptions are separate settings and questions. If no rate can be found, the quote uses the standard "tax added at invoice" wording; it never assumes zero.
 - **FedEx shipping** (`server/freight.js`) from the packaging guide: every price-list part has its boxes (the guide's groups, plus family rules for parts the guide does not name, listed in Settings), dimensional weight, zone from Huntsville 35824, residential, delivery area, fuel and declared value (DAP) surcharges, Ground and 2Day. Without company FedEx keys it uses the published FedEx list rates and says so; with production keys it uses the account rate. Boxes over the FedEx standard limits are not guessed: the app asks for a FedEx quote.
-- **Lead times are never put on a quote**, because they change. Pricing rules, gates and approvals live in `web/core/rules.js`.
+- **Lead time** is a keep or remove switch on the Wording step, because both templates carry a lead-time line.
+- **Delivery terms**: FCA, CPT, FOB Origin, DAP and FOB Destination, as the Bid Template v2 sets them out. DAP and FOB Destination need the freight figure from Beth Barrett; an estimate allows FCA or CPT only.
+- **Packing** follows the Shipping and Packaging Guide re-sent on 2 December 2026: Compass cables always follow the Large cables rule. A GNSS Compass Evaluation Kit (not in the guide) packs as one Compass box and is flagged as assumed. Pricing rules, gates and approvals live in `web/core/rules.js`.
 
 Quotes save automatically in each user's browser (quotes in localStorage, uploaded files in IndexedDB). Shared settings (account owners, tax setup, packing, remembered customers) are kept on the server. Nothing is sent to Salesforce, SharePoint or Outlook. The app only produces files.
 
@@ -56,9 +58,9 @@ The server calls the Rate API only. It never creates shipments or labels.
 ## Tests
 
 ```bash
-npm test                                   # quote engine, Word/Excel/ZIP/email output, packing, lead times
-npm run backtest                           # every price-list part x 5 scenarios, recalculated by the real Excel calculator (LibreOffice); must say 0 mismatches
-npm run outputs                            # renders every scenario quote to pages and fails on any red pixel; checks every calculator reads "Ready"
+npm test                                   # quote engine, Word/Excel/ZIP/email output, packing
+npm run backtest                           # every price-list part x 6 scenarios, recalculated by Calculator v9's own formulas (LibreOffice); must say 0 mismatches
+npm run outputs                            # renders every scenario quote to pages and fails on any red pixel; checks every calculator total equals the app's and reads "Ready"
 npm run e2e -- http://localhost:8080/ out/e2e   # all seven steps in Chromium with the real Q-030347 PDF; must end with ERRORS []
 node tests/e2e/email.cjs http://localhost:8080/ out/e2e-email 390   # the pasted-email path, no Salesforce number, at phone width
 ```
@@ -67,7 +69,7 @@ node tests/e2e/email.cjs http://localhost:8080/ out/e2e-email 390   # the pasted
 
 | Rule | Code |
 | --- | --- |
-| Pricing, duties, cost of money, rounding (calculator replica) | `web/core/pricing.js` |
+| Pricing (Calculator v9 formulas: duty and tariff on the transfer price, standard fee), cost of money, rounding | `web/core/pricing.js` |
 | Gates, approvals, quick vs full path, policy conflicts | `web/core/rules.js` |
 | Bid template filling | `web/core/docx.js` |
 | Calculator filling | `web/core/xlsx.js` |
@@ -77,4 +79,25 @@ node tests/e2e/email.cjs http://localhost:8080/ out/e2e-email 390   # the pasted
 | Sales tax lookup and shipping rates | `server/tax.js`, `server/freight.js`, `web/core/tax.js` |
 | Guided steps and Settings screens | `web/app.js`, `web/styles.css` |
 
-Where the policy, the calculator and the training disagree, the app follows the stricter reading and says so in the review email (`CONFLICTS` in `rules.js`).
+Where the policy, the calculator and the training disagree, the app follows the stricter reading. Those disagreements are listed in `CONFLICTS` in `rules.js`; the checks in `evaluate()` in the same file put the ones that affect a quote in the review email's notes or approvals.
+
+## Pricing: US Quote Price Calculator v9 (2 December 2026)
+
+Unit price on the quote = one-unit list price + duty and tariff (14.3%, Rates tab) on the transfer price + the fee. The 10% standard fee applies where the transfer price equals the list price; a fee set by Mike Cohen, Carlos, Ted or Troy Spier replaces it on a line. A special price (Mike Cohen only) is the final unit price, with no fee. No volume price, no duties or fee line. Cost of money only when Troy Spier or Mike Cohen directs it on terms over Net 45. The Policy v2 worked example (Boreas D90 MX5 black, $92,342.95) is checked by the tests.
+
+## The current pricing calculator and templates
+
+Everything tied to the source documents sits in these places, so a new price list, new cost calculations or a new template can replace them as a whole instead of being layered on top:
+
+| Piece | Files |
+| --- | --- |
+| Price list from Calculator v9 (part, list, one-unit list price, transfer price, note) | `web/data/pricelist.json` |
+| Price calculator logic (cell-for-cell copy of Calculator v9) | `web/core/pricing.js` |
+| Calculator v9 workbook and the cells the site fills | `web/templates/price-calculator.xlsx`, `web/core/xlsx.js` |
+| Bid Template v2, Budgetary Estimate Template v1, and how each red placeholder and instruction is filled | `web/templates/bid-template.docx`, `web/templates/estimate-template.docx`, `web/core/docx.js` |
+| Policy rules: approvers, gates, payment terms, conflicts | `web/core/rules.js`, `web/core/pricing.js` (approver and payment lists) |
+| Rates set in Settings (cost of money and so on) | `web/data/settings.json` |
+| Tests that check against the source documents | `tests/quote-template.test.mjs`, `tests/scenarios.test.mjs`, `tests/sources.test.mjs`, `tests/verify/` (backtest against the calculator) |
+
+Sales tax and FedEx rates do not depend on any of these. Packing (`web/data/packaging.json`) maps each price-list part to a box, so new part numbers need a box there too, and a few screen texts name the FY27 price list.
+

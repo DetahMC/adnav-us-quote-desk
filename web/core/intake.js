@@ -1,3 +1,4 @@
+import { nearParts } from './pricing.js';
 // Reads a customer's request email (pasted text or a saved .eml file) and pulls
 // out what a quote needs: who is asking, where it ships, which price-list parts
 // and how many, their reference number and when they need an answer.
@@ -195,7 +196,7 @@ export function parseRequestEmail(raw, parts, { today } = {}) {
   f.lines = merged.map(({ part, qty, qtyFound }) => ({ part, qty, qtyFound }));
   // Things that look like part numbers but are not on the price list.
   const unknown = [...new Set((main.match(/\b[A-Z][A-Z0-9]{2,}(?:-[A-Z0-9]{1,}){1,5}\b/g) || []))].filter((t) => !parts.some((p) => p.toUpperCase() === t) && !taken.some(([s, e]) => upper.indexOf(t) >= s && upper.indexOf(t) < e) && !/^(RFQ|RFP|PO|Q|ITAR|EAR|FOB|DAP|CPT|FCA|NET|DFARS|FAR|ISO|AS\d|MIL|ECCN|CAGE)/.test(t));
-  f.unknownParts = unknown.slice(0, 8).map((t) => ({ text: t, qty: qtyAt(upper.indexOf(t), t.length), near: parts.filter((p) => p.toUpperCase().startsWith(t + '-') || t.startsWith(p.toUpperCase() + '-')).slice(0, 3) }));
+  f.unknownParts = unknown.slice(0, 8).map((t) => ({ text: t, qty: qtyAt(upper.indexOf(t), t.length), near: nearParts(t, parts, 3) }));
 
   // Their reference, the subject, and the reply-by date.
   const subject = hdr('subject').replace(/^(re|fw|fwd):\s*/gi, '');
@@ -206,15 +207,16 @@ export function parseRequestEmail(raw, parts, { today } = {}) {
   const due = /(?:by|before|due|closes|closing|no later than|deadline|need(?:ed)? (?:it |a quote |pricing |this )?by|respond by|response due)\s*[:]?\s*([^\n.;]{3,40})/i.exec(main);
   if (due) { const d = parseDate(due[1], today); if (d) f.responseDue = d; }
   const sent = hdr('date'); if (sent) { const d = new Date(sent); if (!isNaN(d)) f.requestDate = d.toISOString().slice(0, 10); }
-  if (/\b(DAP|deliver(?:ed)? duty paid|FOB destination)\b/i.test(main)) f.deliveryTerm = 'DAP';
-  else if (/\b(FCA|FOB (?:origin|shipping point|huntsville)|our (?:fedex|ups) account|our carrier|collect)\b/i.test(main)) f.deliveryTerm = 'FCA';
+  if (/\bFOB\s+destination\b/i.test(main)) f.deliveryTerm = 'FOBD';
+  else if (/\b(DAP|deliver(?:ed)? duty paid)\b/i.test(main)) f.deliveryTerm = 'DAP';
+  else if (/\bFOB\s+(?:origin|shipping point|huntsville)\b/i.test(main)) f.deliveryTerm = 'FOBO';
+  else if (/\b(FCA|our (?:fedex|ups) account|our carrier|collect)\b/i.test(main)) f.deliveryTerm = 'FCA';
   if (/\b(tax[- ]exempt|resale certificate|exemption certificate)\b/i.test(main)) f.taxExemptHint = true;
   if (/\bbudgetary\b/i.test(main)) f.budgetary = true;
   // Contract paperwork named in the email, so the Questions step is answered for the salesperson.
   const clauses = [...new Set([...main.matchAll(/\b(52\.\d{3}-\d{1,4}|252\.\d{3}-\d{4})\b/g)].map((m) => m[1]))];
   if (clauses.length) {
     f.flowdowns = `Flowdowns noted: ${clauses.map((c) => (c.startsWith('252.') ? 'DFARS ' : 'FAR ') + c).join(', ')}.`;
-    if (clauses.includes('252.225-7013')) f.dutyFree = true;
   } else if (/\b(flow[- ]?downs?|FAR clauses?|DFARS clauses?)\b/i.test(main)) f.flowdowns = 'Flowdowns named in the request; see the email in folder 03.';
   if (/\b(?:our|attached|enclosed|the attached)\s+(?:standard\s+|purchase order\s+|PO\s+)?(?:terms(?:\s+and|\s*&)\s+conditions|T\s*&\s*Cs?|T's\s*&\s*C's)\b/i.test(main)) f.customerTerms = true;
   if (/\b(sign(?:ed)?\s+and\s+return|countersign|acceptance\s+block|signature\s+block|sign\s+the\s+attached)\b/i.test(main)) f.acceptanceBlock = true;
@@ -227,13 +229,13 @@ export function parseRequestEmail(raw, parts, { today } = {}) {
   for (const l of f.lines) found.push(['Item', `${l.qty} × ${l.part}${l.qtyFound ? '' : ' (quantity not stated, set to 1)'}`]);
   if (f.customerRef) found.push(['Their reference', f.customerRef]);
   if (f.responseDue) found.push(['Answer needed by', f.responseDue]);
-  if (f.flowdowns) found.push(['Contract clauses', f.flowdowns + (f.dutyFree ? ' Includes duty-free entry (DFARS 252.225-7013).' : '')]);
+  if (f.flowdowns) found.push(['Contract clauses', f.flowdowns]);
   if (f.customerTerms) found.push(['Their terms', 'They refer to their own terms and conditions. Leah and Alli check them in the review.']);
-  if (f.acceptanceBlock) found.push(['Signature', 'They want a signed acceptance, so the quote gets an acceptance block.']);
-  if (f.taxExemptHint) found.push(['Sales tax', 'They mention a tax exemption. Ask for the certificate.']);
-  if (f.budgetary) found.push(['Budgetary', 'They asked for budgetary pricing.']);
+  if (f.acceptanceBlock) found.push(['Signature', "They want a signed acceptance: the quotation's signature block covers it."]);
+  if (f.taxExemptHint) found.push(['Sales tax', 'They mention a tax exemption. Tax stays on until their exemption certificate is in (file it in 03).']);
+  if (f.budgetary) found.push(['Budgetary', 'They asked for budgetary pricing: a budgetary estimate may fit better than a quotation.']);
   if (f.dpas) found.push(['DPAS rating', f.dpas]);
-  if (f.deliveryTerm) found.push(['Delivery', f.deliveryTerm === 'DAP' ? 'Delivered to their site (DAP)' : 'They collect (FCA)']);
+  if (f.deliveryTerm) found.push(['Delivery', ({ DAP: 'Delivered to their site (DAP)', FOBD: 'FOB Destination', FOBO: 'FOB Origin', FCA: 'They collect (FCA)' })[f.deliveryTerm]]);
   const missing = [];
   if (!company) missing.push('the customer name');
   if (!f.contact.email && !f.contact.name) missing.push('the contact');
