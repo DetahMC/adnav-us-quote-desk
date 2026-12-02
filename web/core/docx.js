@@ -462,7 +462,9 @@ export function fillQuotation(doc, header, q, ev, opts = {}) {
   if (keep5 && !keep4) { const h = findPara(bodyBlocks(doc), /^5\. Special terms/); if (h) replaceInRuns(h, '5. ', '4. '); }
 
   // Customer signature block: always on a quotation (Bid Template v2; Training Deck v9 slide 7).
-  if (acceptTbl) resolveRed(acceptTbl, generic);
+  // Sean, 2 Dec: the salesperson may remove it (Wording step); kept by default, as in the template.
+  if (acceptTbl && q.signatureOn === false) remove(acceptTbl);
+  else if (acceptTbl) resolveRed(acceptTbl, generic);
 
   return { leftovers: tidyDoc(doc) };
 }
