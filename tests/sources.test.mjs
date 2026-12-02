@@ -376,7 +376,7 @@ test('[Shipping guide] Every price-list item packs into a box from the guide, wi
 test('[Shipping guide] Every quantity 1 to 30 of every item group packs exactly as the guide\'s Boxes by Qty table, and every kit as Kits and Systems', { skip: !process.env.QD_SOURCES && 'set QD_SOURCES' }, () => {
   const g = JSON.parse(fs.readFileSync(`${process.env.QD_SOURCES}/packaging-guide.json`, 'utf8'));
   const SAMPLE = { 'Small evaluation kits': 'MOTUS2-RUG-EK', 'Air Data Unit with cable': 'ADU2-10-UNIT-IK', 'Subsonus Tag Pack': 'SUBSONUS-TAG-PCK', 'Large evaluation kits': 'CERTUS-EVO-EK', 'Individual units': 'CERTUS-MINI-D' };
-  const rows = g['Boxes by Qty (Data)'].slice(1); let n = 0;
+  const rows = g['Quantity Data'].slice(1); let n = 0;
   for (const [grp, , qty, sm, md, lg] of rows) {
     const part = SAMPLE[grp]; assert.ok(part, `group ${grp} has no sample part`);
     const b = Object.fromEntries(packOrder([{ part, qty }]).boxes.map((x) => [x.box, x.count]));
@@ -391,7 +391,7 @@ test('[Shipping guide] Every quantity 1 to 30 of every item group packs exactly 
     const b = Object.fromEntries(packOrder([{ part: KITS[r[0]], qty: 1 }]).boxes.map((x) => [x.box, x.count]));
     for (let i = 1; i <= 6; i++) assert.equal(b[head[i]] || 0, r[i], `${r[0]} ${head[i]}`);
   }
-  for (const r of g.Accessories.slice(1)) {
+  for (const r of g.Cables.slice(1)) {
     const part = /^Small cables/.test(r[0]) ? 'CABLE-CM-UNT-3M' : 'GC-POE-CABLE-20M';
     for (const qty of [r[2], r[3]]) {
       const b = Object.fromEntries(packOrder([{ part, qty }]).boxes.map((x) => [x.box, x.count]));
@@ -406,7 +406,7 @@ test('[Shipping guide] Every quantity 1 to 30 of every item group packs exactly 
 test('[Shipping guide] Parts the guide does not name are listed for the salesperson, never packed silently', () => {
   const pk = packOrder([{ part: 'SUBSONUS-H', qty: 1 }, { part: 'CERTUS-MINI-D', qty: 1 }]);
   assert.deepEqual(pk.assumed.map((x) => x.part), ['SUBSONUS-H']);
-  assert.ok(evaluate(quote({ lines: [{ part: 'SUBSONUS-H', qty: 1 }] })).questions.some((x) => /not in the shipping guide/.test(x.text)));
+  assert.ok(evaluate(quote({ lines: [{ part: 'SUBSONUS-H', qty: 1 }] })).questions.some((x) => /the shipping guide does not list it/.test(x.text)));
 });
 
 // ---------------------------------------------------------------- the source wording is still current
