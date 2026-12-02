@@ -335,3 +335,14 @@ test('Validity beyond 30 days goes to Leadership, whose method is still pending 
   assert.ok([...ev.approvals, ...ev.checks].some((a) => /Leadership/.test(a.who) && /60 days/.test(a.what)));
   assert.ok(![...ev.approvals, ...ev.checks].some((a) => a.who === 'Finance' && /validity/i.test(a.what)));
 });
+
+test('Duty-free entry: never on the quotation, and BD Operations is told the clause changes nothing (Policy v2 section 4)', async () => {
+  const q = base();
+  q.flowdowns = 'Flowdowns noted: DFARS 252.225-7013, DFARS 252.204-7012, FAR 52.204-21.';
+  const out = await buildPackage(q, env);
+  assert.match(out.quoteText, /Flowdowns noted: DFARS 252\.204-7012, FAR 52\.204-21\./);
+  assert.doesNotMatch(out.quoteText, /252\.225-7013|duty|tariff|\bfees?\b/i);
+  assert.ok(evaluate(q).info.some((i) => /duty-free entry clause \(DFARS 252\.225-7013\)[\s\S]*changes nothing/.test(i)));
+  q.flowdowns = 'Flowdowns noted: DFARS 252.225-7013.';
+  assert.match((await buildPackage(q, env)).quoteText, /This request did not include prime contract flowdowns\./);
+});

@@ -536,6 +536,8 @@ function deriveShipping() {
   if (!pack.boxes.length) return Q.lines.some((l) => l.part) ? { status: 'confirmed', amount: 0, source: 'nothing to ship' } : { status: 'unresolved', amount: '', missing: 'add products first' };
   if (!/^\d{5}/.test(Q.shipTo.zip || '')) return { status: 'unresolved', amount: '', missing: 'enter the ship-to ZIP code' };
   if (!SERVER.ok) return { status: 'unresolved', amount: '', missing: 'the freight calculator needs the site server. Enter the figure by hand' };
+  // Nothing is looked up until the salesperson picks how it ships (no spinner that never ends).
+  if (!Q.deliveryTerm) return { status: 'unresolved', amount: '', missing: 'choose the delivery term first' };
   const fl = Q._freight || {};
   if (fl.pending || (!fl.result && !fl.error)) return { status: 'unresolved', amount: '', missing: 'working it out', pending: true };
   if (!fl.result) return { status: 'unresolved', amount: '', missing: fl.error };
@@ -572,6 +574,7 @@ function renderQuote() {
 // really finished. The button stays, greyed, and says exactly what is left.
 function gateFor(id, ev) {
   if (id === 'approval' && !ev.ready) return `Finish the ${noun()} first: ${ev.blockers.length} thing${ev.blockers.length > 1 ? 's' : ''} still open`;
+  if (id === 'send' && !ev.ready) return `Finish the ${noun()} first: ${ev.blockers.length} thing${ev.blockers.length > 1 ? 's' : ''} still open`;
   if (id === 'send') {
     const t = finishTasks(ev).find((x) => x.stage === 'approval' && !x.done);
     if (t) return { folders: 'First put the files in SharePoint (step 1 above)', review: 'First download the review email and send it (step 2 above)', approvals: 'First record BD Operations\' approval (step 3 above)' }[t.id];
@@ -969,7 +972,7 @@ function stepQuestions(ev) {
     autoRow('Delivery paragraph', del(Q.deliveryTerm), `From the Delivery step. The other delivery ${est ? 'wording is' : 'paragraphs are'} removed.`),
     autoRow('Shipping line', Q.deliveryTerm === 'FCA' ? 'removed' : money(c.shippingQuoted), Q.deliveryTerm === 'FCA' ? 'They collect, so there is no shipping charge.' : isDestinationTerm(Q.deliveryTerm) ? "Beth Barrett's freight figure, with transit insurance." : 'FedEx published rate, Huntsville to the delivery address, rated as a home delivery.'),
     autoRow('Sales or use tax', taxState, Q.tax.status === 'calculated' ? `${pctTxt(Q.tax.rate)} for ${esc(Q.tax.jurisdiction || 'the address')}.` : esc(Q.tax.note || 'Worked out from the delivery address.')),
-    autoRow('No duties, tariffs or fees', 'never on the document', 'Policy v2 sections 3 and 4: they are inside the unit price and never mentioned to the customer.'),
+    autoRow('No duties, tariffs, duty-free entry or fees', 'never on the document', 'Policy v2 sections 3 and 4: import costs and any fee are inside the unit price, and the customer never reads about them. A duty-free entry clause in their terms changes nothing and is left off.'),
     c.costOfMoney > 0 ? autoRow('Cost of money line', money(c.costOfMoney), `Directed by ${esc(Q.costOfMoneyBy)}.`) : '',
     autoRow('Warranty', 'lines for the products quoted only', 'Boreas 3 years; other units 1 year; accessories 90 days.'),
     est ? '' : autoRow('Signature block', 'kept', 'Bid Template v2: the customer signs to accept. We never add our own signature.'),

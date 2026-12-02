@@ -1,4 +1,5 @@
 import { nearParts } from './pricing.js';
+import { dutyFreeClauses, customerFlowdowns } from './dutyfree.js';
 // Reads a customer's request email (pasted text or a saved .eml file) and pulls
 // out what a quote needs: who is asking, where it ships, which price-list parts
 // and how many, their reference number and when they need an answer.
@@ -216,7 +217,9 @@ export function parseRequestEmail(raw, parts, { today } = {}) {
   // Contract paperwork named in the email, so the Questions step is answered for the salesperson.
   const clauses = [...new Set([...main.matchAll(/\b(52\.\d{3}-\d{1,4}|252\.\d{3}-\d{4})\b/g)].map((m) => m[1]))];
   if (clauses.length) {
-    f.flowdowns = `Flowdowns noted: ${clauses.map((c) => (c.startsWith('252.') ? 'DFARS ' : 'FAR ') + c).join(', ')}.`;
+    const all = `Flowdowns noted: ${clauses.map((c) => (c.startsWith('252.') ? 'DFARS ' : 'FAR ') + c).join(', ')}.`;
+    f.dutyFreeClauses = dutyFreeClauses(all); // left off: we no longer use duty-free entry (Policy v2 section 4)
+    f.flowdowns = customerFlowdowns(all);
   } else if (/\b(flow[- ]?downs?|FAR clauses?|DFARS clauses?)\b/i.test(main)) f.flowdowns = 'Flowdowns named in the request; see the email in folder 03.';
   if (/\b(?:our|attached|enclosed|the attached)\s+(?:standard\s+|purchase order\s+|PO\s+)?(?:terms(?:\s+and|\s*&)\s+conditions|T\s*&\s*Cs?|T's\s*&\s*C's)\b/i.test(main)) f.customerTerms = true;
   if (/\b(sign(?:ed)?\s+and\s+return|countersign|acceptance\s+block|signature\s+block|sign\s+the\s+attached)\b/i.test(main)) f.acceptanceBlock = true;
