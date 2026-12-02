@@ -300,3 +300,33 @@ test('Emails kept for the record go in 09 Correspondence, not the review email (
   assert.ok(out.filing.files.some(([f, n]) => f === '09 Correspondence' && n === 'Call notes from Dom.eml'));
   assert.ok(!emlAttachments(out.emlFiles[0].bytes).attachments['Call notes from Dom.eml']);
 });
+
+test('Calculator v1 file: no volume price, special price before fee and import cost, its total stated in the review email (interim)', async () => {
+  const q = base();
+  q.lines = [{ part: 'BOREAS-D90-MX5-B', qty: 150, desc: '' }, { part: 'SUBSONUS-H', qty: 3, desc: '', specialPrice: 1000, approver: 'Mike Cohen' }];
+  Object.assign(q, { feeDefault: 4, feeSetBy: 'Carlos Aguirre' });
+  const out = await buildPackage(q, env);
+  const sheet = await (await JSZip.loadAsync(out.calcXlsx)).file('xl/worksheets/sheet1.xml').async('string');
+  const cell = (r) => (sheet.match(new RegExp(`<c r="${r}"[^>]*>(.*?)</c>`)) || [])[1] || '';
+  assert.match(cell('F21'), /Yes/, 'volume price switched off on a 150-unit line');
+  assert.match(cell('F22'), /Yes/);
+  const c = out.ev.calc;
+  assert.match(cell('G22'), new RegExp(`<v>${Math.round(1000 / (1.143 * 1.04) * 100) / 100}</v>`), 'special price before fee and import cost');
+  const review = out.emails[0].text;
+  if (Math.abs(c.v1Total - c.total) >= 0.005) assert.ok(review.includes(money(c.v1Total)), 'review email gives the Calculator v1 total');
+});
+
+test('Budgetary estimate: the Gate 4 record never calls it a quote and has no Valid until', async () => {
+  const q = { ...base(), docType: 'estimate', deliveryTerm: 'CPT', terms: '', answered: {}, tax: { status: 'confirmed', amount: 100 } };
+  const out = await buildPackage(q, env);
+  assert.ok(out.ev.ready, out.ev.blockers.map((b) => b.text).join('; '));
+  assert.doesNotMatch(out.gate4, /Valid until|Quote number|Quote date|change to the quote/);
+  assert.match(out.gate4, /Budgetary estimate only, not an offer/);
+});
+
+test('Validity beyond 30 days goes to Leadership, whose method is still pending (Policy v2 section 7)', () => {
+  const q = base(); q.rates = { ...q.rates, validityDays: 60 };
+  const ev = evaluate(q);
+  assert.ok([...ev.approvals, ...ev.checks].some((a) => /Leadership/.test(a.who) && /60 days/.test(a.what)));
+  assert.ok(![...ev.approvals, ...ev.checks].some((a) => a.who === 'Finance' && /validity/i.test(a.what)));
+});

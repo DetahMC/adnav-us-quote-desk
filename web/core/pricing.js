@@ -254,17 +254,33 @@ export function calculate(q) {
   const costOfMoney = days > 45 && q.costOfMoneyBy ? round2((subtotal + tax + shippingQuoted) * (comRate || 0) * (days - 30) / 365) : 0;
   const total = round2(subtotal + tax + shippingQuoted + costOfMoney);
 
+  // What Calculator v1 shows for the same inputs (interim, until v7): its duties row is the
+  // 14.3% the quote carries inside each unit price, so its total can differ by rounding cents.
+  const v1Lines = lines.map((l) => {
+    if (!l.entry || l.qty === null || l.unit === null) return 0;
+    const g = v1Special(l, dutyRate);
+    return round2(l.qty * round2((g ?? l.entry.highest) * (1 + l.feePct / 100)));
+  });
+  const v1Sub = round2(v1Lines.reduce((a, b) => a + b, 0));
+  const v1Duties = round2(v1Sub * dutyRate);
+  const v1Com = days > 45 ? round2((v1Sub + v1Duties + tax + shippingQuoted) * (q.costOfMoneyBy ? (comRate || 0) : 0) * (days - 30) / 365) : 0;
+  const v1Total = round2(v1Sub + v1Duties + tax + shippingQuoted + v1Com);
   const anyFee = (defaultFee || 0) > 0 || lines.some((l) => l.lineFeeSet && l.feePct > 0);
   const volumeApplied = lines.some((l) => l.vol !== null && l.special === null);
   const specialApplied = lines.some((l) => l.special !== null);
 
   return {
-    rates, dutyRate, lines, subtotal, duties, dutiesInside, tax, taxConfirmed, taxBase, taxRange, shippingEntered, shippingQuoted,
+    v1Total, rates, dutyRate, lines, subtotal, duties, dutiesInside, tax, taxConfirmed, taxBase, taxRange, shippingEntered, shippingQuoted,
     paymentDays: days, costOfMoney, costOfMoneyRateSet: !!comRate, total,
     anyFee, volumeApplied, specialApplied, over1M: total > 1000000,
     validUntil: q.quoteDate ? addDays(q.quoteDate, rates.validityDays) : '',
     earlierPriceAgeDays: (q.earlierPrice && q.earlierPriceDate && q.quoteDate) ? diffDays(q.quoteDate, q.earlierPriceDate) : null,
   };
+}
+
+/** Calculator v1 column G for a special price: v1 adds the fee and its duties row on top, so it gets the price before both. */
+export function v1Special(l, dutyRate) {
+  return l.special === null ? null : Math.round((l.special / ((1 + dutyRate) * (1 + (l.feePct || 0) / 100))) * 100) / 100;
 }
 
 function round6(n) { return Math.round(n * 1e6) / 1e6; }

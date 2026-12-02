@@ -59,7 +59,7 @@ export function gate4Record(q, ev, version, names) {
   const c = ev.calc;
   const lines = [
     `GATE 4 RECORD: ${q.customer}, ${q.request || quoteRef(q)}`,
-    `Quote number: ${quoteRef(q)}${q.sfQuote ? '' : ' (no Salesforce quote yet)'}    Quote date: ${longDate(q.quoteDate)}    Valid until: ${longDate(c.validUntil)}`,
+    isEstimate(q) ? `Reference: ${quoteRef(q)}${q.sfQuote ? '' : ' (no Salesforce quote yet)'}    Estimate date: ${longDate(q.quoteDate)}    Budgetary estimate only, not an offer` : `Quote number: ${quoteRef(q)}${q.sfQuote ? '' : ' (no Salesforce quote yet)'}    Quote date: ${longDate(q.quoteDate)}    Valid until: ${longDate(c.validUntil)}`,
     `Total: ${money(c.total)}    Package version: ${version}`,
     '',
   ];
@@ -79,7 +79,7 @@ export function gate4Record(q, ev, version, names) {
   if ((ev.checks || []).length) { lines.push('  Within that approval, BD Operations gets or confirms:'); for (const c of ev.checks) lines.push(`    - ${c.what}: ${c.who}${c.have ? ' (named: ' + c.have + ')' : ''}`); }
   lines.push('');
   lines.push(recs.length >= ev.approvals.length ? 'All approvals above were recorded in the US Quote Desk against this exact version. Save the approving emails in this folder.' : 'This record is not evidence of approval until every line above is completed. Save the approving emails in this folder.');
-  lines.push(`Any change to the quote after approval creates a new package version and needs approval again. This record is for version ${version}.`);
+  lines.push(`Any change to the ${docNoun(q)} after approval creates a new package version and needs approval again. This record is for version ${version}.`);
   lines.push('');
   lines.push(`Files: ${names.quoteDocx}, ${names.calc}. After sending, save the exact PDF sent, its attachments, the sent email and the BD Operations approval email here, the same day (Policy v2 section 20).`);
   return lines.join('\n');
@@ -168,7 +168,7 @@ ${emails.slice(1).filter((e) => !/customer/i.test(e)).map((e) => `<p>Also send <
 <h2>4. After approval, the same day</h2>
 <ol><li>Save the approval email in 07 and fill in the Gate 4 record.</li><li>Save the approved Word ${noun} as a PDF (File &gt; Save as &gt; PDF).${est ? ' A budgetary estimate goes without the bank letter.' : ' The bank letter is already in it as Attachment A.'}</li><li>Open <code>Emails/${escH(emails.find((e) => /customer/i.test(e)) || '')}</code>, attach the PDF and send it to the customer.</li><li>Save the PDF, every attachment and the sent email in 07 Gate 4 Record and Submission. Not filed is a violation of the policy.</li></ol>
 <h2>5. Update Salesforce by hand, the same day</h2>
-<ol><li>Each line: set the quantity, and the unit price to the unit price on the ${noun}. If Salesforce applies a quantity price break, raise its price to the ${noun}'s unit price.</li><li>Shipping: add it as a line at ${q.deliveryTerm === 'FCA' ? '$0 (FCA, no shipping line)' : money(c.shippingQuoted)}.</li><li>Sales or use tax: add it as a line at ${money(c.tax)}.</li><li>Total: the quote and the opportunity must both read ${money(c.total)}.</li><li>Reference: the Salesforce quote number is the Reference on the ${noun}${q.sfQuote ? ` (${escH(q.sfQuote)})` : ': create one and reissue with it'}.</li><li>If the ${noun} is revised and sent again, update Salesforce again.</li></ol>
+<ol><li>Each line: set the quantity, and the unit price to the unit price on the ${noun}. If Salesforce applies a quantity price break, raise its price to the ${noun}'s unit price.</li><li>Shipping: add it as a line at ${q.deliveryTerm === 'FCA' ? '$0 (FCA, no shipping line)' : money(c.shippingQuoted)}.</li><li>Sales or use tax: add it as a line at ${money(c.tax)}.</li><li>Total: the Salesforce quote and the opportunity must both read ${money(c.total)}.</li><li>Reference: the Salesforce quote number is the Reference on the ${noun}${q.sfQuote ? ` (${escH(q.sfQuote)})` : ': create one and reissue with it'}.</li><li>If the ${noun} is revised and sent again, update Salesforce again.</li></ol>
 <p>Opportunity name (Policy v2 section 15): <code>${escH(opportunityName(q, c))}</code>. The tag is one of ${escH(tags.join(', '))}; set the lane field to match. Not sure which? Ask BD Operations.</p>
 <h2>Approvals this ${noun} needs</h2><ul>${ev.approvals.map((a) => `<li>${escH(a.what)}: ${escH(a.who)}</li>`).join('')}</ul>${(ev.checks || []).length ? `<p>BD Operations also gets or confirms:</p><ul>${ev.checks.map((a) => `<li>${escH(a.what)}: ${escH(a.who)}</li>`).join('')}</ul>` : ''}
 </body></html>`;

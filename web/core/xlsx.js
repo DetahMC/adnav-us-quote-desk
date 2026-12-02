@@ -2,7 +2,7 @@
 // BD Operations reviews the same workbook they know. Only input cells are
 // written; every formula, list, format and sheet stays as approved. The
 // workbook is flagged to recalculate when opened.
-import { PAYMENT_TERMS, DELIVERY_TERMS } from './pricing.js';
+import { PAYMENT_TERMS, DELIVERY_TERMS, v1Special } from './pricing.js';
 import { stateName } from './model.js';
 
 const S = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
@@ -68,10 +68,11 @@ export function calculatorInputs(q, ev) {
     const r = 21 + i; const l = lines[i];
     qc[`B${r}`] = l ? l.part : null;
     qc[`C${r}`] = l ? l.qty : null;
-    qc[`F${r}`] = l && l.accessory ? 'Yes' : null;
-    // Interim pricing (until Calculator v7): the Desk's special price already has the 14.3% import cost
-    // inside it, while Calculator v1 adds its duties line on top, so v1 gets the price before that cost.
-    qc[`G${r}`] = l && l.special !== null ? Math.round((l.special / (1 + calc.dutyRate)) * 100) / 100 : null;
+    // Policy v2 section 2 withdrew the volume price: "Yes" here is the v1 input that stops it.
+    qc[`F${r}`] = l ? 'Yes' : null;
+    // Interim pricing (until Calculator v7): the Desk's special price is the final unit price, while
+    // Calculator v1 adds the fee and its duties line on top, so v1 gets the price before both.
+    qc[`G${r}`] = l ? v1Special(l, calc.dutyRate) : null;
     qc[`H${r}`] = l ? l.approver || null : null;
     qc[`I${r}`] = l && l.lineFeeSet ? l.feePct / 100 : null;
   }

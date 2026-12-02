@@ -150,7 +150,7 @@ export function reviewEmail(q, ev, ctx) {
     c.costOfMoney > 0 ? `  Cost of money: ${money(c.costOfMoney)}` : null,
     `  Total: ${money(c.total)}`,
     ...(ctx.scenarios || []).map((x) => `  At ${x.qty} of each: subtotal ${money(x.calc.subtotal)}, tax ${money(x.calc.tax)}, shipping ${money(x.calc.shippingQuoted)}, total ${money(x.calc.total)}`),
-    `  Unit prices: interim, until Calculator v7 is released: the one-unit list price from Calculator v1 with the duty and tariff (${pct(c.dutyRate)}) inside it, about ${money(c.dutiesInside)} on this ${noun}. No duties line.`,
+    `  Unit prices: interim, until Calculator v7 is released: the one-unit list price from Calculator v1 with the duty and tariff (${pct(c.dutyRate)}) inside it, about ${money(c.dutiesInside)} on this ${noun}. No duties line. The attached Calculator v1 still shows that cost as its own Duties and tariffs row${Math.abs(c.v1Total - c.total) >= 0.005 ? `, so its total (${money(c.v1Total)}) differs from the ${noun} total by ${money(Math.abs(c.v1Total - c.total))} of rounding. The ${noun} figures are the ones to approve` : ''}.`,
     '',
     `Gate path: quick-turn ${noun}. Gates 1 to 3 waived; Gate 4 sign-off still applies.`,
     '',

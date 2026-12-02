@@ -154,11 +154,11 @@ export function evaluate(q0) {
   }
   if (q.earlierPrice) {
     if (!q.earlierPriceDate) blockers.push({ field: 'earlierPriceDate', text: 'Date of the earlier price' });
-    approvals.push({ who: `${DISCOUNT_APPROVER}, through BD Operations`, what: `Honoring an earlier price${q.earlierPriceDate ? ' from ' + q.earlierPriceDate : ''}. A price below today's unit price is a discount; without his approval, quote today's price` });
+    approvals.push({ who: `${DISCOUNT_APPROVER}, through BD Operations`, what: `Honoring an earlier price${q.earlierPriceDate ? ' from ' + q.earlierPriceDate : ''}. A price below today's unit price is a discount; without his approval, use today's price` });
   }
   const feeSet = calc.anyFee;
   if (feeSet && !q.feeSetBy) blockers.push({ field: 'feeSetBy', text: `Who set the fee (${FEE_SETTERS.slice(0, 3).join(', ')}, or Troy Spier if delegated)?` });
-  if (feeSet) approvals.push({ who: q.feeSetBy || FEE_SETTERS.slice(0, 3).join(', '), what: 'Fee set on this quote (inside the unit price, never shown)', have: q.feeSetBy });
+  if (feeSet) approvals.push({ who: q.feeSetBy || FEE_SETTERS.slice(0, 3).join(', '), what: `Fee set on this ${doc} (inside the unit price, never shown)`, have: q.feeSetBy });
   for (const l of calc.lines) if (l.special !== null) approvals.push({ who: `${DISCOUNT_APPROVER}, through BD Operations`, what: `Special price ${money(l.special)} for ${l.part} (today's unit price ${money(l.start)})`, have: l.approver });
   const tx = q.tax || {};
   if (tx.status === 'calculated' && tx.azSingleItem) info.push(`Arizona single item rule applied: ${tx.azSingleItem.city} city tax of ${(tx.azSingleItem.cityRate * 100).toFixed(2)}% on the first ${money(tx.azSingleItem.over)} of each item and ${(tx.azSingleItem.overRate * 100).toFixed(2)}% on the rest (Arizona DOR remote seller rate table).`);
@@ -171,7 +171,7 @@ export function evaluate(q0) {
   else if (tx.status === 'exempt') info.push(`No sales tax line: ${q.customer || 'the customer'} sent its exemption certificate${tx.note ? ' (' + tx.note + ')' : ''}. File it in folder 03 and send a copy to Elizabeth Gomez and Troy Spier (Policy v2 section 6).`);
   else if (tx.status === 'not-collected') info.push(`No sales tax line: ${tx.note || 'Advanced Navigation Corp. does not collect sales tax in the ship-to state'}.`);
   else if (tx.status === 'unresolved' && q.shipTo && q.shipTo.state) blockers.push({ field: 'tax', text: tx.pending ? 'Sales tax: still looking up the rate' : `Sales tax rate not found${tx.note ? ' (' + tx.note + ')' : ''}: ask Finance for the rate for the ship-to ZIP code and enter it (Policy v2 section 6)` });
-  if (!est && (Number(q.rates && q.rates.validityDays) || 30) > 30) approvals.push({ who: 'Finance', what: `Price validity of ${q.rates.validityDays} days (longer than the standard 30)` });
+  if (!est && (Number(q.rates && q.rates.validityDays) || 30) > 30) approvals.push({ who: 'Leadership, through BD Operations', what: `Price validity of ${q.rates.validityDays} days (longer than the standard 30). The price must allow for the cost of holding it that long, and the method is still pending from Leadership (Policy v2 section 7)` });
   if (!est && q.terms === 'agreed' && !q.agreedTerms) blockers.push({ field: 'agreedTerms', text: 'Name, revision and date of the agreed terms (Leah Hess confirms)' });
   if (!est && q.terms === 'customer') {
     // Template Option 3 placeholder "[customer terms, revision and date]": filled from their document, never made up.

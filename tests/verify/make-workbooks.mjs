@@ -15,8 +15,8 @@ const scenarios = [
   { id: 'qty1-cpt', qty: () => 1, q: { deliveryTerm: 'CPT', shipping: { status: 'confirmed', amount: 125.5 } } },
   { id: 'qty100-fca', qty: () => 100, q: { deliveryTerm: 'FCA' } },
   { id: 'qty99-dap-tax', qty: () => 99, q: { deliveryTerm: 'DAP', shipping: { status: 'confirmed', amount: 410.37 }, tax: { status: 'confirmed', amount: 1234.56 } } },
-  { id: 'qty250-fee-net60', qty: (i) => 250 + i, q: { feeDefault: 7.5, feeSetBy: 'Carlos Aguirre', paymentTerms: 'Net 60', paymentApprover: 'Troy Spier', rates: { costOfMoneyRate: 0.08 }, shipping: { status: 'confirmed', amount: 99 } } },
-  { id: 'mixed-special-linefee-dutyfree-net90', qty: (i) => (i % 3 === 0 ? 150 : 3), line: (i, p) => (i % 4 === 1 ? { specialPrice: 50, approver: 'Mike Cohen' } : i % 4 === 2 ? { fee: 12 } : {}), q: { dutyFree: true, paymentTerms: 'Net 90', paymentApprover: 'Ted Evans', rates: { costOfMoneyRate: 0.1 }, feeDefault: 3, feeSetBy: 'Ted Evans', shipping: { status: 'confirmed', amount: 77.77 } } },
+  { id: 'qty250-fee-net60', qty: (i) => 250 + i, q: { feeDefault: 7.5, feeSetBy: 'Carlos Aguirre', paymentTerms: 'Net 60', paymentApprover: 'Troy Spier', costOfMoneyBy: 'Troy Spier', rates: { costOfMoneyRate: 0.08 }, shipping: { status: 'confirmed', amount: 99 } } },
+  { id: 'mixed-special-linefee-dutyfree-net90', qty: (i) => (i % 3 === 0 ? 150 : 3), line: (i, p) => (i % 4 === 1 ? { specialPrice: 50, approver: 'Mike Cohen' } : i % 4 === 2 ? { fee: 12 } : {}), q: { paymentTerms: 'Net 90', paymentApprover: 'Troy Spier', costOfMoneyBy: 'Mike Cohen', rates: { costOfMoneyRate: 0.1 }, feeDefault: 3, feeSetBy: 'Ted Evans', shipping: { status: 'confirmed', amount: 77.77 } } },
 ];
 const expected = {};
 for (const sc of scenarios) {
@@ -30,7 +30,7 @@ for (const sc of scenarios) {
     const name = `${sc.id}-${String(b / 15).padStart(2, '0')}.xlsx`;
     fs.writeFileSync(`${outDir}/${name}`, await buildCalculatorXlsx(env.calcTemplate, q, ev, env));
     const c = ev.calc;
-    expected[name] = { lines: c.lines.map((l) => ({ part: l.part, unit: l.unit, ext: l.ext, ok: l.ok, check: l.check })), K37: c.subtotal, K38: c.duties, K39: c.tax, K41: c.shippingQuoted, K42: c.costOfMoney, K43: c.total, K44: c.totalDutyFree };
+    expected[name] = { dutyRate: c.dutyRate, lines: c.lines.map((l) => ({ part: l.part, qty: l.qty, unit: l.unit, ext: l.ext, ok: l.ok, check: l.check, feePct: l.feePct, special: l.special })), subtotal: c.subtotal, tax: c.tax, shipping: c.shippingQuoted, costOfMoney: c.costOfMoney, total: c.total, v1Total: c.v1Total };
   }
 }
 fs.writeFileSync(`${outDir}/expected.json`, JSON.stringify(expected, null, 1));
