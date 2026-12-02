@@ -122,6 +122,7 @@ test('Customer terms, prototype, flowdowns: renumbered sections, terms check in 
   assert.match(t, /^4\. Exceptions to customer terms/m);
   assert.match(t, /\(a\) 12 Liability\. Requested change: Cap at order value\. Reason: Commercial item\./);
   assert.match(t, /^5\. Special terms for prototype units/m);
+  assert.match(t, /Chimera Air Release 2: Section 5\./, 'commercial-item row names the prototype product and refers to Section 5, nothing more');
   assert.match(t, /^6\. Prime contract flowdowns/m);
   assert.match(t, /FAR 52\.204-21 noted\./);
   assert.match(t, /^7\. Contacts/m);

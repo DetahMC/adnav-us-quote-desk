@@ -250,7 +250,7 @@ function fillDetails(detailTbl, q, calc, est, secRef) {
     } else if (key === 'CAGE code') resolveRed(v, () => (q.uei ? `Unique Entity ID (SAM.gov) ${q.uei}.` : undefined));
     else if (key === 'Country of origin') resolveRed(v, (t) => (t === '[Product]' ? listJoin(products) || 'All products' : undefined));
     else if (key === 'Commercial Item Determination' && q.dealType === 'commercial') { remove(tr); continue; } // FAR 2.101 is government-contract wording (deck slide 11)
-    else if (key === 'Commercial Item Determination') resolveRed(v, () => (!est && q.prototype ? `The ${q.prototypeProduct} prototype units are not commercial products; ${secRef(5)} applies to them.` : undefined));
+    else if (key === 'Commercial Item Determination') resolveRed(v, () => (!est && q.prototype ? `${q.prototypeProduct}: ${secRef(5)}.` : undefined));
     else if (key === 'Pricing') {
       resolveRed(v, () => undefined);
       if (calc.specialApplied) for (const r of runs(v)) if (text(r).includes('No volume discount or special pricing applies.')) setText(r, text(r).replace(' No volume discount or special pricing applies.', '').replace('No volume discount or special pricing applies.', ''));
