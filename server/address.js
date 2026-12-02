@@ -96,7 +96,7 @@ async function photon(text) {
 
 // Google Places Autocomplete (New). Only the typed text and the bias state go to Google.
 const GOOGLE_STATE_CENTER = { AL: [32.8, -86.8], AK: [61.4, -150.0], AZ: [33.7, -111.9], AR: [34.8, -92.3], CA: [36.8, -119.4], CO: [39.6, -105.0], CT: [41.6, -72.7], DE: [39.2, -75.5], DC: [38.9, -77.0], FL: [28.1, -81.6], GA: [33.6, -84.0], HI: [21.3, -157.8], ID: [43.6, -116.2], IL: [41.5, -88.5], IN: [39.8, -86.2], IA: [41.7, -93.1], KS: [38.5, -97.0], KY: [38.0, -85.0], LA: [30.6, -91.4], ME: [44.1, -70.0], MD: [39.1, -76.8], MA: [42.3, -71.5], MI: [42.7, -84.0], MN: [45.0, -93.5], MS: [32.3, -89.6], MO: [38.5, -92.3], MT: [46.0, -110.5], NE: [41.2, -96.8], NV: [36.6, -115.5], NH: [43.0, -71.5], NJ: [40.3, -74.5], NM: [35.1, -106.4], NY: [41.4, -74.3], NC: [35.6, -79.4], ND: [46.9, -97.8], OH: [40.2, -82.8], OK: [35.6, -97.3], OR: [44.6, -122.6], PA: [40.4, -76.6], RI: [41.7, -71.5], SC: [34.0, -81.0], SD: [43.9, -97.6], TN: [35.9, -86.4], TX: [31.0, -97.5], UT: [40.5, -111.9], VT: [44.1, -72.7], VA: [37.8, -77.6], WA: [47.4, -121.8], WV: [38.5, -81.0], WI: [43.6, -89.0], WY: [42.0, -106.5], PR: [18.2, -66.4] };
-async function google(text, key, states, session) {
+async function google(text, key, states, session, names = false) {
   const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 5000);
   try {
     const body = { input: text, includedRegionCodes: ['us', 'pr'], languageCode: 'en', ...(session ? { sessionToken: session } : {}) };
@@ -108,10 +108,13 @@ async function google(text, key, states, session) {
     for (const x of d.suggestions || []) {
       const p = x.placePrediction; if (!p?.placeId) continue;
       const main = p.structuredFormat?.mainText?.text || String(p.text?.text || '').split(',')[0];
-      const rest = String(p.structuredFormat?.secondaryText?.text || '').split(',').map((v) => v.trim());
+      // "Kemp, TX, USA" or, for a business, "A Avenue, Long Beach, MS, USA": the town and state are last.
+      const parts = String(p.structuredFormat?.secondaryText?.text || '').split(',').map((v) => v.trim()).filter((v) => v && !/^(USA|United States|Puerto Rico)$/i.test(v));
+      const rest = parts.length >= 2 ? parts.slice(-2) : [parts[0] || '', ''];
+      const stTok = (rest[1] || '').split(/\s+/)[0]; const stCode = (CODES.has(stTok) ? stTok : STATES[rest[1]] || '').toUpperCase();
+      if (names) { if (CODES.has(stCode)) list.push({ label: main, city: rest[0] || '', state: stCode, placeId: p.placeId }); continue; }
       const m = String(main).match(/^(\d+[A-Za-z]?(?:-\d+)?)\s+(.+)$/); if (!m) continue;
-      const stTok = (rest[1] || '').split(/\s+/)[0];
-      list.push({ num: m[1], streetName: m[2], city: rest[0] || '', state: (CODES.has(stTok) ? stTok : STATES[rest[1]] || '').toUpperCase(), zip: '', placeId: p.placeId });
+      list.push({ num: m[1], streetName: m[2], city: rest[0] || '', state: stCode, zip: '', placeId: p.placeId });
     }
     return { list };
   } catch { return { failed: 'unreachable', list: [] }; } finally { clearTimeout(t); }
@@ -128,30 +131,51 @@ export async function placeDetails(id, session) {
     const out = { street, city: get('locality') || get('sublocality') || get('postal_town') || get('neighborhood') || get('administrative_area_level_3'), state: get('administrative_area_level_1', true) || (get('country', true) === 'PR' ? 'PR' : ''), zip: get('postal_code', true) };
     if (!out.street || !out.zip) return { error: 'Google has no street address for that place' };
     const c = (await census(`${out.street}, ${out.city}, ${out.state} ${out.zip}`))[0];
-    return c && c.state === out.state && sameNumber(parseTyped(c.street)?.num, parseTyped(out.street)?.num) ? { ...c, census: true } : { ...out, census: false };
+    const mine = parseTyped(out.street); const theirs = parseTyped(c?.street);
+    const same = c && c.state === out.state && mine && theirs && sameNumber(theirs.num, mine.num) && streetContinues(mine.words, theirs.words.join(' ')) && streetContinues(theirs.words, mine.words.join(' '));
+    return same ? { ...c, census: true } : { ...out, census: false };
   } catch { return { error: 'Google could not be reached' }; } finally { clearTimeout(t); }
 }
 
-// The salesperson's own state, from their internet address (Geoverio IP Lookup, same key), so homes
-// and customers near them come first, the way a maps search box does. Remembered for a day per address.
+// The salesperson's own state, from their internet address, so homes and customers near them come
+// first, the way a maps search box does. GeoJS (free, no key) answers; Geoverio IP Lookup (same key
+// as the tax check) is asked only if GeoJS does not. Remembered for a day per address.
 const ipStates = new Map();
+const toCode = (g) => { g = String(g || '').trim(); return CODES.has(g.toUpperCase()) ? g.toUpperCase() : STATES[g] || ''; };
+async function timed(url, opts = {}, ms = 3000) {
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), ms);
+  try { const r = await fetch(url, { ...opts, signal: ctl.signal }); return r.ok ? await r.json() : null; } catch { return null; } finally { clearTimeout(t); }
+}
 export async function stateOfIp(ip) {
-  const key = process.env.GEOVERIO_API_KEY; ip = String(ip || '').trim();
-  if (!key || !ip || /^(127\.|10\.|192\.168\.|::1|fc|fd)/i.test(ip)) return '';
+  ip = String(ip || '').trim().replace(/^::ffff:/, '');
+  if (!/^[\d.]+$|^[\da-f:]+$/i.test(ip) || /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|::1$|f[cd])/i.test(ip)) return '';
   const hit = ipStates.get(ip); if (hit && Date.now() - hit.at < 864e5) return hit.state;
   let state = '';
-  try {
-    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 3000);
-    const r = await fetch(`https://ip.geoverio.com/v1/ip/${encodeURIComponent(ip)}?fields=location`, { signal: ctl.signal, headers: { Authorization: `Bearer ${key}`, Accept: 'application/json' } }).finally(() => clearTimeout(t));
-    if (r.ok) { const l = (await r.json()).location || {}; if (l.country === 'US') { const g = String(l.region || '').trim(); state = CODES.has(g.toUpperCase()) ? g.toUpperCase() : STATES[g] || ''; } }
-  } catch { /* no bias */ }
+  const g = await timed(`https://get.geojs.io/v1/ip/geo/${encodeURIComponent(ip)}.json`, { headers: { Accept: 'application/json' } });
+  if (g && g.country_code === 'US') state = toCode(g.region);
+  if (!state && process.env.GEOVERIO_API_KEY) {
+    const d = await timed(`https://ip.geoverio.com/v1/ip/${encodeURIComponent(ip)}?fields=location`, { headers: { Authorization: `Bearer ${process.env.GEOVERIO_API_KEY}`, Accept: 'application/json' } });
+    const l = d?.location || {}; if (l.country === 'US') state = toCode(l.region);
+  }
   ipStates.set(ip, { state, at: Date.now() }); if (ipStates.size > 2000) ipStates.delete(ipStates.keys().next().value);
   return state;
 }
 
 const cache = new Map();
 export async function suggestAddress({ q, city = '', state = '', zip = '', near = '', session = '' }, { fetchers } = {}) {
-  const typed = parseTyped(q); if (!typed || !typed.words.length || typed.words.join('').length < 2) return { suggestions: [] }; // a house number and part of a street
+  const typed = parseTyped(q);
+  // No house number yet ("Leidos Long Beach", "Oak Hill Dr Kemp"): only Google can search by name.
+  // Its places are listed as Google gives them; picking one fills the address (placeDetails).
+  if (!typed) {
+    const words = String(q || '').trim().replace(/\s+/g, ' ').slice(0, 200);
+    if (words.replace(/\s/g, '').length < 4 || !process.env.GOOGLE_MAPS_API_KEY) return { suggestions: [] };
+    const nk = ['name', words, state, near].join('|'); if (cache.has(nk)) return cache.get(nk);
+    const found = await (fetchers?.googleNames || ((t) => google(t, process.env.GOOGLE_MAPS_API_KEY, [near, state].map((x) => String(x || '').toUpperCase()).filter((x) => CODES.has(x)), session, true)))(words);
+    if (found.failed) return { suggestions: [] };
+    const res = { suggestions: found.list.filter((p) => CODES.has(p.state)).slice(0, 5).map((p) => ({ street: p.label, city: p.city, state: p.state, zip: '', placeId: p.placeId })), source: 'google' };
+    cache.set(nk, res); return res;
+  }
+  if (!typed.words.length || typed.words.join('').length < 2) return { suggestions: [] }; // a house number and part of a street
   // Only what is typed in the street box is searched. City, state and ZIP already on the quote may
   // belong to an earlier address, so they only put matching places first; they never hide others.
   const text = String(q || '').trim().replace(/\s+/g, ' ').slice(0, 200);
@@ -167,7 +191,7 @@ export async function suggestAddress({ q, city = '', state = '', zip = '', near 
     const ok = runs.filter((x) => !x.failed); return ok.length ? { list: ok.flatMap((x) => x.list) } : runs[0];
   };
   const chain = [
-    process.env.GOOGLE_MAPS_API_KEY && ['google', (t) => google(t, process.env.GOOGLE_MAPS_API_KEY, bias, session)],
+    process.env.GOOGLE_MAPS_API_KEY && ['google', (t) => google(t, process.env.GOOGLE_MAPS_API_KEY, [me, st].filter((x) => CODES.has(x)), session)],
     process.env.GEOVERIO_API_KEY && ['geoverio', gv],
     process.env.GEOAPIFY_API_KEY && ['geoapify', (t) => geoapify(t, process.env.GEOAPIFY_API_KEY)],
     ['photon', photon],
@@ -210,6 +234,7 @@ export async function suggestAddress({ q, city = '', state = '', zip = '', near 
     // then with the town alone, and take the Census Bureau's town and ZIP when it finds that building.
     if (!sameBuilding(c, s) && s.zip) c = (await check(`${s.street}, ${s.state} ${s.zip}`))[0];
     if (!sameBuilding(c, s) && s.city) c = (await check(`${s.street}, ${s.city}, ${s.state}`))[0];
+    if (!sameBuilding(c, s)) { const only = await check(`${s.street}, ${s.state}`); if (only.length === 1) c = only[0]; } // one such building in the state
     if (sameBuilding(c, s)) return { street: c.street, city: c.city, state: c.state, zip: c.zip, census: true };
     return s.mustCheck ? null : { street: s.street, city: s.city, state: s.state, zip: s.zip, census: false };
   }));
