@@ -409,8 +409,10 @@ function suggestSoon(pre) {
   clearTimeout(suggTimer);
   const box = document.getElementById('sugg-' + pre); if (!box || !SERVER.ok) return;
   const a = Q[pre]; const line = String((a.street || [])[0] || '').trim();
-  // A house number and at least two letters of the street, counting a direction ("4369 E A").
-  if (!/^\d+\w*\s+\S(?:.*\S)?$/.test(line) || line.replace(/^\d+\w*\s+/, '').replace(/\s/g, '').length < 2) { closeSugg(pre); return; }
+  // A house number and at least two letters of the street, counting a direction ("4369 E A"),
+  // or at least four letters of a place name ("Leid", searched by Google only).
+  const hasNum = /^\d+\w*\s+\S/.test(line);
+  if (hasNum ? line.replace(/^\d+\w*\s+/, '').replace(/\s/g, '').length < 2 : /^\d/.test(line) || line.replace(/\s/g, '').length < 4) { closeSugg(pre); return; }
   if (!SUGG_SESSION[pre]) SUGG_SESSION[pre] = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random()).replace(/[^\w-]/g, '');
   const qs = new URLSearchParams({ q: line, city: a.city || '', state: a.state || '', zip: a.zip || '' }).toString();
   const show = (r) => {
@@ -426,7 +428,7 @@ function suggestSoon(pre) {
       if (seq !== suggSeq || document.activeElement?.dataset?.path !== pre + '.street') return;
       show(r);
     } catch { if (seq === suggSeq) closeSugg(pre); }
-  }, 250);
+  }, 150);
 }
 // Arrow keys move through the list, Enter picks, Escape closes. Without an open list the keys work as usual.
 function onSuggKey(e) {
