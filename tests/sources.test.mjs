@@ -455,3 +455,10 @@ test('[Sources] The wording these rules rest on is still in the current source d
     for (const s of list) assert.ok(txt.includes(norm(s)), `${doc}: "${s}" is no longer in the document`);
   }
 });
+test('[Calculator v9] Part numbers come only from Calculator v9: an end-of-life part cannot be quoted', () => {
+  for (const eol of ['BOREAS-A70-EK', 'BOREAS-A90-EK', 'BOREAS-D70-EK', 'BOREAS-D90-EK', 'BOREAS-D90']) {
+    assert.equal(priceEntry(eol), null, eol);
+    const ev = evaluate(quote({ lines: [{ part: eol, qty: 1 }] }));
+    assert.ok(!ev.ready && ev.blockers.some((b) => /Not on the price list/.test(b.text)), eol);
+  }
+});

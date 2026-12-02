@@ -728,7 +728,7 @@ function lineNote(l) {
   if (!l.entry) {
     const P = String(l.part || '').toUpperCase();
     const near = nearParts(P);
-    return `<div class="line-note"><span class="bad">${esc(l.part)} is not on the FY27 price list.${near.length ? ' Did they mean:' : ' Check the part number, or ask Carlos for a price.'}</span>${near.map((x) => ` <button class="btn small" data-action="use-part" data-from="${esc(l.part)}" data-part="${esc(x)}">${esc(x)}</button>`).join('')}</div>`;
+    return `<div class="line-note"><span class="bad">${esc(l.part)} is not in the US Quote Price Calculator v9, so it cannot be quoted (it may be end of life).${near.length ? ' Current parts close to it:' : ' Check the part number, or ask Carlos.'}</span>${near.map((x) => ` <button class="btn small" data-action="use-part" data-from="${esc(l.part)}" data-part="${esc(x)}">${esc(x)}</button>`).join('')}</div>`;
   }
   const bits = [];
   if (l.special !== null) bits.push(`<span class="${l.ok ? 'ok' : 'bad'}">Special price ${money(l.special)}${l.approver ? ', approved by ' + esc(l.approver) : ''}.</span>`);
