@@ -23,6 +23,9 @@ const GH_PATH = process.env.GITHUB_CONFIG_PATH || 'config/shared-settings.json';
 const gh = () => (process.env.GITHUB_TOKEN && process.env.GITHUB_REPO ? { token: process.env.GITHUB_TOKEN, repo: process.env.GITHUB_REPO, branch: process.env.GITHUB_BRANCH || 'main' } : null);
 
 let state = null; // {data, sha, loadedAt, backend}
+// Automated checks send X-Quote-Desk-Test: 1 and get a throwaway copy, so a test run against the live
+// site can never change the real owners, customers or settings (2 Dec: a live check overwrote Sean's list).
+let sandbox = null;
 let saving = Promise.resolve();
 
 async function ghRequest(method, body) {
@@ -35,7 +38,8 @@ async function ghRequest(method, body) {
 
 export function backend() { return gh() ? 'github' : 'file'; }
 
-export async function loadConfig(force = false) {
+export async function loadConfig(force = false, test = false) {
+  if (test) { if (!sandbox) sandbox = JSON.parse(JSON.stringify(await loadConfig(force))); return sandbox; }
   if (state && !force && Date.now() - state.loadedAt < 60e3) return state.data;
   if (gh()) {
     try {
@@ -53,7 +57,14 @@ export async function loadConfig(force = false) {
 }
 
 /** Replace one section (owners, company, tax, shipping, packaging, rates, customers). */
-export function saveSection(name, value, who = 'someone', at = '') {
+export function saveSection(name, value, who = 'someone', at = '', test = false) {
+  if (test) {
+    return loadConfig(false, true).then((cur) => {
+      const next = typeof value === 'function' ? value(cur[name]) : value;
+      sandbox = { ...cur, [name]: next, _updated: { ...(cur._updated || {}), [name]: { at: at || new Date().toISOString(), by: who } } };
+      return sandbox;
+    });
+  }
   const job = saving.then(async () => {
     await loadConfig(true);
     const next = typeof value === 'function' ? value(state.data[name]) : value;
