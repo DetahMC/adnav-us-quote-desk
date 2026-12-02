@@ -697,3 +697,11 @@ body {
 .start.drop.over { border-color: var(--teal); background: #f1fbf9; }
 .step > .note { box-shadow: var(--sh); }
 ::selection { background: rgba(0, 184, 161, .25); }
+
+/* Softer cards (Sean, 2 Dec: pure white was harsh on the navy). */
+:root { --card: #e8edf3; --tint: #dde4ec; --field: #f7f9fb; --line: #cdd6e0; --line-2: #d9e0e8; }
+.deal, .choice, .service, .appr, .tag, .start, .start.drop, .recent-row, .empty { background: #f1f4f8; }
+.deal.on, .choice.on, .service.on { background: #fbfcfd; }
+.task.later:not(.open) { background: #d5dde6; }
+.stepper li.current a { background: #f6f8fb; }
+button.choice { text-align: left; padding-left: 16px; font: inherit; color: inherit; }

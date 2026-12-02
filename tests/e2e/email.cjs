@@ -37,7 +37,7 @@ const { chromium } = require('playwright'); const settleTax = require('./tax-hel
   await go('delivery');
   if (await page.$('label.choice.on input[data-path="deliveryTerm"]')) errors.push('a delivery term was picked for the salesperson');
   // DAP is outside the standard terms (Policy v2 section 5): their document is named, and Beth Barrett gives the freight figure.
-  await page.click('details.breakdown:has(input[value="DAP"]) > summary'); await page.waitForTimeout(300);
+  if (!(await page.$('input[data-path="deliveryTerm"][value="DAP"]'))) { await page.click('[data-action="delivery-more"]'); await page.waitForTimeout(400); }
   await page.click('label.choice:has(input[data-path="deliveryTerm"][value="DAP"])'); await page.waitForTimeout(800);
   { const t = await page.$eval('#step', (e) => e.innerText); if (!/Beth Barrett/.test(t)) errors.push('DAP did not ask for Beth Barrett\'s figure'); }
   await page.fill('[data-path="deliveryDoc"]', 'Orbital Test Co PO terms, clause 6'); await page.evaluate(() => document.activeElement.blur()); await page.waitForTimeout(600);

@@ -18,6 +18,10 @@ import { fedexRates, fedexLive } from './fedex.js';
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const DATA = JSON.parse(fs.readFileSync(path.join(DIR, 'data/fedex-data.json'), 'utf8'));
 
+// FedEx rates our ground shipments as home deliveries so the quote never charges
+// less than FedEx's published rate for the address; it is still FedEx's ground
+// network. Most go to businesses, so the screen calls it FedEx Ground.
+export function serviceTitle(id, name) { return id === 'GROUND_HOME_DELIVERY' || id === 'FEDEX_GROUND' ? 'FedEx Ground' : name; }
 export const SOURCES = {
   rates: 'https://www.fedex.com/content/dam/fedex/us-united-states/services/FedEx_Standard_List_Rates_2026.xlsx',
   zones: 'https://www.fedex.com/ratetools/documents2/35600-35899.pdf',
@@ -123,7 +127,7 @@ export async function freightQuote(input) {
         // The quote charges FedEx's own published (list) rate for the service, as FedEx returns it
         // for these boxes. Our account pays less; the difference covers handling and is never
         // a surprise to the customer (Sean, 30 Nov: a little pricier but honest).
-        const services = live.rates.filter((r) => wanted.includes(r.service) && r.listAmount).map((r) => ({ id: r.service, name: r.serviceName, amount: usd(r.listAmount), accountAmount: usd(r.amount), base: usd(r.base), listAmount: r.listAmount, transit: r.transit || (r.zone ? `zone ${r.zone}` : ''), surcharges: r.surcharges.filter((x) => x.amount) }));
+        const services = live.rates.filter((r) => wanted.includes(r.service) && r.listAmount).map((r) => ({ id: r.service, name: serviceTitle(r.service, r.serviceName), amount: usd(r.listAmount), accountAmount: usd(r.amount), base: usd(r.base), listAmount: r.listAmount, transit: r.transit || (r.zone ? `zone ${r.zone}` : ''), surcharges: r.surcharges.filter((x) => x.amount) }));
         const rec = services.find((s) => /GROUND/.test(s.id)) || services[0];
         if (services.length) return { ok: true, mode: 'account', label: 'FedEx published rate (from FedEx for these boxes)', services, recommended: rec?.id, packages: pk, cartons, notes, missing: [], sources: { rates: 'FedEx Rate API, Advanced Navigation Corp. account' } };
       }
@@ -159,7 +163,7 @@ export async function freightQuote(input) {
     if (declared) add(`Declared value (${'$' + Number(input.declaredValue).toLocaleString('en-US')})`, declared);
     const amount = usd(base + sur.reduce((s, x) => s + x.amount, 0));
     const id = express ? 'FEDEX_2_DAY' : residential ? 'GROUND_HOME_DELIVERY' : 'FEDEX_GROUND';
-    return { id, name: express ? 'FedEx 2Day' : residential ? 'FedEx Home Delivery' : 'FedEx Ground', amount, base, surcharges: sur, transit: express ? '2 business days' : `about ${GROUND_DAYS[zone]} business day${GROUND_DAYS[zone] > 1 ? 's' : ''} (zone ${zone})` };
+    return { id, name: express ? 'FedEx 2Day' : serviceTitle(residential ? 'GROUND_HOME_DELIVERY' : 'FEDEX_GROUND'), amount, base, surcharges: sur, transit: express ? '2 business days' : `about ${GROUND_DAYS[zone]} business day${GROUND_DAYS[zone] > 1 ? 's' : ''} (zone ${zone})` };
   };
   const services = [service(false), service(true)];
   notes.push(`Published FedEx list rate for ${cartons} box${cartons === 1 ? '' : 'es'} from Huntsville (35824) to ${zip}, zone ${zone}, ship date ${day}. Rated as a home delivery.`);
