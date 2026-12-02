@@ -169,7 +169,6 @@ export function complianceMatrix(q, ev) {
   for (const l of ev.calc.lines) rows.push([`Supply ${l.qty} x ${l.part}${l.desc ? ' (' + l.desc + ')' : ''}`, q.request || 'Request', 'Comply', `${money(l.unit)} each`]);
   rows.push([`Delivery: ${q.deliveryTerm}`, 'Request', 'Comply', '']);
   rows.push([`Payment: ${paymentLabel(q.paymentTerms)}`, 'Request', 'Comply', '']);
-  if (q.leadTime) rows.push(['Lead time', 'Request', 'Comply', q.leadTime]);
   if (q.dpas) rows.push([`DPAS rating ${q.dpas}`, 'Request', 'Comply', '']);
   const clauses = [...new Set(String(q.flowdowns || '').match(/(?:FAR|DFARS)?\s*(?:52\.\d{3}-\d{1,4}|252\.\d{3}-\d{4})/g) || [])].map((x) => x.trim());
   for (const cl of clauses) rows.push([cl, 'Flowdowns', '', /252\.225-7013/.test(cl) ? 'Duty-free entry' : '']);

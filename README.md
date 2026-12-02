@@ -12,7 +12,7 @@ Worked out automatically:
 - **The customer's email** (`web/core/intake.js`): customer, contact and signature phone, ship-to and bill-to, price-list parts and quantities (with "did you mean" for unknown parts), their RFQ number, the answer-by date, DAP or FCA hints, FAR/DFARS flowdowns, DFARS 252.225-7013 duty-free entry, their own terms, a signed-acceptance request and tax-exemption mentions. A Salesforce quote number is not needed: the customer's reference (or a desk number) is used until one exists, and the review email says so.
 
 - **Address suggestions** while typing a Ship to or Bill to street (`server/address.js`), like a maps search box: arrow keys and Enter, or a click, fill street, city, state and ZIP. Suggestions come from Google Places when `GOOGLE_MAPS_API_KEY` is set (ZIP fetched once when a suggestion is picked), otherwise from Geoverio Address Autocomplete (the same `GEOVERIO_API_KEY` as the tax cross-check, free tier 10,000 requests a month), then Geoapify if `GEOAPIFY_API_KEY` is set, then Photon (OpenStreetMap, no key) when the others are busy, unset or know nothing on that street. Places in the quote's state and in the salesperson's own state (from their internet address) come first. Each one is checked with the US Census Bureau geocoder, the same match the sales tax lookup uses, and only the house number and street that were typed are ever offered.
-- **Sales tax** in every state from the ship-to address (`server/tax.js`): US Census geocoder (checks the address and the ZIP), California CDTFA and Washington DOR address lookups, Pennsylvania, Florida and New York City local rates, OpenTaxRate, the Streamlined Sales Tax ZIP tables, then the state rate. Only street, city, state and ZIP are sent. Whether the company collects tax, whether duties and shipping are taxed, and customer exemptions are separate settings and questions. If no rate can be found, the quote uses the standard "tax added at invoice" wording; it never assumes zero. OpenTaxRate allows about 10 lookups a minute per server without a key; the desk queues lookups, waits out a busy answer and re-checks by itself. An `OPENTAXRATE_KEY` from opentaxrate.com raises that limit.
+- **Sales tax** in every state from the ship-to address (`server/tax.js`): the law itself (no-tax and one-rate states), the states' own address lookups and tables (California CDTFA, Washington DOR, Florida, Pennsylvania, New York Pub 718, South Carolina, Virginia, Arizona, New Mexico, Illinois, Texas, Alabama, Missouri, Colorado, Alaska), the Streamlined Sales Tax rate and boundary files, Geoverio as a cross-check, and leadership's ZIP code tax table (`server/zip-table.js`), placed by the US Census geocoder. The full order is at the top of `server/tax.js`. Only street, city, state and ZIP are sent. Whether the company collects tax, whether duties and shipping are taxed, and customer exemptions are separate settings and questions. If no rate can be found, the quote uses the standard "tax added at invoice" wording; it never assumes zero.
 - **FedEx shipping** (`server/freight.js`) from the packaging guide: every price-list part has its boxes (the guide's groups, plus family rules for parts the guide does not name, listed in Settings), dimensional weight, zone from Huntsville 35824, residential, delivery area, fuel and declared value (DAP) surcharges, Ground and 2Day. Without company FedEx keys it uses the published FedEx list rates and says so; with production keys it uses the account rate. Boxes over the FedEx standard limits are not guessed: the app asks for a FedEx quote.
 - **Lead times are never put on a quote**, because they change. Pricing rules, gates and approvals live in `web/core/rules.js`.
 
@@ -56,7 +56,7 @@ The server calls the Rate API only. It never creates shipments or labels.
 ## Tests
 
 ```bash
-npm test                                   # quote engine, Word/Excel/ZIP/email output, packing, lead times
+npm test                                   # quote engine, Word/Excel/ZIP/email output, packing
 npm run backtest                           # every price-list part x 5 scenarios, recalculated by the real Excel calculator (LibreOffice); must say 0 mismatches
 npm run outputs                            # renders every scenario quote to pages and fails on any red pixel; checks every calculator reads "Ready"
 npm run e2e -- http://localhost:8080/ out/e2e   # all seven steps in Chromium with the real Q-030347 PDF; must end with ERRORS []
@@ -77,4 +77,21 @@ node tests/e2e/email.cjs http://localhost:8080/ out/e2e-email 390   # the pasted
 | Sales tax lookup and shipping rates | `server/tax.js`, `server/freight.js`, `web/core/tax.js` |
 | Guided steps and Settings screens | `web/app.js`, `web/styles.css` |
 
-Where the policy, the calculator and the training disagree, the app follows the stricter reading and says so in the review email (`CONFLICTS` in `rules.js`).
+Where the policy, the calculator and the training disagree, the app follows the stricter reading. Those disagreements are listed in `CONFLICTS` in `rules.js` (not yet shown in the review email).
+
+## The current (v1, 24 Nov 2026) pricing, calculator and template
+
+Everything tied to the v1 source documents sits in these places, so a new price list, new cost calculations or a new template can replace them as a whole instead of being layered on top:
+
+| v1 piece | Files |
+| --- | --- |
+| FY27 price list (part, family, list price, volume price) | `web/data/pricelist.json` |
+| Price calculator logic (cell-for-cell copy of the v1 calculator) | `web/core/pricing.js` |
+| Price calculator workbook and the cells the site fills | `web/templates/price-calculator.xlsx`, `web/core/xlsx.js` |
+| Bid template and how each red placeholder and instruction is filled | `web/templates/bid-template.docx`, `web/core/docx.js` |
+| Policy rules: approvers, gates, payment terms, conflicts | `web/core/rules.js`, `web/core/pricing.js` (approver and payment lists) |
+| Rates set in Settings (cost of money and so on) | `web/data/settings.json` |
+| Tests that check against the v1 documents | `tests/quote-template.test.mjs`, `tests/scenarios.test.mjs`, `tests/sources.test.mjs`, `tests/verify/` (backtest against the calculator) |
+
+Sales tax and FedEx rates do not depend on any of these. Packing (`web/data/packaging.json`) maps each price-list part to a box, so new part numbers need a box there too, and a few screen texts name the FY27 price list.
+

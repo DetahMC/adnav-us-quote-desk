@@ -1,7 +1,7 @@
 // US Quote Desk: the salesperson-facing app. A guided, step-by-step flow.
 // All business logic lives in web/core; this file asks only the questions a
-// person can answer, runs the automatic lookups (sales tax, freight, lead
-// time, packing) and hands the finished files out.
+// person can answer, runs the automatic lookups (sales tax, freight,
+// packing) and hands the finished files out.
 import { loadPriceList, allParts, normalizePart, productName, isAccessory, money, longDate, PAYMENT_TERMS, APPROVERS_PRICE, FEE_SETTERS, pct } from './core/pricing.js';
 import { parseSalesforceItems, US_STATES } from './core/salesforce.js';
 import { looksGarbled, ocrLinesToItems } from './core/ocr-items.js';
@@ -13,7 +13,6 @@ import { scanText, scanFileName } from './core/evidence.js';
 import { buildPackage, sharepointPath, approvalKey, isApproved, safe, NUMBERED_FOLDERS } from './core/package.js';
 window.NUMBERED_FOLDERS = NUMBERED_FOLDERS;
 import { loadPackaging, packOrder, quotePacking, boxesText, setPackagingOverrides, packagingInfo, guideGroupFor } from './core/packaging.js';
-import { loadLeadTimes, suggestLeadTime, leadTimeSource } from './core/leadtime.js';
 import { deriveTax } from './core/tax.js';
 import { SHIPPING_TAX } from './core/shipping-tax.js';
 import { TAX_STATES, TAX_GENERAL, taxStateInfo } from './core/tax-states.js';
@@ -29,7 +28,7 @@ let Q = null; let FILES = {}; let STEP = 'customer';
 
 const STEPS = [
   { id: 'customer', title: 'Customer', sub: 'Who the quote is for' },
-  { id: 'items', title: 'Products', sub: 'Parts, quantities, lead time' },
+  { id: 'items', title: 'Products', sub: 'Parts and quantities' },
   { id: 'delivery', title: 'Delivery and tax', sub: 'Shipping, payment, sales tax' },
   { id: 'questions', title: 'Wording', sub: 'What the quote keeps' },
   { id: 'review', title: 'Review', sub: 'Check the finished quote' },
@@ -41,7 +40,7 @@ function stepOf(field) {
   const f = String(field || '');
   if (/^(deliveryTerm|residential|taxExempt|shipTax|shipOptional|shipCost)$/.test(f)) return 'delivery';
   if (/^(dealType|customer$|customerRef|customerFolder|sfQuote|quoteDate|shipTo|billTo|contact|shipContact|owner|accountManager|request|responseDue|program|dpas)/.test(f)) return 'customer';
-  if (/^(lines|line-|leadTime)/.test(f)) return 'items';
+  if (/^(lines|line-)/.test(f)) return 'items';
   if (/^(shipping|paymentApprover|tax)/.test(f)) return 'delivery';
   return 'questions';
 }
@@ -51,8 +50,8 @@ async function boot() {
   const j = (p) => fetch(p).then((r) => { if (!r.ok) throw new Error(`${p}: ${r.status}`); return r.json(); });
   const b = (p) => fetch(p).then((r) => { if (!r.ok) throw new Error(`${p}: ${r.status}`); return r.arrayBuffer(); }).then((x) => new Uint8Array(x));
   try {
-    const [pl, pk, st, lt, bid, calc, bank] = await Promise.all([j('data/pricelist.json'), j('data/packaging.json'), j('data/settings.json'), j('data/leadtimes.json').catch(() => null), b('templates/bid-template.docx'), b('templates/price-calculator.xlsx'), b('templates/bank-letter.pdf').catch(() => null)]);
-    loadPriceList(pl); loadPackaging(pk); if (lt) loadLeadTimes(lt);
+    const [pl, pk, st, bid, calc, bank] = await Promise.all([j('data/pricelist.json'), j('data/packaging.json'), j('data/settings.json'), b('templates/bid-template.docx'), b('templates/price-calculator.xlsx'), b('templates/bank-letter.pdf').catch(() => null)]);
+    loadPriceList(pl); loadPackaging(pk);
     DEFAULTS = st; TEMPLATES = { bid, calc, bank };
   } catch (e) {
     app.innerHTML = `<div class="page narrow"><div class="note bad"><div>The quote desk could not load its data files (${esc(e.message)}). Reload the page. If it keeps happening, tell whoever looks after the site.</div></div></div>`;
@@ -718,20 +717,14 @@ function boxEditorHtml(pack) {
     <div class="row-btns"><button class="btn" data-action="box-add">Add a box</button><span class="grow"></span><button class="btn link" data-action="boxes-auto">Use the packaging guide's boxes</button></div>
     <p class="small muted">About ${pack.totalWeight} kg in total. To change how a product ships on every quote, use Settings, Shipping and packing.</p>`;
 }
-function leadPackHtml(ev) {
-  const sg = suggestLeadTime(Q.lines);
+function packingHtml(ev) {
   const pack = quotePacking(ev.calc.lines.filter((l) => l.entry), Q.boxesManual);
-  const leadAuto = Q.leadTimeAuto !== false;
-  const lead = leadAuto
-    ? (sg.text ? note('ok', `<b>${esc(sg.text)}</b>, from the Salesforce lead-time report (${esc(leadTimeSource().replace(/^.*last modified /, 'updated '))}): ${sg.perLine.map((x) => `${esc(x.part)} ${x.weeks} weeks${x.estimated ? ` (estimated: ${esc(x.via)})` : ''}`).join(', ')}. <button class="btn link" data-action="lead-manual">Change it</button>`)
-      : note('info', 'Add products and the lead time fills in by itself.'))
-    : `<div class="grid">${field('leadTime', 'Lead time on the quote', { cls: 'c8', ph: 'For example: 6 weeks after receipt of order' })}<div class="c4 end">${sg.text ? `<button class="btn" data-action="lead-auto">Use the report: ${esc(sg.text)}</button>` : ''}</div></div>`;
-  if (pack.manual) return { lead, packHtml: boxEditorHtml(pack) };
+  if (pack.manual) return boxEditorHtml(pack);
   const packHtml = (pack.unknown.length ? pack.unknown.map((p) => `<div class="unknown-part">${note('warn', `How does <b>${esc(p)}</b> ship? It is not in the packaging guide yet. Choose once and it is remembered for everyone.`)}
       <div class="grid tight"><div class="f c8"><label for="pk_${esc(p)}">Packing for ${esc(p)}</label><select id="pk_${esc(p)}" data-pack-part="${esc(p)}">${packOptions('')}</select></div>
       <div class="c4 end"><button class="btn" data-action="save-pack" data-part="${esc(p)}">Save</button></div></div></div>`).join('') : '')
     + (pack.boxes.length ? `<div class="boxes">${pack.boxes.map((b) => `<div class="box-chip"><b>${b.count} × ${esc(boxName(b.box))}</b><span>${b.dims} cm · ${b.weight} kg each</span></div>`).join('')}</div><p class="small muted">From the shipping packaging guide. About ${pack.totalWeight} kg in total. <button class="btn link" data-action="boxes-edit">Change the boxes</button></p>${(pack.assumed || []).length ? note('warn', `<b>Not in the shipping guide:</b> ${pack.assumed.map((x) => `${esc(x.part)} (packed as ${esc(x.packedAs)})`).join(', ')}. The shipping charge uses this packing. Check it with whoever packs the order; the review email flags it too.`) : ''}${(pack.notes || []).map((n) => note('info', esc(n))).join('')}` : (!pack.unknown.length ? '<p class="small muted">Nothing to ship for these lines.</p>' : '')) + (pack.unknown.length || !pack.boxes.length ? `<p class="small muted"><button class="btn link" data-action="boxes-edit">Set the boxes by hand for this quote</button></p>` : '');
-  return { lead, packHtml };
+  return packHtml;
 }
 const boxName = (b) => (/\b(box|case)$/i.test(b) ? b : `${b} box`);
 function stepItems(ev) {
@@ -758,7 +751,7 @@ function stepItems(ev) {
       </div>` : `<button class="btn link small" data-action="show-exc" data-i="${i}">Special price or fee on this line</button>`}
     </div>`;
   }).join('');
-  const { lead, packHtml } = leadPackHtml(ev);
+  const packHtml = packingHtml(ev);
   return `
   ${card('Products', `<div class="lines">${rows}</div><button class="btn" data-action="add-line">${ICON.plus} Add a product</button>`, { lead: 'Prices come from the FY27 price list. Volume pricing, accessory rules and fees are applied for you.', aside: `<b class="subtotal">Equipment ${money(ev.calc.subtotal)}</b>` })}
   ${card('Packing', packHtml, { id: 'pack-card', lead: 'The boxes are used to work out the FedEx charge.' })}`;
@@ -1223,12 +1216,10 @@ function liveItems(ev) {
     if (n) n.innerHTML = cl ? lineNote(cl) : '';
   });
   const st = app.querySelector('.subtotal'); if (st) st.textContent = `Equipment ${money(ev.calc.subtotal)}`;
-  // Lead time and packing follow the parts and quantities; redraw them unless the user is typing in them.
-  const lp = leadPackHtml(ev); const ae = document.activeElement;
-  for (const [id, html] of [['lead-card', lp.lead], ['pack-card', lp.packHtml]]) {
-    const bd = app.querySelector(`#${id} .card-bd`);
-    if (bd && !(ae && bd.contains(ae)) && bd.dataset.html !== html) { bd.innerHTML = html; bd.dataset.html = html; }
-  }
+  // Packing follows the parts and quantities; redraw it unless the user is typing in it.
+  const html = packingHtml(ev); const ae = document.activeElement;
+  const bd = app.querySelector('#pack-card .card-bd');
+  if (bd && !(ae && bd.contains(ae)) && bd.dataset.html !== html) { bd.innerHTML = html; bd.dataset.html = html; }
 }
 
 function coerce(path, el) {
@@ -1352,8 +1343,6 @@ async function onClick(e) {
     case 'copy-opp': { const t = oppName(); try { await navigator.clipboard.writeText(t); toast('Copied the opportunity name.'); } catch { toast(t); } break; }
     case 'del-exc': Q.exceptions.splice(Number(b.dataset.i), 1); save(); rerenderStep(); break;
     case 'del-doc': delete FILES[b.dataset.k]; if (Q.evidence) delete Q.evidence[b.dataset.k]; save(); await store.delFile(Q.id, b.dataset.k); rerenderStep(); break;
-    case 'lead-manual': Q.leadTimeAuto = false; save(); rerenderStep(); document.getElementById('f_leadTime')?.focus(); break;
-    case 'lead-auto': Q.leadTimeAuto = true; save(); rerenderStep(); break;
     case 'use-addr': useSuggestion(b.dataset.pre, Number(b.dataset.i)); break;
     case 'use-zip': Q.shipTo.zip = b.dataset.zip; if (Q.billSame !== false) Q.billTo = billFromShip(); rememberCustomer(); save(); rerenderStep(); autoLookups(0); break;
     case 'resi': Q.residential = b.dataset.v; save(); rerenderStep(); autoLookups(0); break;
