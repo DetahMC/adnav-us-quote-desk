@@ -820,6 +820,7 @@ function extraQtysCard(ev) {
 // ---- step 3: delivery, payment and tax
 function stepDelivery(ev) {
   const c = ev.calc; const term = Q.deliveryTerm;
+  const otherTerm = ['FOBO', 'DAP', 'FOBD'].includes(term);
   const choice = (val, title, text) => `<label class="choice ${term === val ? 'on' : ''}"><input type="radio" name="dt" data-path="deliveryTerm" value="${val}" ${term === val ? 'checked' : ''}><b>${title}</b><span>${text}</span></label>`;
   const fl = Q._freight || {}; const r = fl.result;
   let ship = '';
@@ -847,25 +848,26 @@ function stepDelivery(ev) {
   const isNet = /^Net \d+/.test(Q.paymentTerms || '');
   return `
   ${card('How does it get to them?', `<div class="choices">
-      ${choice('CPT', 'We ship it', 'Most quotes. We send it by FedEx and charge for it on the shipping line. The customer carries the risk once it leaves Huntsville (CPT).')}
-      ${choice('FCA', 'They collect it', 'They use their own carrier account, or collect in Huntsville (FCA). No shipping line.')}
+      ${choice('CPT', 'We ship it', 'Most quotes. We send it by FedEx and charge for it on the shipping line (CPT).')}
+      ${choice('FCA', 'They collect it', 'Their own carrier account, or collected in Huntsville (FCA). No shipping line.')}
+      ${est ? '' : `<button type="button" class="choice ${otherTerm || Q._moreTerms ? 'on' : ''}" data-action="delivery-more"><b>Their order names the term</b><span>FOB Origin, DAP or FOB Destination, only when their order or contract requires it.</span></button>`}
     </div>
-    ${est ? '<p class="small muted">A budgetary estimate assumes FCA Huntsville or CPT only.</p>' : `<details class="breakdown" ${['FOBO', 'DAP', 'FOBD'].includes(term) ? 'open' : ''}><summary>Only when their order or contract requires it: FOB Origin, DAP or FOB Destination</summary><div class="choices">
-      ${choice('FOBO', 'FOB Origin, Huntsville', 'In place of CPT, only when a US Government contract or their purchase order requires it, or they ask for it. Same freight and risk as CPT.')}
-      ${choice('DAP', 'DAP, delivered to their site', 'Outside the standard terms. We carry the risk until it arrives, so Beth Barrett gives the freight figure with transit insurance.')}
+    ${est ? '<p class="small muted">A budgetary estimate assumes FCA Huntsville or CPT only.</p>' : otherTerm || Q._moreTerms ? `<div class="choices">
+      ${choice('FOBO', 'FOB Origin, Huntsville', 'In place of CPT when their contract or purchase order requires it. Same freight and risk as CPT.')}
+      ${choice('DAP', 'DAP, delivered to their site', 'Outside the standard terms. We carry the risk until it arrives; Beth Barrett gives the freight figure.')}
       ${choice('FOBD', 'FOB Destination', 'Outside the standard terms. Same as DAP, in FOB wording.')}
-    </div></details>`}
+    </div>` : ''}
     ${DELIVERY[term] && DELIVERY[term].needsDoc ? `<div class="grid">${field('deliveryDoc', `Which of their documents requires ${DELIVERY[term].short}?`, { cls: 'c12', need: !String(Q.deliveryDoc || '').trim(), ph: 'For example: Leidos PO 4471, clause 6, or the customer asked in their email of 2 December', hint: isDestinationTerm(term) ? 'Named in the review email, so BD Operations and Beth Barrett review the term (Policy v2 section 5).' : 'Named in the review email.' })}</div>` : ''}
     ${Q.deliveryTermSource && term ? `<p class="small muted">${esc(Q.deliveryTermSource)}.</p>` : !term ? '<p class="small muted">Nothing is picked for you: the delivery term decides the shipping charge and who carries the risk in transit.</p>' : ''}
     ${evidenceList(['delivery'], { none: '' })}
-    ${term && term !== 'FCA' && !isDestinationTerm(term) ? '<p class="small muted">Shipping is always rated as a home delivery, with FedEx\'s residential surcharge. A business address may cost slightly less, never more.</p>' : ''}`)}
+    ${term && term !== 'FCA' && !isDestinationTerm(term) ? '<p class="small muted">FedEx Ground at FedEx\'s own published list rate for these boxes, including its residential surcharge, so the charge is never below FedEx\'s rate for any address.</p>' : ''}`)}
   ${card('Shipping charge', ship, { aside: term !== 'FCA' && Q.shipping.status === 'confirmed' ? `<b class="subtotal">${money(c.shippingQuoted)}</b>` : '' })}
   ${card(est ? 'Payment the estimate assumes' : 'Payment and validity', `<div class="grid">
     ${field('paymentTerms', 'Payment terms', { cls: 'c6', options: PAYMENT_TERMS.map((p) => [p.value, p.label]) })}
     ${isNet ? field('paymentApprover', 'Who in Finance approved the net terms?', { cls: 'c6', need: !String(Q.paymentApprover || '').trim(), list: 'finance-names', hint: 'Net terms go on only when Finance approved them for this customer.' }) + `<datalist id="finance-names">${FINANCE_APPROVERS.map((a) => `<option value="${esc(a)}">`).join('')}</datalist>` : ''}
     ${!est && isNet && c.paymentDays > 45 ? field('costOfMoneyBy', 'Cost of money charge', { cls: 'c6', options: [['', 'None: not directed'], ...COST_OF_MONEY_BY.map((a) => [a, `Directed by ${a}`])], hint: 'Only when Troy Spier or Mike Cohen direct it (Policy v2 section 10).' }) : ''}
     ${!est && isNet && c.paymentDays > 45 && Q.costOfMoneyBy ? field('costOfMoneyPct', `Rate ${esc(Q.costOfMoneyBy)} gave (% a year)`, { cls: 'c6', type: 'number', step: '0.01', need: !(Number(Q.costOfMoneyPct) > 0) }) : ''}
-    ${est ? '' : field('rates.validityDays', 'Prices valid for', { cls: 'c6', options: [[30, '30 days (standard)'], [45, '45 days (Leadership decides the price)'], [60, '60 days (Leadership decides the price)'], [90, '90 days (Leadership decides the price)']] })}
+    ${est ? '' : field('rates.validityDays', 'Prices valid for', { cls: 'c6', options: [[30, '30 days (standard)'], [45, '45 days (needs Leadership approval)'], [60, '60 days (needs Leadership approval)'], [90, '90 days (needs Leadership approval)']] })}
   </div><p class="small muted">${Q.paymentTermsSource ? esc(Q.paymentTermsSource) + '. ' : ''}Prepayment is the default (Policy v2 section 10). Change it only when Finance has approved net terms for this customer.</p>`)}
   ${card('Sales tax', taxHtml(ev), { aside: Q.tax.status === 'calculated' || Q.tax.status === 'confirmed' ? `<b class="subtotal">${money(c.tax)}</b>` : '' })}`;
 }
@@ -928,6 +930,8 @@ function taxHtml(ev) {
       ${zipTableHtml(t.zipTable, t.rate)}
       <p class="small muted">Source: ${esc(t.source)}${t.noTax ? '' : t.precision === 'zip' ? ' (rate for the ZIP code)' : ' (rate for the street address)'}, checked ${esc(longDate(t.checked))}.</p>${t.noTax ? '' : shipTaxHtml(t, st)}`;
     if (r && r.notes && r.notes.length) body += r.notes.filter((n) => !/Census Bureau lists ZIP/.test(n)).map((n) => note(/busy|could not/i.test(n) ? 'warn' : 'info', esc(n))).join('');
+  } else if (!st || !/^\d{5}/.test(Q.shipTo.zip || '')) {
+    body = `<p class="small muted">The rate comes from the ship-to address. Enter it on the Customer step first.</p>`;
   } else {
     const link = t.officialLookup ? `<a href="${esc(t.officialLookup)}" target="_blank" rel="noopener">${esc(stateName(st) || 'the state')}'s official rate lookup</a>` : `${esc(stateName(st) || 'the state')}'s tax department rate lookup`;
     body = note('bad', `<b>The ${noun()} cannot go out until the sales tax rate is confirmed.</b> ${esc(t.note || '')}${/\.$/.test(t.note || '') ? '' : '.'}<br>Ask Finance (Troy Spier) for the rate for ZIP ${esc(Q.shipTo.zip || '')}, then press <b>Enter the rate from Finance</b>. Do not look it up yourself (Policy v2 section 6). For reference only: ${link}.`);
@@ -1196,7 +1200,7 @@ function docCard() {
   const d = Q.docType || '';
   const opt = (v, title, text) => `<button type="button" class="deal ${d === v ? 'on' : ''}" data-action="doc" data-v="${v}" aria-pressed="${d === v}"><span class="deal-ico">${v === 'quotation' ? ICON.file : ICON.pen}</span><b>${title}</b><span>${text}</span></button>`;
   return card('Quotation or budgetary estimate?', `
-    <div class="deals">${opt('quotation', 'Quotation', 'A firm offer they can order against, valid for 30 days. US Bid Template.')}${opt('estimate', 'Budgetary estimate', 'A planning number, not an offer: nobody can order from it. US Budgetary Estimate Template.')}</div>
+    <div class="deals">${opt('quotation', 'Quotation', 'A firm offer they can order against, valid for 30 days.')}${opt('estimate', 'Budgetary estimate', 'A planning number only. Nobody can order from it.')}</div>
     ${!d ? '<p class="small muted">Nothing is picked for you. They are separate documents and are never mixed (Policy v2 section 7).</p>' : ''}
     ${evidenceList(['budgetary'], { title: 'What the request says' })}`);
 }
@@ -1357,6 +1361,8 @@ function onChange(e) {
     // Text fields were applied on input. On leaving a field, remember what can be reused and look things up.
     if (/^lines\.\d+\.desc$/.test(path)) learnDescriptions(Q);
     if (/^(customer|contact\.|shipContact\.|shipTo\.|billTo\.)/.test(path)) rememberCustomer();
+    // Bill to starts as the ship-to company: most customers buy and receive at the same company.
+    if (path === 'shipTo.company' && el.value.trim() && !String(Q.customer || '').trim()) { Q.customer = el.value.trim(); save(); rememberCustomer(); return rerenderStep(); }
     if (/^(customer|program|dpas|flowdowns)$/.test(path)) { save(); if (STEP === 'customer' || STEP === 'questions') return rerenderStep(); }
     if (/^(shipTo\.|lines\.)/.test(path)) autoLookups(0);
     if (path === 'taxManual.rate') { save(); return rerenderStep(); }
@@ -1414,6 +1420,7 @@ async function onClick(e) {
     }
     case 'add-line': Q.lines.push({ part: '', desc: '', qty: 1, specialPrice: '', approver: '', fee: '', accessory: null }); save(); rerenderStep(); document.getElementById(`lp${Q.lines.length - 1}`)?.focus(); break;
     case 'del-line': Q.lines.splice(Number(b.dataset.i), 1); autoNames(); save(); rerenderStep(); autoLookups(300); break;
+    case 'delivery-more': Q._moreTerms = !Q._moreTerms || ['FOBO', 'DAP', 'FOBD'].includes(Q.deliveryTerm); rerenderStep(); break;
     case 'show-exc': Q.lines[Number(b.dataset.i)].showExc = true; rerenderStep(); break;
     case 'add-exc': (Q.exceptions ||= []).push({ clause: '', change: '', reason: '' }); save(); rerenderStep(); break;
     case 'deal': {

@@ -65,8 +65,8 @@ export function needsTermsCheck(q) {
 // a Commercial quote is blocked while the request carries defense contract
 // wording, until they pick Defense or write down why it does not apply.
 export const DEAL_TYPES = {
-  defense: 'The order is for a defense or government program, or comes under a government prime contract (our Defense lane: Fires, UAS, counter-UAS, Land, NGC2, Maritime). The quote carries the DPAS rating and the prime contract flowdowns where the request has them.',
-  commercial: 'The order is for civil use with no government contract behind it (our Commercial lane: Mining, Energy, Rail, Marine, Aero, Comms). The quote carries no DPAS, FAR or DFARS wording.',
+  defense: 'A defense or government program, or a government prime contract. Carries the DPAS rating and any flowdowns.',
+  commercial: 'Civil use, no government contract. No DPAS, FAR or DFARS wording.',
 };
 export function dealEvidence(q) { return evidenceFor(q, (p) => warrantyFamily(p) === 'prototype'); }
 const uniq = (a) => [...new Set(a)];
@@ -124,7 +124,7 @@ export function evaluate(q0) {
   }
   { const gaps = calc.lines.filter((l) => l.family === 'other').map((l) => l.part); if (gaps.length) questions.push({ field: 'lines', text: `No warranty line in the templates or Policy v2 for ${[...new Set(gaps)].join(', ')}. The ${doc} states none for them, and the review email asks BD Operations to add one.` }); }
   if (!est && said('budgetary').length && !answered.docType) questions.push({ field: 'docType', text: 'The request mentions budgetary or planning pricing. A budgetary estimate is its own document; never put budgetary pricing in a quotation.' });
-  if (!q.customer) blockers.push({ field: 'customer', text: 'Customer legal name' });
+  if (!q.customer) blockers.push({ field: 'customer', text: 'Bill to: company or contact (their legal name, as on their purchase orders)' });
   const shipPoc = String((q.shipContact && q.shipContact.name) || (q.contactSame !== false && q.contact && q.contact.name) || '').trim();
   if (!shipPoc) blockers.push({ field: 'shipContact', text: 'Shipping contact (the person receiving the goods)' });
   if (q.contactSame === false && !String((q.contact && q.contact.name) || '').trim()) blockers.push({ field: 'contact', text: 'Billing contact' });
