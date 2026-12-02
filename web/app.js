@@ -177,12 +177,12 @@ function route() {
 }
 
 // ------------------------------------------------------------------ prices (Sean, 2 Dec)
-// A quick price check: part numbers and quantities give the Calculator v9 unit prices, with the
-// standard fee and duty already inside, exactly as a quote would show them. No tax or shipping.
+// A quick price check: part numbers and quantities give the Calculator v11 unit prices, with the
+// duty already inside (and any fee, when one is set), exactly as a quote would show them. No tax or shipping.
 let PRICES = null;
 // The example part in the part box. Current products only (Sean, 2 Dec: CERTUS-EVO-EK is end of life even
-// though v9 still prices it), and only if Calculator v9 still lists it, so the hint can never show a
-// part the desk cannot price. tests/examples.test.mjs checks every one is in v9.
+// though Calculator v11 still prices it), and only if v11 still lists it, so the hint can never show a
+// part the desk cannot price. tests/examples.test.mjs checks every one is in v11.
 const EXAMPLE_PARTS = ['BOREAS-D90-MX5-BLK', 'GC2-POE', 'CERTUS-MINI-D'];
 const examplePart = () => { const have = new Set(allParts().map((x) => x.part)); return EXAMPLE_PARTS.find((p) => have.has(p)) || ''; };
 function priceRows() {
@@ -200,7 +200,7 @@ function renderPrices() {
   const rows = priceRows();
   app.innerHTML = `<div class="page narrow prices">
     <div class="qhead"><div class="grow"><div class="eyebrow">Price check</div><h1>Prices</h1></div></div>
-    <p class="muted">Type a part number and a quantity for today's price from the US Quote Price Calculator v9. The standard fee is already inside each unit price, as on a quote. Sales tax and shipping are not included.</p>
+    <p class="muted">Type a part number and a quantity for today's price from the US Quote Price Calculator v11, as it would show on a quote. No fee is added unless one is set on a quote. Sales tax and shipping are not included.</p>
     <section class="card"><div class="card-bd">
       <div class="price-table" role="table" aria-label="Prices">
         <div class="price-row head" role="row"><span role="columnheader">Part number</span><span role="columnheader">Qty</span><span role="columnheader" class="num unit">Unit price</span><span role="columnheader" class="num ext">Total</span><span></span></div>
@@ -224,7 +224,7 @@ function livePrices() {
     if (!String(r.part || '').trim()) { if (name) name.textContent = ''; if (u) u.textContent = '–'; if (x) x.textContent = '–'; return; }
     const l = c.lines[++k];
     const near = !l.entry ? nearParts(r.part) : [];
-    if (name) { name.textContent = l.entry ? (productName(l.part) || catalogDesc(l.part) || '') : near.length ? `Not in Calculator v9. Did you mean ${near.join(', ')}?` : 'Not in Calculator v9: end of life, or check the part number'; name.className = l.entry ? 'muted' : 'bad-text'; }
+    if (name) { name.textContent = l.entry ? (productName(l.part) || catalogDesc(l.part) || '') : near.length ? `Not in Calculator v11. Did you mean ${near.join(', ')}?` : 'Not in Calculator v11: end of life, or check the part number'; name.className = l.entry ? 'muted' : 'bad-text'; }
     if (u) u.textContent = l.unit !== null ? money(l.unit) : '–';
     if (x) x.textContent = l.ext !== null && l.ok ? money(l.ext) : '–';
   });
@@ -556,7 +556,7 @@ function drawCombo() {
   COMBO.items = partMatches(inp.value);
   pop.innerHTML = COMBO.items.length
     ? COMBO.items.map((x, i) => `<div class="combo-opt${i === COMBO.hit ? ' on' : ''}" role="option" id="po-${i}" aria-selected="${i === COMBO.hit}" data-i="${i}"><b>${esc(x.part)}</b>${x.name ? `<span>${esc(x.name)}</span>` : ''}</div>`).join('')
-    : '<div class="combo-none">No part in Calculator v9 matches. It may be end of life.</div>';
+    : '<div class="combo-none">No part in Calculator v11 matches. It may be end of life.</div>';
   pop.hidden = false; inp.setAttribute('aria-expanded', 'true'); inp.setAttribute('aria-controls', 'part-pop');
   if (COMBO.hit >= 0) inp.setAttribute('aria-activedescendant', `po-${COMBO.hit}`); else inp.removeAttribute('aria-activedescendant');
   placeCombo();
@@ -884,7 +884,7 @@ function lineNote(l) {
   if (!l.entry) {
     const P = String(l.part || '').toUpperCase();
     const near = nearParts(P);
-    return `<div class="line-note"><span class="bad">${esc(l.part)} is not in the US Quote Price Calculator v9, so it cannot be quoted (it may be end of life).${near.length ? ' Current parts close to it:' : ' Check the part number, or ask Carlos.'}</span>${near.map((x) => ` <button class="btn small" data-action="use-part" data-from="${esc(l.part)}" data-part="${esc(x)}">${esc(x)}</button>`).join('')}</div>`;
+    return `<div class="line-note"><span class="bad">${esc(l.part)} is not in the US Quote Price Calculator v11, so it cannot be quoted (it may be end of life).${near.length ? ' Current parts close to it:' : ' Check the part number, or ask Carlos.'}</span>${near.map((x) => ` <button class="btn small" data-action="use-part" data-from="${esc(l.part)}" data-part="${esc(x)}">${esc(x)}</button>`).join('')}</div>`;
   }
   const bits = [];
   if (l.special !== null) bits.push(`<span class="${l.ok ? 'ok' : 'bad'}">Special price ${money(l.special)}${l.approver ? ', approved by ' + esc(l.approver) : ''}.</span>`);
@@ -948,7 +948,7 @@ function stepItems(ev) {
   }).join('');
   const packHtml = packingHtml(ev);
   return `
-  ${card('Products', `<div class="lines">${rows}</div><button class="btn" data-action="add-line">${ICON.plus} Add a product</button>`, { lead: 'One unit price per item, the same at any quantity (Policy v2 section 2), from the US Quote Price Calculator v9: import costs and the standard fee are already inside it.', aside: `<b class="subtotal">Equipment ${money(ev.calc.subtotal)}</b>` })}
+  ${card('Products', `<div class="lines">${rows}</div><button class="btn" data-action="add-line">${ICON.plus} Add a product</button>`, { lead: 'One unit price per item, the same at any quantity (Policy v2 section 2), from the US Quote Price Calculator v11: import costs and the standard fee are already inside it.', aside: `<b class="subtotal">Equipment ${money(ev.calc.subtotal)}</b>` })}
   ${card('Packing', packHtml, { id: 'pack-card', lead: 'The boxes are used to work out the FedEx charge.' })}
   ${isEst() ? extraQtysCard(ev) : ''}`;
 }
@@ -1154,7 +1154,7 @@ function stepQuestions(ev) {
   ${card('Set for you', `<details class="breakdown"><summary>${(autos.match(/<li/g) || []).length} parts of the ${noun()} follow the numbers and your answers. Nothing to do. Show them</summary><ul class="auto-list">${autos}</ul></details>`)}
   ${card('Pricing', `
     ${yesNo('earlierPrice', !!Q.earlierPrice, 'Do they hold an earlier price from us for these items?', 'A price lower than today\'s unit price is a discount: only Mike Cohen approves it, through BD Operations.', field('earlierPriceDate', 'Date of that earlier price', { cls: 'c4', type: 'date', need: true }) + `<div class="c8 small muted end">The review email asks BD Operations to take it to Mike Cohen. Until he approves, the ${noun()} uses today's price. If he does, enter it as a special price with his name on the product line.</div>`)}
-    ${yesNo('feeOn', !!Q.feeOn, `Did Mike Cohen, Carlos, Ted or Troy Spier set a fee for this ${noun()}?`, 'The 10% standard fee is already in the unit price where the price list calls for it. Any fee is built into the unit prices, never shown as its own line or mentioned to the customer.', field('feeDefault', 'Fee on every line (%)', { cls: 'c4', type: 'number', step: '0.1', need: true }) + field('feeSetBy', 'Set by', { cls: 'c8', need: true, options: [['', 'Choose'], ...FEE_SETTERS.map((a) => [a, a])] }))}
+    ${yesNo('feeOn', !!Q.feeOn, `Did Mike Cohen, Carlos, Ted or Troy Spier set a fee for this ${noun()}?`, 'No fee is added automatically (Calculator v11). Any fee is built into the unit prices, never shown as its own line or mentioned to the customer.', field('feeDefault', 'Fee on every line (%)', { cls: 'c4', type: 'number', step: '0.1', need: true }) + field('feeSetBy', 'Set by', { cls: 'c8', need: true, options: [['', 'Choose'], ...FEE_SETTERS.map((a) => [a, a])] }))}
     ${yesNo('nonCatalog', !!Q.nonCatalog, 'Non-routine? Is any of it more than a catalog order?', 'Development, integration, services, a data deliverable, a new certification, a formal RFP, a white paper or a multi-year agreement. These are not built in the Quote Desk.', field('nonCatalogReason', 'What is it?', { cls: 'c12', need: true }))}
   `, { lead: 'Most leave these at No.' })}
   ${card('Documents from the customer', `${docs.length ? `<ul class="files">${docs.map(([k, f]) => `<li>${ICON.file}<span class="grow">${esc(f.name)}${((Q.evidence || {})[k] || []).some((e) => e.kind === 'unread') ? ' <span class="pill warn">Could not be read: check it yourself</span>' : (Q.evidence || {})[k] ? ' <span class="pill ok">Checked</span>' : ''}</span><button class="btn link danger" data-action="del-doc" data-k="${esc(k)}">Remove</button></li>`).join('')}</ul>` : '<p class="small muted">None added yet. Add the RFQ, drawings, their terms or their emails. They are filed in folder 03 and attached to the review email.</p>'}

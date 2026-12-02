@@ -1,4 +1,4 @@
-// Fills the yellow input cells of the US Quote Price Calculator v8 so
+// Fills the yellow input cells of the US Quote Price Calculator v11 so
 // BD Operations reviews the same workbook they know. Only input cells are
 // written; every formula, list, format and sheet stays as approved. The
 // workbook is flagged to recalculate when opened.
@@ -51,7 +51,7 @@ export function setCell(doc, ref, value) {
   }
 }
 
-/** Sales tax as Calculator v8 takes it: a rate (C14), the exemption (C15) and whether shipping is taxed (C16). */
+/** Sales tax as Calculator v11 takes it: a rate (C14), the exemption (C15) and whether shipping is taxed (C16). */
 export function calculatorTax(q, calc) {
   const t = q.tax || {};
   if (t.status === 'exempt') return { C14: null, C15: 'Yes', C16: 'No' };
@@ -69,7 +69,7 @@ export function calculatorTax(q, calc) {
   return { C14: rate, C15: 'No', C16: fullShip ? 'Yes' : 'No' };
 }
 
-/** Cell values for the Quote Calculator and Rates sheets (Calculator v8). */
+/** Cell values for the Quote Calculator and Rates sheets (Calculator v11). */
 export function calculatorInputs(q, ev) {
   const calc = ev.calc;
   const pay = PAYMENT_TERMS.find((p) => p.value === q.paymentTerms) || PAYMENT_TERMS[0];

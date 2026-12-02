@@ -1,4 +1,4 @@
-# Compare LibreOffice-recalculated US Quote Price Calculator v9 workbooks against the Desk.
+# Compare LibreOffice-recalculated US Quote Price Calculator v11 workbooks against the Desk.
 # Every line (list price, duty and tariff, unit price before fee, fee, unit price on the
 # quote, extended, check) and every total must match to the cent.
 import json, sys, openpyxl, os, warnings, csv
