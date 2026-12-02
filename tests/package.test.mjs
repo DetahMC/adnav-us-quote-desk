@@ -41,16 +41,16 @@ test('Salesforce import reads every field of Q-030347', () => {
   assert.equal(parsed.missing.length, 0);
 });
 
-test('Leidos package: interim unit price, totals, files and emails consistent', async () => {
+test('Leidos package: Calculator v9 unit price, totals, files and emails consistent', async () => {
   const q = base();
   const out = await buildPackage(q, env, { salesforcePdf: { name: 'Q-030347.pdf', bytes: read('tests/fixtures/Q-030347.pdf') } });
-  // Interim pricing (plan approved by Sean, 2 Dec 2026): Calculator v1 one-unit list price with the 14.3% duty and tariff inside it.
-  assert.equal(out.ev.calc.lines[0].unit, 182.88);
+  // Calculator v9: list $160 + 14.3% duty on the $160 transfer price = $182.88, then the 10% standard fee (transfer price = list price).
+  assert.equal(out.ev.calc.lines[0].unit, 201.17);
   assert.equal(out.ev.calc.duties, 0, 'no duties line (Policy v2 section 4)');
-  assert.equal(out.ev.calc.total, 307.88);
+  assert.equal(out.ev.calc.total, 326.17);
   assert.deepEqual(out.leftovers, [], 'no red template text left');
   assert.doesNotMatch(out.quoteText, /\[[^\]]*\]/, 'no [placeholder] left in the quote');
-  for (const s of ['$182.88', '$125.00', '$307.88', 'Q-030347', 'Debora Bourgeois', '25 December 2026', 'Prepayment', 'CPT, Long Beach, Mississippi', 'Accessories: 90 days', 'This request did not include prime contract flowdowns.', 'Accepted for and on behalf of Leidos Long Beach']) assert.ok(out.quoteText.includes(s), `quote contains ${s}`);
+  for (const s of ['$201.17', '$125.00', '$326.17', 'Q-030347', 'Debora Bourgeois', '25 December 2026', 'Prepayment', 'CPT, Long Beach, Mississippi', 'Accessories: 90 days', 'This request did not include prime contract flowdowns.', 'Accepted for and on behalf of Leidos Long Beach']) assert.ok(out.quoteText.includes(s), `quote contains ${s}`);
   assert.doesNotMatch(out.quoteText, /Boreas: three years|Duties and Tariffs/);
   assert.doesNotMatch(out.quoteText, /286\.19/, 'Salesforce shipping never reaches the quote');
   // ZIP: nine folders and files in place
@@ -66,15 +66,16 @@ test('Leidos package: interim unit price, totals, files and emails consistent', 
   assert.deepEqual(rev.attachments[out.names.quoteDocx], Buffer.from(out.quoteDocx));
   assert.deepEqual(rev.attachments[out.names.calc], Buffer.from(out.calcXlsx));
   const body = out.emails[0].text;
-  assert.match(body, /Total: \$307\.88/);
-  assert.match(body, /interim, until Calculator v7 is released/);
+  assert.match(body, /Total: \$326\.17/);
+  assert.match(body, /Unit prices: from the US Quote Price Calculator v9/);
+  assert.doesNotMatch(body, /Calculator v1|interim|v7/);
   assert.match(body, /quick-turn quotation/);
 });
 
 test('FCA removes the shipping line and the shipping sentence', async () => {
   const q = base(); q.deliveryTerm = 'FCA';
   const out = await buildPackage(q, env);
-  assert.equal(out.ev.calc.total, 182.88);
+  assert.equal(out.ev.calc.total, 201.17);
   assert.doesNotMatch(out.quoteText, /Delivery basis\. CPT/);
   assert.doesNotMatch(out.quoteText, /Shipping, /);
   assert.doesNotMatch(out.quoteText, /Shipping from our Huntsville facility/);
@@ -93,8 +94,9 @@ test('DAP with Beth\'s figure, confirmed tax, Net 60 with cost of money directed
   assert.ok(ev.ready, ev.blockers.map((b) => b.text).join('; '));
   const out = await buildPackage(q, env);
   const c = out.ev.calc;
-  assert.equal(c.lines[0].unit, Math.round(Math.round(c.lines[0].entry.highest * 1.143 * 100) / 100 * 1.05 * 100) / 100, 'list price + 14.3% inside, then the fee; no volume price');
-  assert.equal(c.lines[0].vol, null);
+  // Calculator v9 How to use, example line: 88,980 + 14.3% of the 67,719 transfer price = 98,663.82, then the 5% fee.
+  assert.equal(c.lines[0].before, 98663.82);
+  assert.equal(c.lines[0].unit, Math.round(98663.82 * 1.05 * 100) / 100, 'same unit price at 100 units: no volume price');
   assert.ok(c.costOfMoney > 0);
   assert.match(out.quoteText, /Cost of Money, payment terms of Net 60 days/);
   assert.match(out.quoteText, /Sales or Use Tax[^|]*\| \$50\.00/);
@@ -162,14 +164,14 @@ test('Calculated tax from the address rate flows into the quote, calculator tota
   q.tax = { status: 'calculated', rate: 0.07, jurisdiction: 'Mississippi', source: 'OpenTaxRate address lookup', precision: 'address', shippingTaxable: true };
   const out = await buildPackage(q, env);
   const c = out.ev.calc;
-  assert.equal(c.taxBase, 307.88);
-  assert.equal(c.tax, 21.55);
-  assert.equal(c.total, 329.43);
-  assert.match(out.quoteText, /Sales or Use Tax, 7% \(USD\) \| \$21\.55/);
-  assert.match(out.emails[0].text, /Sales or use tax: \$21\.55, shown as its own line: 7\.000% for Mississippi/);
+  assert.equal(c.taxBase, 326.17);
+  assert.equal(c.tax, 22.83);
+  assert.equal(c.total, 349);
+  assert.match(out.quoteText, /Sales or Use Tax, 7% \(USD\) \| \$22\.83/);
+  assert.match(out.emails[0].text, /Sales or use tax: \$22\.83, shown as its own line: 7\.000% for Mississippi/);
   q.tax.shippingTaxable = false;
   const out2 = await buildPackage(q, env);
-  assert.equal(out2.ev.calc.tax, Math.round(182.88 * 0.07 * 100) / 100);
+  assert.equal(out2.ev.calc.tax, 14.08);
 });
 
 test('Florida county surtax applies to the first $5,000 of each item only', async () => {
@@ -265,7 +267,7 @@ test('Budgetary estimate: its own template, extra quantities as 1.2, no bank let
   assert.deepEqual(out.leftovers, []);
   assert.match(out.quoteText, /^BUDGETARY ESTIMATE ONLY\./m);
   assert.match(out.quoteText, /^1\.2 5 units/m);
-  assert.match(out.quoteText, /GC-POE-CABLE-20M \| [^|]+ \| 5 \| \$182\.88 \| \$914\.40/);
+  assert.match(out.quoteText, /GC-POE-CABLE-20M \| [^|]+ \| 5 \| \$201\.17 \| \$1,005\.85/);
   assert.doesNotMatch(out.quoteText, /Attachment A|Accepted for and on behalf/);
   assert.match(out.names.quoteDocx, /_Estimate\.docx$/);
   assert.equal(out.emails[1].file.split(' - ')[0], '2 Estimate to customer');
@@ -301,19 +303,22 @@ test('Emails kept for the record go in 09 Correspondence, not the review email (
   assert.ok(!emlAttachments(out.emlFiles[0].bytes).attachments['Call notes from Dom.eml']);
 });
 
-test('Calculator v1 file: no volume price, special price before fee and import cost, its total stated in the review email (interim)', async () => {
+test('Calculator v9 file: every yellow cell from the Desk, special price final, fee set by named', async () => {
   const q = base();
-  q.lines = [{ part: 'BOREAS-D90-MX5-B', qty: 150, desc: '' }, { part: 'SUBSONUS-H', qty: 3, desc: '', specialPrice: 1000, approver: 'Mike Cohen' }];
-  Object.assign(q, { feeDefault: 4, feeSetBy: 'Carlos Aguirre' });
+  q.lines = [{ part: 'BOREAS-D90-MX5-BLK-EK', qty: 150, desc: '' }, { part: 'SUBSONUS-H', qty: 3, desc: '', specialPrice: 1000, approver: 'Mike Cohen' }, { part: 'GC-POE-CABLE-20M', qty: 2, desc: '', fee: 4 }];
+  Object.assign(q, { feeDefault: 4, feeSetBy: 'Carlos Aguirre', tax: { status: 'calculated', rate: 0.07, jurisdiction: 'Mississippi', source: 'test', shippingTaxable: true } });
   const out = await buildPackage(q, env);
   const sheet = await (await JSZip.loadAsync(out.calcXlsx)).file('xl/worksheets/sheet1.xml').async('string');
   const cell = (r) => (sheet.match(new RegExp(`<c r="${r}"[^>]*>(.*?)</c>`)) || [])[1] || '';
-  assert.match(cell('F21'), /Yes/, 'volume price switched off on a 150-unit line');
-  assert.match(cell('F22'), /Yes/);
+  assert.match(cell('B25'), /BOREAS-D90-MX5-BLK-EK/); assert.match(cell('C25'), /<v>150<\/v>/);
+  assert.match(cell('G26'), /<v>1000<\/v>/, 'special price goes in as the final price'); assert.match(cell('H26'), /Mike Cohen/);
+  assert.match(cell('I27'), /<v>0.04<\/v>/); assert.match(cell('C21'), /<v>0.04<\/v>/); assert.match(cell('C22'), /Carlos Aguirre/);
+  assert.match(cell('C14'), /<v>0.07<\/v>/); assert.match(cell('C16'), /Yes/); assert.match(cell('L42'), /<v>125<\/v>/);
+  assert.match(cell('C9'), /Quotation \(firm offer\)/); assert.match(cell('C17'), /Prepayment \(default\)/);
   const c = out.ev.calc;
-  assert.match(cell('G22'), new RegExp(`<v>${Math.round(1000 / (1.143 * 1.04) * 100) / 100}</v>`), 'special price before fee and import cost');
-  const review = out.emails[0].text;
-  if (Math.abs(c.v1Total - c.total) >= 0.005) assert.ok(review.includes(money(c.v1Total)), 'review email gives the Calculator v1 total');
+  assert.equal(c.lines[1].unit, 1000); assert.equal(c.lines[1].feePct, 0, 'no fee on a special price');
+  assert.equal(c.lines[2].feePct, 4, 'a line fee replaces the standard fee'); assert.match(c.lines[2].check, /^OK\. Fee below the standard fee, set by Carlos Aguirre/);
+  assert.match(out.emails[0].text, /Unit prices: from the US Quote Price Calculator v9/);
 });
 
 test('Budgetary estimate: the Gate 4 record never calls it a quote and has no Valid until', async () => {

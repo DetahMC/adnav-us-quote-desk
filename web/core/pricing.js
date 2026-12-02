@@ -3,11 +3,10 @@
 // any fee inside it; then shipping and sales or use tax on their own lines. No
 // discounts, no duties line.
 //
-// INTERIM until the US Quote Price Calculator v7 is released (on hold, 2 December
-// 2026): the unit price is the one-unit list price from calculator v1 plus the
-// v1 duty and tariff rate (14.3%) on that price, which is what v1 charged as a
-// separate line. v7 replaces this with its "Unit price on the quote" figure.
-// Cell references in comments point at the v1 workbook.
+// The figures follow the US Quote Price Calculator v8 (2 December 2026) cell for
+// cell: unit price on the quote = one-unit list price + duty and tariff on the
+// transfer price, plus the standard or set fee; a special price is final.
+// Cell references in comments point at the v8 workbook.
 
 export const APPROVERS_PRICE = ['Mike Cohen']; // Policy v2 sections 2 and 11: any discount or special price
 export const FINANCE_APPROVERS = ['Troy Spier', 'Elizabeth Gomez']; // Policy v2 section 18: Finance
@@ -17,26 +16,26 @@ export const DEFAULT_RATES = {
   dutyRegular: 0.018,     // Rates!B4  HTS 9014.80.40.00
   duty301: 0.125,         // Rates!B5  Section 301, from 24 July 2026
   validityDays: 30,       // Rates!B8
-  costOfMoneyRate: null,  // Rates!B9  not set yet (Finance)
+  costOfMoneyRate: null,  // Rates!B9  not set yet (Troy Spier or Mike Cohen)
+  standardFee: 0.1,       // Rates!B10 where the transfer price equals the list price
 };
 
 // Policy v2 section 10: prepayment is the default; net terms need Finance approval.
 export const PAYMENT_TERMS = [
-  // Calculator v1 has no Prepay choice; Net 30 there carries no cost of money, same as Prepay.
-  { value: 'Prepay', label: 'Prepayment (the default)', days: 0, xl: 'Net 30 (preferred)' },
-  { value: 'Net 30', label: 'Net 30 (Finance approved)', days: 30, xl: 'Net 30 (preferred)' },
-  { value: 'Net 45', label: 'Net 45 (Finance approved)', days: 45, xl: 'Net 45 (customer asks)' },
+  { value: 'Prepay', label: 'Prepayment (the default)', days: 0, xl: 'Prepayment (default)' },
+  { value: 'Net 30', label: 'Net 30 (Finance approved)', days: 30, xl: 'Net 30 (needs approval)' },
+  { value: 'Net 45', label: 'Net 45 (Finance approved)', days: 45, xl: 'Net 45 (needs approval)' },
   { value: 'Net 60', label: 'Net 60 (Finance approved)', days: 60, xl: 'Net 60 (needs approval)' },
   { value: 'Net 90', label: 'Net 90 (Finance approved)', days: 90, xl: 'Net 90 (needs approval)' },
 ];
 
-// Calculator v1 has three delivery choices; FOB Origin is recorded as CPT and FOB Destination as DAP.
+// Calculator v8 delivery term list (C12).
 export const DELIVERY_TERMS = {
-  FCA: { xl: 'FCA Huntsville (customer carrier or Huntsville customer)' },
-  CPT: { xl: 'CPT to destination (we pay freight: default)' },
-  FOBO: { xl: 'CPT to destination (we pay freight: default)' },
-  DAP: { xl: 'DAP at named place (we pay freight and carry risk)' },
-  FOBD: { xl: 'DAP at named place (we pay freight and carry risk)' },
+  FCA: { xl: 'FCA Huntsville (customer uses its own carrier)' },
+  CPT: { xl: 'CPT customer destination (we arrange freight)' },
+  FOBO: { xl: 'FOB Origin Huntsville (customer contract requires it)' },
+  DAP: { xl: 'DAP customer site (outside standard terms)' },
+  FOBD: { xl: 'FOB Destination (outside standard terms)' },
 };
 
 // Excel's ROUND(x, 2): half away from zero on the 15-significant-digit value
@@ -56,10 +55,10 @@ export function paymentDays(term) {
 
 let PRICE_INDEX = null;
 export function loadPriceList(rows) {
-  // rows: [part, listName, highest, volume, note]
+  // rows: [part, listName, one-unit list price, transfer price, note] (Calculator v8 Price List tab)
   PRICE_INDEX = new Map();
-  for (const [part, list, highest, volume, note] of rows) {
-    PRICE_INDEX.set(part.toUpperCase(), { part, list, highest, volume, note });
+  for (const [part, list, highest, transfer, note] of rows) {
+    PRICE_INDEX.set(part.toUpperCase(), { part, list, highest, transfer, note });
   }
   return PRICE_INDEX;
 }
@@ -95,13 +94,22 @@ export function normalizePart(text) {
   for (const c of [t, t.replace(/[\s_]+/g, '-').replace(/-+/g, '-'), t.replace(/\s+/g, '')]) { const e = PRICE_INDEX.get(c); if (e) return e.part; }
   return text;
 }
+/** Price-list parts close to a part number that is not on the list (a longer or shorter version, or one with an extra word). */
+export function nearParts(text, parts = allParts().map((x) => x.part), max = 4) {
+  const t = String(text || '').trim().toUpperCase();
+  if (!t) return [];
+  const tt = t.split('-').filter(Boolean);
+  const inOrder = (a, b) => { let i = 0; for (const x of b) if (x === a[i]) i++; return i === a.length; };
+  return parts.filter((p) => {
+    const P = p.toUpperCase();
+    return P.startsWith(t + '-') || t.startsWith(P + '-') || (t.length > 5 && P.replace(/-/g, '') === t.replace(/-/g, '')) || (tt.length > 1 && inOrder(tt, P.split('-')) && P.split('-').length - tt.length <= 1);
+  }).slice(0, max);
+}
 export function allParts() { return PRICE_INDEX ? [...PRICE_INDEX.values()] : []; }
 
-// Policy 2: accessories, cables, antennas and warranties never get the volume
-// price. The workbook relies on the salesperson marking column F; we decide it
-// from the part number so nobody has to know the rule. A part is a "product"
-// when it is a navigation unit, kit or system; everything else (cables,
-// antennas, cases, mounts, spares, warranties) is an accessory.
+// Products (navigation units, kits, systems) and accessories (cables, antennas,
+// cases, mounts, spares, warranties), from the part number. Used for the warranty
+// sentence and for packing; it has no effect on price (Policy v2: no volume price).
 const PRODUCT_RE = /^(BOREAS-|CERTUS(-|$)|MOTUS2-|GC2-|CHIMERA-|SUBSONUS-(EK|H|V|SURFACE-KIT|TAG|TAG-EK|TAG-PCK)$|HYDRUS-300-|ADU2-|POC-|BD992-)/;
 const SERVICE_RE = /^(SUPPORT-|REPAIR-)/;
 const NOT_PRODUCT_RE = /(CABLE|CASE|-DB$|-ANT|WARRANTY)/;
@@ -140,43 +148,54 @@ function num(v) {
 export function calculate(q) {
   const rates = { ...DEFAULT_RATES, ...(q.rates || {}) };
   const dutyRate = round6(rates.dutyRegular + rates.duty301); // Rates!B6
-  const defaultFee = num(q.feeDefault); // percent, e.g. 5 = 5%
+  const defaultFee = num(q.feeDefault); // percent, e.g. 5 = 5% (C21)
   const lines = (q.lines || []).filter((l) => String(l.part || '').trim() !== '').map((l, i) => {
     const part = String(l.part).trim().toUpperCase();
     const entry = priceEntry(part);
     const qty = num(l.qty);
-    const accessory = l.accessory === true || l.accessory === false ? l.accessory : isAccessory(part);
-    // Today's unit price: the one-unit list price with the import costs inside it (Policy v2 section 1).
-    const start = entry ? round2(entry.highest * (1 + dutyRate)) : 'Not on list';
-    const vol = null; // Policy v2 section 2: no discount at any quantity
-    const special = num(l.specialPrice); // a price Mike Cohen approved, as it goes on the quote
+    const transfer = entry ? num(entry.transfer) : null;
+    const listPrice = entry ? entry.highest : null; // D25: one-unit list price
+    // E25: duty and tariff per unit, on the transfer price (Price List column E). Internal, never shown.
+    const dutyUnit = transfer !== null ? round2(transfer * dutyRate) : 0;
+    // F25: unit price before fee = list price + duty and tariff.
+    const before = !entry ? 'Not on list' : dutyUnit === 0 ? 'No transfer price' : round2(listPrice + dutyUnit);
+    // Price List column G: the standard fee where the transfer price equals the list price.
+    const stdFee = entry && transfer !== null && round2(listPrice - transfer) === 0 ? rates.standardFee * 100 : 0;
+    const special = num(l.specialPrice); // a price Mike Cohen approved: the final unit price, no fee
     const lineFee = num(l.fee);
-    const feePct = lineFee !== null ? lineFee : (defaultFee ?? 0);
-    let unit = null; // "Unit price on the quote"
-    if (entry) unit = special !== null ? round2(special) : round2(start * (1 + feePct / 100));
-    const ext = (entry && qty !== null && unit !== null) ? round2(qty * unit) : null; // K21
-    // L21 check
+    const priced = typeof before === 'number';
+    // J25: fee applied (percent).
+    const feePct = !priced ? null : special !== null ? 0 : lineFee !== null ? lineFee : Math.max(stdFee, defaultFee ?? 0);
+    const standardUnit = priced ? round2(before * (1 + Math.max(stdFee, defaultFee ?? 0) / 100)) : null;
+    const unit = !priced ? null : special !== null ? round2(special) : round2(before * (1 + feePct / 100)); // K25
+    const ext = (unit !== null && qty !== null) ? round2(qty * unit) : null; // L25
+    // M25 check, plus the Desk's own stricter rules (whole quantities; Mike Cohen only).
     let check;
     if (!entry) check = 'Not on the price list: ask Carlos';
+    else if (!priced) check = 'No transfer price for this part: ask Troy Spier';
     else if (qty === null) check = 'Enter quantity';
     else if (qty <= 0 || !Number.isInteger(qty)) check = 'Quantity must be a whole number above zero';
-    else if (special !== null && l.approver !== 'Mike Cohen') check = 'Special price: only Mike Cohen approves it, through BD Operations (usasales@adnav.us)';
-    else if (special !== null && special > start) check = "Special price is above today's unit price: check";
+    else if (special !== null && l.approver !== 'Mike Cohen') check = "Special price: needs Mike Cohen's approval, through BD Operations (usasales@adnav.us)";
+    else if (special !== null && special > standardUnit) check = 'Special price is above the standard unit price: check';
+    else if (special === null && lineFee !== null && lineFee < stdFee && !q.feeSetBy) check = 'Fee is below the standard fee for this part: Carlos, Ted, Mike Cohen or Troy Spier must be named in Fee set by';
+    else if (special === null && lineFee !== null && lineFee < stdFee) check = `OK. Fee below the standard fee, set by ${q.feeSetBy}`;
+    else if (entry.note) check = 'OK. See the note for this part on the Price List tab';
+    else if (special === null && lineFee === null && stdFee > 0 && feePct === stdFee) check = 'OK. Standard fee applied';
     else check = 'OK';
     return {
-      index: i, part, desc: l.desc || productName(part), qty, accessory, entry, start, vol, special,
-      approver: l.approver || '', feePct, lineFeeSet: lineFee !== null, unit, ext, check,
+      index: i, part, desc: l.desc || productName(part), qty, entry, listPrice, transfer, dutyUnit, before, stdFee, start: standardUnit, special,
+      approver: l.approver || '', feePct, lineFeeSet: lineFee !== null, unit, ext, check, note: entry ? entry.note || '' : '',
       ok: check.startsWith('OK'), family: warrantyFamily(part), sfUnit: num(l.sfUnit), sfDisc: num(l.sfDisc),
     };
   });
 
-  const subtotal = round2(lines.reduce((s, l) => s + (l.ext || 0), 0)); // equipment subtotal
+  const subtotal = round2(lines.reduce((s, l) => s + (l.ext || 0), 0)); // L41 equipment subtotal
   const duties = 0; // Policy v2 section 4: inside the unit price, never a line
-  const dutiesInside = round2(lines.reduce((s, l) => s + (l.entry && l.special === null ? (l.qty || 0) * (l.start - l.entry.highest) : 0), 0)); // internal record only
+  const dutiesInside = round2(lines.reduce((a, l) => a + (l.qty || 0) * (l.dutyUnit || 0), 0)); // L47: internal only
   const isFCA = q.deliveryTerm === 'FCA';
-  const shippingEntered = num(q.shipping && q.shipping.amount); // K40
-  const shippingQuoted = isFCA ? 0 : (shippingEntered ?? 0); // K41
-  // K39 sales tax: an amount a person entered, or the rate found for the
+  const shippingEntered = num(q.shipping && q.shipping.amount); // L42
+  const shippingQuoted = isFCA ? 0 : (shippingEntered ?? 0); // L43
+  // L44 sales tax: an amount a person entered, or the rate found for the
   // ship-to address applied to the taxable charges. null = not on the quote
   // (the standard tax wording is used instead).
   const t = q.tax || {};
@@ -250,37 +269,20 @@ export function calculate(q) {
   const tax = taxConfirmed ?? 0; // 0 when the standard tax wording is used
   const days = paymentDays(q.paymentTerms);
   const comRate = num(rates.costOfMoneyRate);
-  // Policy v2 section 10: only when Troy Spier or Mike Cohen direct it, at the rate they give (v1 formula K42).
+  // Policy v2 section 10: only when Troy Spier or Mike Cohen direct it, at the rate they give (L45).
   const costOfMoney = days > 45 && q.costOfMoneyBy ? round2((subtotal + tax + shippingQuoted) * (comRate || 0) * (days - 30) / 365) : 0;
   const total = round2(subtotal + tax + shippingQuoted + costOfMoney);
 
-  // What Calculator v1 shows for the same inputs (interim, until v7): its duties row is the
-  // 14.3% the quote carries inside each unit price, so its total can differ by rounding cents.
-  const v1Lines = lines.map((l) => {
-    if (!l.entry || l.qty === null || l.unit === null) return 0;
-    const g = v1Special(l, dutyRate);
-    return round2(l.qty * round2((g ?? l.entry.highest) * (1 + l.feePct / 100)));
-  });
-  const v1Sub = round2(v1Lines.reduce((a, b) => a + b, 0));
-  const v1Duties = round2(v1Sub * dutyRate);
-  const v1Com = days > 45 ? round2((v1Sub + v1Duties + tax + shippingQuoted) * (q.costOfMoneyBy ? (comRate || 0) : 0) * (days - 30) / 365) : 0;
-  const v1Total = round2(v1Sub + v1Duties + tax + shippingQuoted + v1Com);
-  const anyFee = (defaultFee || 0) > 0 || lines.some((l) => l.lineFeeSet && l.feePct > 0);
-  const volumeApplied = lines.some((l) => l.vol !== null && l.special === null);
+  const anyFee = (defaultFee || 0) > 0 || lines.some((l) => l.lineFeeSet); // C49: a fee somebody set (not the standard fee)
   const specialApplied = lines.some((l) => l.special !== null);
 
   return {
-    v1Total, rates, dutyRate, lines, subtotal, duties, dutiesInside, tax, taxConfirmed, taxBase, taxRange, shippingEntered, shippingQuoted,
+    rates, dutyRate, lines, subtotal, duties, dutiesInside, tax, taxConfirmed, taxBase, taxRange, shippingEntered, shippingQuoted,
     paymentDays: days, costOfMoney, costOfMoneyRateSet: !!comRate, total,
-    anyFee, volumeApplied, specialApplied, over1M: total > 1000000,
+    anyFee, standardFeeLines: lines.filter((l) => l.special === null && l.lineFeeSet === false && l.stdFee > 0 && l.feePct === l.stdFee).length, specialApplied, over1M: total > 1000000,
     validUntil: q.quoteDate ? addDays(q.quoteDate, rates.validityDays) : '',
     earlierPriceAgeDays: (q.earlierPrice && q.earlierPriceDate && q.quoteDate) ? diffDays(q.quoteDate, q.earlierPriceDate) : null,
   };
-}
-
-/** Calculator v1 column G for a special price: v1 adds the fee and its duties row on top, so it gets the price before both. */
-export function v1Special(l, dutyRate) {
-  return l.special === null ? null : Math.round((l.special / ((1 + dutyRate) * (1 + (l.feePct || 0) / 100))) * 100) / 100;
 }
 
 function round6(n) { return Math.round(n * 1e6) / 1e6; }

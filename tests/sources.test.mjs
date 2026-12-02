@@ -4,8 +4,8 @@
 //
 // Each test names its source: [Policy §n] US Pricing and Bid Policy v2 (2 Dec 2026),
 // [Filing step n] US Quote Filing Guide v2, [Template] US Bid Template v2,
-// [Estimate] US Budgetary Estimate Template v1, [Calculator] US Quote Price Calculator v1
-// (v7 is on hold), [Shipping guide] Shipping and Packaging Guide.
+// [Estimate] US Budgetary Estimate Template v1, [Calculator] US Quote Price Calculator v9
+// (2 Dec 2026), [Shipping guide] Shipping and Packaging Guide.
 //
 // The source wording each rule rests on is in SOURCE_TEXT. When the source
 // documents are available (QD_SOURCES=folder with policy.txt, filing.txt, bid.txt
@@ -30,7 +30,7 @@ function quote(over = {}) {
     dealType: 'defense', quoteDate: '2026-11-30', customer: 'Acme Robotics Inc.', accountManager: AM, preparedBy: AM.name,
     contact: { name: 'Jamie Lee', title: 'Buyer', email: 'jamie.lee@example.com', phone: '(512) 555-0101' },
     shipTo: { company: 'Acme Robotics Inc.', street: ['100 Congress Ave'], city: 'Austin', state: 'TX', zip: '78701', country: 'United States', phone: '' },
-    customerRef: 'RFQ-5521', sfQuote: 'Q-031122', lines: [{ part: 'BOREAS-D90', qty: 1, desc: '' }],
+    customerRef: 'RFQ-5521', sfQuote: 'Q-031122', lines: [{ part: 'BOREAS-D90-MX5-BLK', qty: 1, desc: '' }],
     shipping: { status: 'confirmed', amount: 42.5, source: 'FedEx account rate' }, tax: { status: 'unresolved', note: 'not looked up in this test' },
     docType: 'quotation', terms: 'standard', deliveryTerm: 'CPT', residential: 'no', taxExempt: 'no', answered: { flowdownsOn: true },
   });
@@ -62,33 +62,36 @@ async function build(name, over = SCEN[name] || {}) {
 const flat = (s) => s.replace(/\s+/g, ' ');
 
 // ---------------------------------------------------------------- Policy §1-2: price build
-// Interim, until Calculator v7 (Sean approved the plan, 2 Dec 2026): the Calculator v1
-// one-unit list price with the 14.3% duty and tariff inside it. Same at every quantity.
-const interim = (p) => Math.round(p.highest * 1.143 * 100) / 100;
+// Calculator v9: one-unit list price + 14.3% duty and tariff on the transfer price (Price List E),
+// then the 10% standard fee where the transfer price equals the list price (Price List G and H).
+const r2 = (n) => Math.round(Number((n * 100).toPrecision(15))) / 100;
+const v9 = (p) => r2(r2(p.highest + r2(p.transfer * 0.143)) * (r2(p.highest - p.transfer) === 0 ? 1.1 : 1));
+const v9before = (p) => r2(p.highest + r2(p.transfer * 0.143));
 test('[Policy §1-2] One unit price per item, the same at every quantity, for every one of the price-list items', () => {
   const parts = allParts();
-  assert.ok(parts.length >= 200, `price list has ${parts.length} items`);
+  assert.equal(parts.length, 194, `Calculator v9 Price List has 194 items, the Desk has ${parts.length}`);
   for (const p of parts) {
     const one = calculate(quote({ lines: [{ part: p.part, qty: 1 }] })).lines[0];
     const many = calculate(quote({ lines: [{ part: p.part, qty: 250 }] })).lines[0];
-    assert.equal(one.unit, interim(p), p.part);
+    assert.equal(one.unit, v9(p), p.part);
     assert.equal(many.unit, one.unit, `${p.part}: no volume price (Policy v2 section 2)`);
   }
 });
 test('[Policy §2] A discount or an earlier lower price needs Mike Cohen, through BD Operations', () => {
-  const ev = evaluate(quote({ lines: [{ part: 'BOREAS-D90', qty: 1, specialPrice: '80000', approver: 'Mike Cohen' }] }));
+  const ev = evaluate(quote({ lines: [{ part: 'BOREAS-D90-MX5-BLK', qty: 1, specialPrice: '80000', approver: 'Mike Cohen' }] }));
   assert.ok(ev.checks.some((a) => /Mike Cohen/.test(a.who) && /Special price/.test(a.what)));
   const e2 = evaluate(quote({ earlierPrice: true, earlierPriceDate: '2026-11-20' }));
   assert.ok(e2.checks.some((a) => /Mike Cohen/.test(a.who) && /earlier price/i.test(a.what)), 'no one-month rule: every earlier price goes to Mike Cohen');
 });
 test('[Policy §2, §11] A special price needs Mike Cohen\'s name and nobody else\'s', () => {
-  assert.ok(!calculate(quote({ lines: [{ part: 'BOREAS-D90', qty: 1, specialPrice: '80000' }] })).lines[0].ok);
-  assert.ok(!calculate(quote({ lines: [{ part: 'BOREAS-D90', qty: 1, specialPrice: '80000', approver: 'Ted Evans' }] })).lines[0].ok);
-  assert.ok(calculate(quote({ lines: [{ part: 'BOREAS-D90', qty: 1, specialPrice: '80000', approver: 'Mike Cohen' }] })).lines[0].ok);
+  assert.ok(!calculate(quote({ lines: [{ part: 'BOREAS-D90-MX5-BLK', qty: 1, specialPrice: '80000' }] })).lines[0].ok);
+  assert.ok(!calculate(quote({ lines: [{ part: 'BOREAS-D90-MX5-BLK', qty: 1, specialPrice: '80000', approver: 'Ted Evans' }] })).lines[0].ok);
+  assert.ok(calculate(quote({ lines: [{ part: 'BOREAS-D90-MX5-BLK', qty: 1, specialPrice: '80000', approver: 'Mike Cohen' }] })).lines[0].ok);
 });
 test('[Policy §3] A fee goes inside the unit price and is never its own line or mentioned', async () => {
   const { out, ev } = await build('fee', { feeOn: true, feeDefault: 5, feeSetBy: 'Carlos Aguirre' });
-  assert.equal(ev.calc.lines[0].unit, Math.round(interim(priceEntry('BOREAS-D90')) * 1.05 * 100) / 100);
+  assert.equal(ev.calc.lines[0].unit, r2(v9before(priceEntry('BOREAS-D90-MX5-BLK')) * 1.05));
+  assert.equal(v9before(priceEntry('BOREAS-D90-MX5-BLK')), 92342.95, 'Policy v2 section 1 worked example: Boreas D90 MX5 black, unit price 92,342.95');
   assert.doesNotMatch(out.quoteText, /\bfee\b/i, 'no fee wording on the quote');
   assert.doesNotMatch(out.emails[1].text, /\bfee\b/i, 'no fee wording to the customer');
 });
@@ -264,7 +267,7 @@ test('[Policy §9] The review request goes to usasales@adnav.us with every item 
       ['Salesforce quote number', /Q-031122/],
       ['what they asked for and when', /2\. What they asked for: [^\n]*Answer needed by/],
       ['their documents, terms, flowdowns', /3\. Their documents: [^\n]*terms[^\n]*flowdowns/],
-      ['parts, quantities, ship-to and delivery term', /4\. Items:\n\s+BOREAS-D90 x 1[\s\S]*Ship to: [^\n]*Delivery: CPT/],
+      ['parts, quantities, ship-to and delivery term', /4\. Items:\n\s+BOREAS-D90-MX5-BLK x 1[\s\S]*Ship to: [^\n]*Delivery: CPT/],
       ['calculator, draft and SharePoint link', /5\. Files: draft [^\n]*price calculator attached\. SharePoint request folder: /],
       ['earlier or negotiated price', /6\. Earlier or negotiated price: /],
       ['anything unusual', /7\. Anything unusual: /],
@@ -278,13 +281,13 @@ test('[Policy §11] Every approval in the table is asked for when it applies', (
   assert.equal(evaluate(quote({})).approvals.length, 1);
   assert.match(who({}), /BD Operations approval in writing before the quotation goes to the customer \| BD Operations \(usasales@adnav\.us\)/);
   assert.match(who({ docType: 'estimate' }), /before the estimate goes to the customer/);
-  assert.match(who({ lines: [{ part: 'BOREAS-D90', qty: 1, specialPrice: '80000', approver: 'Mike Cohen' }] }), /Special price[^\n]*\| Mike Cohen/);
+  assert.match(who({ lines: [{ part: 'BOREAS-D90-MX5-BLK', qty: 1, specialPrice: '80000', approver: 'Mike Cohen' }] }), /Special price[^\n]*\| Mike Cohen/);
   assert.match(who({ paymentTerms: 'Net 60', paymentApprover: 'Troy Spier' }), /Net terms \(Net 60\) \| Finance/);
   assert.match(who({ feeOn: true, feeDefault: 5, feeSetBy: 'Ted Evans' }), /Fee set[^\n]*\| Ted Evans/);
   assert.match(who({ deliveryTerm: 'DAP', deliveryDoc: 'PO' }), /DAP delivery term[^\n]*\| BD Operations and Beth Barrett/);
   assert.match(who({ prototype: true, prototypeProduct: 'X' }), /Prototype unit price[^\n]*\| Australia/);
   assert.match(who({ terms: 'customer', exceptions: [{ clause: '1', change: 'x', reason: 'y', legal: true }] }), /Exceptions with legal effect \| US counsel \(Chris Lockwood\)/);
-  assert.match(who({ lines: [{ part: 'BOREAS-D90', qty: 12 }] }), /US\$1 million[^\n]*\| US President/);
+  assert.match(who({ lines: [{ part: 'BOREAS-D90-MX5-BLK', qty: 12 }] }), /US\$1 million[^\n]*\| US President/);
 });
 
 // ---------------------------------------------------------------- Policy §15-16: gates and paths
@@ -295,7 +298,7 @@ test('[Policy §16] Quick-turn path: Gate 4 by Dominic Day, Carlos, Ted Evans or
 test('[Policy §16] Services and non-catalog work are not built in the Desk: send to usasales@adnav.us today; never full path for size alone', () => {
   const ev = evaluate(quote({ nonCatalog: true, nonCatalogReason: 'formal RFP' }));
   assert.equal(ev.path, 'full'); assert.ok(!ev.ready); assert.match(ev.blockers[0].text, /usasales@adnav\.us today/);
-  assert.equal(evaluate(quote({ lines: [{ part: 'BOREAS-D90', qty: 30 }] })).path, 'quick', 'size alone is not a reason');
+  assert.equal(evaluate(quote({ lines: [{ part: 'BOREAS-D90-MX5-BLK', qty: 30 }] })).path, 'quick', 'size alone is not a reason');
 });
 test('[Policy §16, Filing step 5] Their terms or flowdowns: the terms check by Leah Hess and Alli Martin before the quote goes out', async () => {
   for (const over of [{ terms: 'customer', customerTermsDoc: 'X' }, { flowdowns: 'DFARS 252.204-7012' }]) assert.ok(evaluate(quote(over)).termsCheck.length, JSON.stringify(over));
@@ -321,7 +324,7 @@ const FOLDERS = ['01 Gate 1 Quad Chart', '02 Gate 2 Screening and Pwin', '03 Cus
 test('[Filing steps 2-4] Customer, division and request folders with the nine numbered folders, named exactly', async () => {
   const { files } = await build('defense');
   for (const f of FOLDERS) assert.ok(files.some((k) => k.endsWith(`/${f}/`)), f);
-  assert.ok(files.some((k) => /^SharePoint\/Acme Robotics Inc\/[^/]+\/RFQ-5521 Boreas D90 1 unit\/$/.test(k)), 'request folder named with the request number and title: ' + files.filter((k) => k.split('/').length === 5).join(', '));
+  assert.ok(files.some((k) => /^SharePoint\/Acme Robotics Inc\/[^/]+\/RFQ-5521 Boreas D90 MX5 BLK 1 unit\/$/.test(k)), 'request folder named with the request number and title: ' + files.filter((k) => k.split('/').length === 5).join(', '));
 });
 test('[Filing step 6] The calculator and the quotation are in 06, renamed with the customer and request number', async () => {
   const { files } = await build('defense');
@@ -334,10 +337,14 @@ test('[Filing step 5] Customer terms: the terms check request for Leah Hess and 
   assert.match(review, /Leah Hess and Alli Martin/);
 });
 test('[Filing step 6] Calculator yellow cells get the quote\'s answers', async () => {
-  const q = quote({ deliveryTerm: 'DAP', paymentTerms: 'Net 45', lines: [{ part: 'BOREAS-D90', qty: 2, specialPrice: '80000', approver: 'Mike Cohen' }] });
+  const q = quote({ deliveryTerm: 'DAP', paymentTerms: 'Net 45', lines: [{ part: 'BOREAS-D90-MX5-BLK', qty: 2, specialPrice: '80000', approver: 'Mike Cohen' }] });
   const c = calculatorInputs(q, evaluate(q)).qc;
-  assert.equal(c.C4, 'Acme Robotics Inc.'); assert.equal(c.C5, 'Q-031122'); assert.match(String(c.C11), /DAP/); assert.equal(c.C12, 'No', 'no duty-free route under Policy v2');
-  assert.equal(c.B21, 'BOREAS-D90'); assert.equal(c.C21, 2); assert.equal(c.G21, Math.round(80000 / 1.143 * 100) / 100, 'Calculator v1 gets the price before its own duties line'); assert.equal(c.H21, 'Mike Cohen'); assert.equal(c.K40, 42.5);
+  assert.equal(c.C4, 'Acme Robotics Inc.'); assert.equal(c.C5, 'Q-031122'); assert.equal(c.C9, 'Quotation (firm offer)');
+  assert.equal(c.C12, 'DAP customer site (outside standard terms)'); assert.equal(c.C13, q.deliveryDoc, 'DAP: the customer document that requires it');
+  assert.equal(c.C17, 'Net 45 (needs approval)'); assert.equal(c.C18, q.paymentApprover);
+  assert.equal(c.B25, 'BOREAS-D90-MX5-BLK'); assert.equal(c.C25, 2); assert.equal(c.G25, 80000, 'v9: the special price is the final unit price'); assert.equal(c.H25, 'Mike Cohen'); assert.equal(c.L42, 42.5);
+  // Every value goes in a v9 dropdown exactly as the workbook lists it.
+  assert.ok(['FCA', 'CPT', 'FOBO', 'DAP', 'FOBD'].every((t) => /^(FCA Huntsville \(customer uses its own carrier\)|CPT customer destination \(we arrange freight\)|FOB Origin Huntsville \(customer contract requires it\)|FOB Destination \(outside standard terms\)|DAP customer site \(outside standard terms\))$/.test(calculatorInputs({ ...q, deliveryTerm: t }, evaluate({ ...q, deliveryTerm: t })).qc.C12)));
 });
 test('[Filing step 7] Template: no red text, no [placeholders], no "delete if not used" sections left', async () => {
   for (const n of ['defense', 'commercial', 'exceptions', 'estimate', 'prototype', 'term-FCA', 'term-FOBO', 'term-DAP', 'term-FOBD']) {
@@ -378,7 +385,7 @@ test('[Shipping guide] Every quantity 1 to 30 of every item group packs exactly 
   assert.ok(n >= 150, `${n} rows`);
   // Certus Mini evaluation kits are "Small evaluation kits" in the guide.
   assert.deepEqual(packOrder([{ part: 'CERTUS-MINI-D-EK', qty: 2 }]).boxes.map((x) => [x.box, x.count]), [['Medium', 1]]);
-  const KITS = { Hydrus: 'HYDRUS-300-02', 'Boreas Kit': 'BOREAS-D90-EK', 'Boreas Unit': 'BOREAS-D90', 'Subsonus Evaluation Kit': 'SUBSONUS-EK', 'Subsonus Surface Only Kit': 'SUBSONUS-SURFACE-KIT', 'Subsonus Tag Evaluation Kit': 'SUBSONUS-TAG-EK', 'GNSS Compass Evaluation Kit': 'GC2-EK-POE' };
+  const KITS = { Hydrus: 'HYDRUS-300-02', 'Boreas Kit': 'BOREAS-D90-EK', 'Boreas Unit': 'BOREAS-D90-MX5-BLK', 'Subsonus Evaluation Kit': 'SUBSONUS-EK', 'Subsonus Surface Only Kit': 'SUBSONUS-SURFACE-KIT', 'Subsonus Tag Evaluation Kit': 'SUBSONUS-TAG-EK', 'GNSS Compass Evaluation Kit': 'GC2-EK-POE' };
   const head = g['Kits & Systems'][0];
   for (const r of g['Kits & Systems'].slice(1)) {
     const b = Object.fromEntries(packOrder([{ part: KITS[r[0]], qty: 1 }]).boxes.map((x) => [x.box, x.count]));
@@ -392,7 +399,7 @@ test('[Shipping guide] Every quantity 1 to 30 of every item group packs exactly 
     }
   }
   for (const r of g['Box Sizes'].slice(1)) {
-    const box = packOrder([{ part: { Small: 'SUBSONUS-TAG-PCK', Medium: 'CM-EK-CASE', Large: 'BOREAS-D90', 'Compass Box': 'GC2-POE', 'Boreas Case': 'BOREAS-D90-EK', 'Hydrus Case': 'HYDRUS-300-02' }[r[0]], qty: 1 }]).boxes.find((x) => x.box === r[0]);
+    const box = packOrder([{ part: { Small: 'SUBSONUS-TAG-PCK', Medium: 'CM-EK-CASE', Large: 'BOREAS-D90-MX5-BLK', 'Compass Box': 'GC2-POE', 'Boreas Case': 'BOREAS-D90-EK', 'Hydrus Case': 'HYDRUS-300-02' }[r[0]], qty: 1 }]).boxes.find((x) => x.box === r[0]);
     assert.deepEqual([...box.dimsCm, box.weight], [r[1], r[2], r[3], r[4]], r[0]);
   }
 });

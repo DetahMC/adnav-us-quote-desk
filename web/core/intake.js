@@ -1,3 +1,4 @@
+import { nearParts } from './pricing.js';
 // Reads a customer's request email (pasted text or a saved .eml file) and pulls
 // out what a quote needs: who is asking, where it ships, which price-list parts
 // and how many, their reference number and when they need an answer.
@@ -195,7 +196,7 @@ export function parseRequestEmail(raw, parts, { today } = {}) {
   f.lines = merged.map(({ part, qty, qtyFound }) => ({ part, qty, qtyFound }));
   // Things that look like part numbers but are not on the price list.
   const unknown = [...new Set((main.match(/\b[A-Z][A-Z0-9]{2,}(?:-[A-Z0-9]{1,}){1,5}\b/g) || []))].filter((t) => !parts.some((p) => p.toUpperCase() === t) && !taken.some(([s, e]) => upper.indexOf(t) >= s && upper.indexOf(t) < e) && !/^(RFQ|RFP|PO|Q|ITAR|EAR|FOB|DAP|CPT|FCA|NET|DFARS|FAR|ISO|AS\d|MIL|ECCN|CAGE)/.test(t));
-  f.unknownParts = unknown.slice(0, 8).map((t) => ({ text: t, qty: qtyAt(upper.indexOf(t), t.length), near: parts.filter((p) => p.toUpperCase().startsWith(t + '-') || t.startsWith(p.toUpperCase() + '-')).slice(0, 3) }));
+  f.unknownParts = unknown.slice(0, 8).map((t) => ({ text: t, qty: qtyAt(upper.indexOf(t), t.length), near: nearParts(t, parts, 3) }));
 
   // Their reference, the subject, and the reply-by date.
   const subject = hdr('subject').replace(/^(re|fw|fwd):\s*/gi, '');

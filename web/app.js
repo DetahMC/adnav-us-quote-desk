@@ -2,7 +2,7 @@
 // All business logic lives in web/core; this file asks only the questions a
 // person can answer, runs the automatic lookups (sales tax, freight,
 // packing) and hands the finished files out.
-import { loadPriceList, allParts, normalizePart, productName, isAccessory, money, longDate, PAYMENT_TERMS, APPROVERS_PRICE, FEE_SETTERS, FINANCE_APPROVERS, pct } from './core/pricing.js';
+import { loadPriceList, allParts, nearParts, normalizePart, productName, isAccessory, money, longDate, PAYMENT_TERMS, APPROVERS_PRICE, FEE_SETTERS, FINANCE_APPROVERS, pct } from './core/pricing.js';
 import { parseSalesforceItems, US_STATES } from './core/salesforce.js';
 import { looksGarbled, ocrLinesToItems } from './core/ocr-items.js';
 import { newQuote, fromSalesforce, fromEmail, deriveNames, todayISO, stateName, quoteRef, destination } from './core/model.js';
@@ -727,14 +727,13 @@ function stepCustomer() {
 function lineNote(l) {
   if (!l.entry) {
     const P = String(l.part || '').toUpperCase();
-    const near = allParts().map((x) => x.part).filter((x) => { const X = x.toUpperCase(); return X.startsWith(P + '-') || P.startsWith(X + '-') || (P.length > 5 && X.replace(/-/g, '') === P.replace(/-/g, '')); }).slice(0, 4);
+    const near = nearParts(P);
     return `<div class="line-note"><span class="bad">${esc(l.part)} is not on the FY27 price list.${near.length ? ' Did they mean:' : ' Check the part number, or ask Carlos for a price.'}</span>${near.map((x) => ` <button class="btn small" data-action="use-part" data-from="${esc(l.part)}" data-part="${esc(x)}">${esc(x)}</button>`).join('')}</div>`;
   }
   const bits = [];
-  if (l.vol !== null && l.special === null) bits.push(`<span class="ok">Volume price for 100+ units applied: ${money(l.vol)} instead of ${money(l.start)}.</span>`);
-  if (l.qty >= 100 && l.accessory && l.entry.volume < l.entry.highest) bits.push('<span class="warn">Accessory: kept at full price, as the policy requires.</span>');
   if (l.special !== null) bits.push(`<span class="${l.ok ? 'ok' : 'bad'}">Special price ${money(l.special)}${l.approver ? ', approved by ' + esc(l.approver) : ''}.</span>`);
-  if (l.feePct) bits.push(`<span class="ok">Fee of ${l.feePct}% built into the unit price.</span>`);
+  if (l.feePct) bits.push(`<span class="ok">${!l.lineFeeSet && l.feePct === l.stdFee ? 'Standard fee' : 'Fee'} of ${l.feePct}% built into the unit price.</span>`);
+  if (l.note) bits.push(`<span class="warn">Price list note: ${esc(l.note)}</span>`);
   if (l.sfUnit !== null && l.unit !== null && Math.abs(l.sfUnit - l.unit) > 0.005) bits.push(`<span class="warn">Salesforce had ${money(l.sfUnit)}${l.sfDisc ? ` (${l.sfDisc}% off)` : ''}. The quote uses the policy price; correct Salesforce afterwards.</span>`);
   if (!l.ok) bits.push(`<span class="bad">${esc(l.check)}</span>`);
   return bits.length ? `<div class="line-note">${bits.join(' ')}</div>` : '';
@@ -787,13 +786,13 @@ function stepItems(ev) {
       ${open ? `<div class="grid exc">
         ${field(`lines.${i}.specialPrice`, 'Approved special unit price (USD)', { cls: 'c4', type: 'number', step: '0.01', optional: true })}
         ${field(`lines.${i}.approver`, 'Approved by', { cls: 'c4', options: [['', 'Choose'], ...APPROVERS_PRICE.map((a) => [a, a])] })}
-        ${field(`lines.${i}.fee`, 'Fee on this line (%)', { cls: 'c4', type: 'number', step: '0.1', optional: true, hint: 'Only if Carlos or Ted set one' })}
+        ${field(`lines.${i}.fee`, 'Fee on this line (%)', { cls: 'c4', type: 'number', step: '0.1', optional: true, hint: 'Only if Carlos, Ted, Mike Cohen or Troy Spier set one' })}
       </div>` : `<button class="btn link small" data-action="show-exc" data-i="${i}">Special price or fee on this line</button>`}
     </div>`;
   }).join('');
   const packHtml = packingHtml(ev);
   return `
-  ${card('Products', `<div class="lines">${rows}</div><button class="btn" data-action="add-line">${ICON.plus} Add a product</button>`, { lead: 'One unit price per item, the same at any quantity (Policy v2 section 2). Until Calculator v7 is out, it is the Calculator v1 one-unit price with the import cost inside it. Fees are applied for you.', aside: `<b class="subtotal">Equipment ${money(ev.calc.subtotal)}</b>` })}
+  ${card('Products', `<div class="lines">${rows}</div><button class="btn" data-action="add-line">${ICON.plus} Add a product</button>`, { lead: 'One unit price per item, the same at any quantity (Policy v2 section 2), from the US Quote Price Calculator v9: import costs and the standard fee are already inside it.', aside: `<b class="subtotal">Equipment ${money(ev.calc.subtotal)}</b>` })}
   ${card('Packing', packHtml, { id: 'pack-card', lead: 'The boxes are used to work out the FedEx charge.' })}
   ${isEst() ? extraQtysCard(ev) : ''}`;
 }
@@ -995,7 +994,7 @@ function stepQuestions(ev) {
   ${card('Set for you', `<details class="breakdown"><summary>${(autos.match(/<li/g) || []).length} parts of the ${noun()} follow the numbers and your answers. Nothing to do. Show them</summary><ul class="auto-list">${autos}</ul></details>`)}
   ${card('Pricing', `
     ${yesNo('earlierPrice', !!Q.earlierPrice, 'Do they hold an earlier price from us for these items?', 'A price lower than today\'s unit price is a discount: only Mike Cohen approves it, through BD Operations.', field('earlierPriceDate', 'Date of that earlier price', { cls: 'c4', type: 'date', need: true }) + `<div class="c8 small muted end">The review email asks BD Operations to take it to Mike Cohen. Until he approves, the ${noun()} uses today's price. If he does, enter it as a special price with his name on the product line.</div>`)}
-    ${yesNo('feeOn', !!Q.feeOn, `Did Mike Cohen, Carlos or Ted set a fee for this ${noun()}?`, 'Built into the unit prices. Never shown as its own line or mentioned to the customer.', field('feeDefault', 'Fee on every line (%)', { cls: 'c4', type: 'number', step: '0.1', need: true }) + field('feeSetBy', 'Set by', { cls: 'c8', need: true, options: [['', 'Choose'], ...FEE_SETTERS.map((a) => [a, a])] }))}
+    ${yesNo('feeOn', !!Q.feeOn, `Did Mike Cohen, Carlos, Ted or Troy Spier set a fee for this ${noun()}?`, 'The 10% standard fee is already in the unit price where the price list calls for it. Any fee is built into the unit prices, never shown as its own line or mentioned to the customer.', field('feeDefault', 'Fee on every line (%)', { cls: 'c4', type: 'number', step: '0.1', need: true }) + field('feeSetBy', 'Set by', { cls: 'c8', need: true, options: [['', 'Choose'], ...FEE_SETTERS.map((a) => [a, a])] }))}
     ${yesNo('nonCatalog', !!Q.nonCatalog, 'Non-routine? Is any of it more than a catalog order?', 'Development, integration, services, a data deliverable, a new certification, a formal RFP, a white paper or a multi-year agreement. These are not built in the Quote Desk.', field('nonCatalogReason', 'What is it?', { cls: 'c12', need: true }))}
   `, { lead: 'Most leave these at No.' })}
   ${card('Documents from the customer', `${docs.length ? `<ul class="files">${docs.map(([k, f]) => `<li>${ICON.file}<span class="grow">${esc(f.name)}${((Q.evidence || {})[k] || []).some((e) => e.kind === 'unread') ? ' <span class="pill warn">Could not be read: check it yourself</span>' : (Q.evidence || {})[k] ? ' <span class="pill ok">Checked</span>' : ''}</span><button class="btn link danger" data-action="del-doc" data-k="${esc(k)}">Remove</button></li>`).join('')}</ul>` : '<p class="small muted">None added yet. Add the RFQ, drawings, their terms or their emails. They are filed in folder 03 and attached to the review email.</p>'}
@@ -1627,7 +1626,6 @@ function setTax() {
   // Sean, 30 Nov: no per-state tick boxes. Which rate applies is the lookup's job, not a setting.
   const t = CFG.tax;
   return card('Sales tax', `<p class="lead">Sales tax is added to every quote by default, from the ship-to address. A quote is tax-exempt only when the customer tells us and sends a certificate.</p>
-    <label class="check"><input type="checkbox" id="tax-duties" ${t.dutiesTaxable !== false ? 'checked' : ''}> Duties and tariffs are part of the taxable price</label>
     <div class="grid"><div class="f c6"><label for="tax-by">Confirmed by</label><input id="tax-by" value="${esc(t.confirmedBy || '')}" placeholder="Name in Finance"></div><div class="f c6"><label for="tax-on">Confirmed on</label><input id="tax-on" type="date" value="${esc(t.confirmedOn || '')}"></div></div>
     <div class="row-btns"><span class="grow"></span><button class="btn primary" data-action="set-tax-save">Save</button></div>`)
   + card('Every state', `<ul class="small">${TAX_GENERAL.map((g) => `<li>${esc(g)}</li>`).join('')}</ul>
@@ -1703,7 +1701,7 @@ async function settingsAction(a, b) {
     case 'set-owner-add': CFG.owners = [...collectOwners(), { id: '', name: 'New person', title: '', email: '', phone: '', active: true }]; renderSettings('owners'); document.getElementById(`on${CFG.owners.length - 1}`)?.select(); break;
     case 'set-owners-save': if (await saveShared('owners', { value: collectOwners() })) { toast('Account owners saved.'); renderSettings('owners'); } break;
     case 'set-tax-save': {
-      const v = { ...CFG.tax, dutiesTaxable: $('#tax-duties').checked, confirmedBy: $('#tax-by').value.trim(), confirmedOn: $('#tax-on').value };
+      const v = { ...CFG.tax, confirmedBy: $('#tax-by').value.trim(), confirmedOn: $('#tax-on').value };
       if (await saveShared('tax', { value: v })) { toast('Sales tax setup saved.'); renderSettings('tax'); }
       break;
     }

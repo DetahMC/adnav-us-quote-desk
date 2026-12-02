@@ -18,7 +18,10 @@ const fwd = read('tests/fixtures/emails/rfq-forward.eml').toString();
 test('plain pasted email: customer, parts, quantities, reference, due date, delivery', () => {
   const r = parseRequestEmail(plain, parts, { today });
   const f = r.fields;
-  assert.deepEqual(f.lines.map((l) => [l.part, l.qty]).sort(), [['BOREAS-A70-EK', 1], ['CERTUS-MINI-A', 3], ['GC-POE-CABLE-20M', 3]]);
+  assert.deepEqual(f.lines.map((l) => [l.part, l.qty]).sort(), [['CERTUS-MINI-A', 3], ['GC-POE-CABLE-20M', 3]]);
+  // BOREAS-A70-EK left the price list in Calculator v9: kept with its quantity and the nearest parts offered.
+  const a70 = f.unknownParts.find((x) => x.text === 'BOREAS-A70-EK');
+  assert.ok(a70 && a70.qty === 1 && a70.near.includes('BOREAS-A70-BLK-EK'), JSON.stringify(f.unknownParts));
   assert.equal(f.customerRef, '2026-4471');
   assert.equal(f.responseDue, '2026-12-04');
   assert.equal(f.deliveryTerm, 'FOBD', 'FOB Destination is its own term in Bid Template v2 (Option E)');

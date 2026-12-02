@@ -3,7 +3,7 @@
 // XMLSerializer, the two template files and (optionally) a PDF converter.
 import { evaluate, contentHash, effectiveQuote, REVIEW_TO, isEstimate } from './rules.js';
 import { calculate } from './pricing.js';
-import { quoteRef, deriveNames } from './model.js';
+import { quoteRef, deriveNames, defaultRequestTitle } from './model.js';
 import { fillTemplate, documentText } from './docx.js';
 import { buildCalculatorXlsx } from './xlsx.js';
 import { buildEml, reviewEmail, customerEmail, termsCheckEmail } from './emails.js';
@@ -196,6 +196,8 @@ export async function buildPackage(q, env, attachments = {}) {
   const version = contentHash(q);
   // Folder and request names are always filled, even if the caller skipped them.
   q = effectiveQuote(deriveNames({ ...q }));
+  // A request title the Desk wrote for a quotation is rewritten for an estimate, which is never called a quote.
+  if (isEstimate(q) && q.request && q.request === defaultRequestTitle({ ...q, docType: 'quotation' })) q = { ...q, request: defaultRequestTitle(q) };
   const ev = evaluate(q);
   const names = fileNames(q);
   const { JSZip, DOMParser, XMLSerializer } = env;

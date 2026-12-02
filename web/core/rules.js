@@ -35,9 +35,10 @@ export const isEstimate = (q) => q.docType === 'estimate';
 // so in the review email: Policy v2 governs approvals and terms, the templates govern wording.
 export const CONFLICTS = [
   { id: 'lead-time', topic: 'Lead times', rule: 'Bid Template v2 has a Lead time row and the Budgetary Estimate Template an Estimated lead time row. The templates are the source, so the Desk keeps the row when the salesperson turns lead time on and fills it, and removes it when lead time is off.' },
-  { id: 'net-terms', topic: 'Net terms and cost of money', rule: 'Bid Template v2 says terms longer than Net 45 need Troy Spier, Mike Cohen, Ted Evans or Carlos with a cost of money line. Policy v2 sections 10 and 11 say Finance approves net terms of any length, and cost of money applies only when Troy Spier or Mike Cohen direct it. The Desk follows the policy.' },
+  { id: 'net-terms', topic: 'Net terms and cost of money', rule: 'Bid Template v2 and Calculator v9 say terms longer than Net 45 need Troy Spier, Mike Cohen, Ted Evans or Carlos with a cost of money line. Policy v2 sections 10 and 11 say Finance approves net terms of any length, and cost of money applies only when Troy Spier or Mike Cohen direct it. The Desk follows the policy.' },
   { id: 'customer-terms', topic: 'Customer terms and flowdowns', rule: 'Policy v2 section 16 puts customer terms that need exceptions, and flowdown attachments, on the full path. Training Deck v9 slide 17 and Bid Template v2 Option 3 have the Desk build the base quote while BD Operations runs the terms check. The Desk builds it and the quote does not go out until the terms check is back.' },
-  { id: 'fee-setter', topic: 'Who sets a fee', rule: 'Troy Spier\'s note of 2 December lists Carlos, Ted, Mike Cohen or Troy. Policy v2 section 3 says Troy only if Mike Cohen and Chuck Matheny delegate it. The Desk lists Troy as delegated.' },
+  { id: 'validity', topic: 'Validity beyond 30 days', rule: 'Calculator v9 (Rates tab) says longer validity needs Finance approval. Policy v2 section 7 says the price must allow for the cost of holding it, with the method still pending from Leadership. The Desk follows the policy and sends it to Leadership through BD Operations.' },
+  { id: 'fee-setter', topic: 'Who sets a fee', rule: 'Calculator v9 lists Carlos, Ted, Mike Cohen or Troy Spier. Policy v2 section 3 says Troy only if Mike Cohen and Chuck Matheny delegate it. The Desk lists Troy as delegated.' },
   { id: 'warranty-gap', topic: 'Warranty for other products', rule: 'Bid Template v2 has warranty sentences for Boreas, Certus, Spatial, GNSS Compass and Orientus only. Subsonus, Hydrus, ADU and BD992 get no warranty sentence; the review email flags it so BD Operations can add one.' },
   { id: 'compass-kit', topic: 'GNSS Compass kit packing', rule: 'The Shipping Guide has no row for the GNSS Compass kit. The Desk packs the kit in one Compass Box and flags it as not in the guide. Compass cables follow the Large cables rule.' },
 ];
@@ -158,7 +159,7 @@ export function evaluate(q0) {
   }
   const feeSet = calc.anyFee;
   if (feeSet && !q.feeSetBy) blockers.push({ field: 'feeSetBy', text: `Who set the fee (${FEE_SETTERS.slice(0, 3).join(', ')}, or Troy Spier if delegated)?` });
-  if (feeSet) approvals.push({ who: q.feeSetBy || FEE_SETTERS.slice(0, 3).join(', '), what: `Fee set on this ${doc} (inside the unit price, never shown)`, have: q.feeSetBy });
+  if (feeSet) approvals.push({ who: q.feeSetBy || FEE_SETTERS.slice(0, 3).join(', '), what: `Fee set on this ${doc}, other than the standard fee (inside the unit price, never shown)`, have: q.feeSetBy });
   for (const l of calc.lines) if (l.special !== null) approvals.push({ who: `${DISCOUNT_APPROVER}, through BD Operations`, what: `Special price ${money(l.special)} for ${l.part} (today's unit price ${money(l.start)})`, have: l.approver });
   const tx = q.tax || {};
   if (tx.status === 'calculated' && tx.azSingleItem) info.push(`Arizona single item rule applied: ${tx.azSingleItem.city} city tax of ${(tx.azSingleItem.cityRate * 100).toFixed(2)}% on the first ${money(tx.azSingleItem.over)} of each item and ${(tx.azSingleItem.overRate * 100).toFixed(2)}% on the rest (Arizona DOR remote seller rate table).`);
@@ -187,7 +188,8 @@ export function evaluate(q0) {
   { const pk = quotePacking(calc.lines.filter((l) => l.entry), q.boxesManual); if (pk.manual) info.push(`Boxes set by hand: ${boxesText(pk.boxes)} (the packaging guide gives ${pk.auto.unknown.length ? 'no answer for ' + pk.auto.unknown.join(', ') : boxesText(pk.auto.boxes)}). The shipping charge uses the boxes set by hand.`); if (pk.manual && !pk.boxes.length && calc.lines.some((l) => l.entry)) blockers.push({ field: 'lines', text: 'Add at least one box, or go back to the packaging guide\'s boxes' }); if (pk.assumed.length) questions.push({ field: 'lines', text: `Packing for ${pk.assumed.map((x) => x.part).join(', ')} is not in the shipping guide (packed as ${[...new Set(pk.assumed.map((x) => x.packedAs))].join(', ')}). Check it before sending: the shipping charge depends on it.` }); }
   if (q.prototype && !q.prototypeProduct) blockers.push({ field: 'prototypeProduct', text: 'Which product is the prototype?' });
   if (q.prototype || calc.lines.some((l) => l.family === 'prototype')) approvals.push({ who: 'Australia (the approved price for the run)', what: 'Prototype unit price. If it is not in the price calculator, ask usasales@adnav.us for it before quoting' });
-  if (calc.lines.some((l) => l.part === 'MOLEX-PICO-3PIN-30')) info.push('MOLEX-PICO-3PIN-30 has no single-unit row on the price list: the calculator uses its only listed price, which Leadership still has to confirm (Policy v2 section 2).');
+  if (['calculated', 'not-collected', 'confirmed'].includes(tx.status) && !(calc.taxConfirmed > 0) && calc.lines.length) info.push('No sales tax on this ' + doc + ' (0%). Calculator v9 has no way to mark that, so its "Ready for BD Operations review?" line still asks for a sales tax rate; the Desk\'s own checks are complete.');
+  for (const l of calc.lines) if (l.note) questions.push({ field: `line-${l.index}`, text: `${l.part}: ${l.note} (Calculator v9 Price List note)` });
 
   const fullReasons = isFullPath(q, calc);
   const path = fullReasons.length ? 'full' : 'quick';

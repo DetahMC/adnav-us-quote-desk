@@ -150,7 +150,7 @@ export function reviewEmail(q, ev, ctx) {
     c.costOfMoney > 0 ? `  Cost of money: ${money(c.costOfMoney)}` : null,
     `  Total: ${money(c.total)}`,
     ...(ctx.scenarios || []).map((x) => `  At ${x.qty} of each: subtotal ${money(x.calc.subtotal)}, tax ${money(x.calc.tax)}, shipping ${money(x.calc.shippingQuoted)}, total ${money(x.calc.total)}`),
-    `  Unit prices: interim, until Calculator v7 is released: the one-unit list price from Calculator v1 with the duty and tariff (${pct(c.dutyRate)}) inside it, about ${money(c.dutiesInside)} on this ${noun}. No duties line. The attached Calculator v1 still shows that cost as its own Duties and tariffs row${Math.abs(c.v1Total - c.total) >= 0.005 ? `, so its total (${money(c.v1Total)}) differs from the ${noun} total by ${money(Math.abs(c.v1Total - c.total))} of rounding. The ${noun} figures are the ones to approve` : ''}.`,
+    `  Unit prices: from the US Quote Price Calculator v9 (attached), each with its duty and tariff (${pct(c.dutyRate)} on the transfer price, ${money(c.dutiesInside)} in all on this ${noun}) and any fee inside it. No duties or fee line.${c.standardFeeLines ? ` Standard ${pct(c.rates.standardFee, 0)} fee on ${c.standardFeeLines} line${c.standardFeeLines > 1 ? 's' : ''}.` : ''}`,
     '',
     `Gate path: quick-turn ${noun}. Gates 1 to 3 waived; Gate 4 sign-off still applies.`,
     '',

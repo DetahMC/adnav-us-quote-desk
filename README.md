@@ -3,7 +3,7 @@
 Internal web app for Advanced Navigation Corp. A salesperson pastes the customer's request email, drops in a Salesforce quote PDF, or types the details, picks who the quote is from (account manager, AE or SDR; there is no default), and is walked through seven steps: Customer (starting with defense or commercial, guessed from the request; commercial quotes never carry DPAS, FAR or DFARS wording), Products, Delivery and tax, Wording (every optional part of the quote as a plain keep or remove switch), Review, File and approve, Send. First the salesperson picks the document: a quotation (an offer, on the US Bid Template v2) or a budgetary estimate (not an offer, on the US Budgetary Estimate Template v1, with extra quantity tables when asked). The app produces everything needed to issue it under the US Pricing and Bid Policy v2 and the Quote Filing Guide v2 (2 December 2026):
 
 - the customer quotation or estimate on its template (Word, plus PDF when the server has LibreOffice), with every red instruction resolved from the salesperson's answers
-- the filled US Quote Price Calculator (Excel). It recalculates on open and its figures match the app.
+- the filled US Quote Price Calculator v9 (Excel). It recalculates on open, and every figure and its "Ready" line match the app.
 - email drafts (.eml, attachments included): the review request to usasales@adnav.us, and after approval the customer email with the PDF and the bank letter (Attachment A)
 - the Gate 4 record and the nine numbered SharePoint folders in one ZIP, with filing steps for a new customer, an existing customer or a revised request (`START HERE.html`), plus the folder 07 copies of what was sent
 
@@ -59,8 +59,8 @@ The server calls the Rate API only. It never creates shipments or labels.
 
 ```bash
 npm test                                   # quote engine, Word/Excel/ZIP/email output, packing
-npm run backtest                           # every price-list part x 5 scenarios, recalculated by the real Excel calculator (LibreOffice); must say 0 mismatches
-npm run outputs                            # renders every scenario quote to pages and fails on any red pixel; checks every calculator reads "Ready"
+npm run backtest                           # every price-list part x 6 scenarios, recalculated by Calculator v9's own formulas (LibreOffice); must say 0 mismatches
+npm run outputs                            # renders every scenario quote to pages and fails on any red pixel; checks every calculator total equals the app's and reads "Ready"
 npm run e2e -- http://localhost:8080/ out/e2e   # all seven steps in Chromium with the real Q-030347 PDF; must end with ERRORS []
 node tests/e2e/email.cjs http://localhost:8080/ out/e2e-email 390   # the pasted-email path, no Salesforce number, at phone width
 ```
@@ -69,7 +69,7 @@ node tests/e2e/email.cjs http://localhost:8080/ out/e2e-email 390   # the pasted
 
 | Rule | Code |
 | --- | --- |
-| Pricing, duties, cost of money, rounding (calculator replica) | `web/core/pricing.js` |
+| Pricing (Calculator v9 formulas: duty and tariff on the transfer price, standard fee), cost of money, rounding | `web/core/pricing.js` |
 | Gates, approvals, quick vs full path, policy conflicts | `web/core/rules.js` |
 | Bid template filling | `web/core/docx.js` |
 | Calculator filling | `web/core/xlsx.js` |
@@ -81,9 +81,9 @@ node tests/e2e/email.cjs http://localhost:8080/ out/e2e-email 390   # the pasted
 
 Where the policy, the calculator and the training disagree, the app follows the stricter reading. Those disagreements are listed in `CONFLICTS` in `rules.js`; the checks in `evaluate()` in the same file put the ones that affect a quote in the review email's notes or approvals.
 
-## Interim pricing (until Calculator v7)
+## Pricing: US Quote Price Calculator v9 (2 December 2026)
 
-Calculator v7, the fees and the transfer prices are on hold. Until they arrive the unit price is the Calculator v1 one-unit list price with the Policy v2 14.3% duty allowance inside it (no separate duties line, no volume price). A special price (Mike Cohen only) replaces the unit price. Cost of money is added only when Troy Spier or Mike Cohen directs it on terms over Net 45.
+Unit price on the quote = one-unit list price + duty and tariff (14.3%, Rates tab) on the transfer price + the fee. The 10% standard fee applies where the transfer price equals the list price; a fee set by Mike Cohen, Carlos, Ted or Troy Spier replaces it on a line. A special price (Mike Cohen only) is the final unit price, with no fee. No volume price, no duties or fee line. Cost of money only when Troy Spier or Mike Cohen directs it on terms over Net 45. The Policy v2 worked example (Boreas D90 MX5 black, $92,342.95) is checked by the tests.
 
 ## The current pricing calculator and templates
 
@@ -91,9 +91,9 @@ Everything tied to the source documents sits in these places, so a new price lis
 
 | Piece | Files |
 | --- | --- |
-| FY27 price list (part, family, list price, volume price) | `web/data/pricelist.json` |
-| Price calculator logic (cell-for-cell copy of the v1 calculator) | `web/core/pricing.js` |
-| Price calculator workbook and the cells the site fills | `web/templates/price-calculator.xlsx`, `web/core/xlsx.js` |
+| Price list from Calculator v9 (part, list, one-unit list price, transfer price, note) | `web/data/pricelist.json` |
+| Price calculator logic (cell-for-cell copy of Calculator v9) | `web/core/pricing.js` |
+| Calculator v9 workbook and the cells the site fills | `web/templates/price-calculator.xlsx`, `web/core/xlsx.js` |
 | Bid Template v2, Budgetary Estimate Template v1, and how each red placeholder and instruction is filled | `web/templates/bid-template.docx`, `web/templates/estimate-template.docx`, `web/core/docx.js` |
 | Policy rules: approvers, gates, payment terms, conflicts | `web/core/rules.js`, `web/core/pricing.js` (approver and payment lists) |
 | Rates set in Settings (cost of money and so on) | `web/data/settings.json` |
