@@ -181,7 +181,7 @@ export function customerEmail(q, ev, ctx) {
     `Dear ${q.contact.name ? q.contact.name.split(' ')[0] : 'Customer'},`,
     '',
     est
-      ? `Thank you for your request${q.customerRef ? ' ' + q.customerRef : ''}. Please find attached our budgetary estimate ${quoteRef(q)}. It is for planning only and is not an offer; we will issue a firm quotation on request for a specific order.`
+      ? `Thank you for your request${q.customerRef ? ' ' + q.customerRef : ''}. Please find attached our budgetary estimate ${quoteRef(q)}.`
       : `Thank you for your request${q.customerRef ? ' ' + q.customerRef : ''}. Please find attached our quotation ${quoteRef(q)}, valid until ${longDate(ev.calc.validUntil)}.`,
     '',
     est

@@ -114,6 +114,7 @@ export function evaluate(q0) {
   else if (DELIVERY[q.deliveryTerm] && DELIVERY[q.deliveryTerm].needsDoc && !String(q.deliveryDoc || '').trim()) blockers.push({ field: 'deliveryDoc', text: `${DELIVERY[q.deliveryTerm].short} is used only when the customer's order or contract requires it: name that document` });
   if (!est && q.dealType === 'defense') {
     if (!answered.flowdownsOn) blockers.push({ field: 'flowdownsOn', text: 'Prime contract flowdowns: keep or remove' });
+    else if (q.flowdownsOn === true && !customerFlowdowns(q.flowdowns)) blockers.push({ field: 'flowdowns', text: `Prime contract flowdowns kept: list the clauses from their request (Section 6 shows exactly what you type)${q.flowdownsNamed ? '. Their request names flowdowns without listing them' : ''}` });
   }
   if (!est && !answered.prototype && said('prototype').length) blockers.push({ field: 'prototype', text: 'Prototype units are mentioned or quoted: keep or remove the prototype terms' });
   if (q.leadTimeOn && !String(q.leadTimeText || '').trim()) blockers.push({ field: 'leadTimeText', text: `Lead time: type the weeks after receipt of order for each product (from Chuck Matheny or Elizabeth Gomez), or leave the lead time line out` });

@@ -217,10 +217,11 @@ export function parseRequestEmail(raw, parts, { today } = {}) {
   // Contract paperwork named in the email, so the Questions step is answered for the salesperson.
   const clauses = [...new Set([...main.matchAll(/\b(52\.\d{3}-\d{1,4}|252\.\d{3}-\d{4})\b/g)].map((m) => m[1]))];
   if (clauses.length) {
-    const all = `Flowdowns noted: ${clauses.map((c) => (c.startsWith('252.') ? 'DFARS ' : 'FAR ') + c).join(', ')}.`;
+    // Section 6 lists the clauses themselves (Bid Template v2): no words of our own around them.
+    const all = `${clauses.map((c) => (c.startsWith('252.') ? 'DFARS ' : 'FAR ') + c).join(', ')}.`;
     f.dutyFreeClauses = dutyFreeClauses(all); // left off: we no longer use duty-free entry (Policy v2 section 4)
     f.flowdowns = customerFlowdowns(all);
-  } else if (/\b(flow[- ]?downs?|FAR clauses?|DFARS clauses?)\b/i.test(main)) f.flowdowns = 'Flowdowns named in the request; see the email in folder 03.';
+  } else if (/\b(flow[- ]?downs?|FAR clauses?|DFARS clauses?)\b/i.test(main)) f.flowdownsNamed = true; // named but not listed: the salesperson lists them
   if (/\b(?:our|attached|enclosed|the attached)\s+(?:standard\s+|purchase order\s+|PO\s+)?(?:terms(?:\s+and|\s*&)\s+conditions|T\s*&\s*Cs?|T's\s*&\s*C's)\b/i.test(main)) f.customerTerms = true;
   if (/\b(sign(?:ed)?\s+and\s+return|countersign|acceptance\s+block|signature\s+block|sign\s+the\s+attached)\b/i.test(main)) f.acceptanceBlock = true;
   const dpas = /\bDPAS\b[^\n]{0,20}?\b(DO|DX)[- ]?([A-Z]\d{1,2})\b/i.exec(main); if (dpas) f.dpas = `${dpas[1].toUpperCase()}-${dpas[2].toUpperCase()}`;
