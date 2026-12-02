@@ -340,9 +340,14 @@ test('Duty-free entry: never on the quotation, and BD Operations is told the cla
   const q = base();
   q.flowdowns = 'Flowdowns noted: DFARS 252.225-7013, DFARS 252.204-7012, FAR 52.204-21.';
   const out = await buildPackage(q, env);
-  assert.match(out.quoteText, /Flowdowns noted: DFARS 252\.204-7012, FAR 52\.204-21\./);
+  assert.match(out.quoteText, /^DFARS 252\.204-7012, FAR 52\.204-21\.$/m);
+  assert.doesNotMatch(out.quoteText, /Flowdowns noted/);
   assert.doesNotMatch(out.quoteText, /252\.225-7013|duty|tariff|\bfees?\b/i);
   assert.ok(evaluate(q).info.some((i) => /duty-free entry clause \(DFARS 252\.225-7013\)[\s\S]*changes nothing/.test(i)));
   q.flowdowns = 'Flowdowns noted: DFARS 252.225-7013.';
   assert.match((await buildPackage(q, env)).quoteText, /This request did not include prime contract flowdowns\./);
+  // Kept, but nothing listed: the salesperson must list the clauses; nothing is made up.
+  q.flowdownsOn = true; q.flowdowns = 'Flowdowns named in the request; see the email in folder 03.';
+  assert.ok(evaluate(q).blockers.some((b) => b.field === 'flowdowns'));
+  assert.doesNotMatch((await buildPackage(q, env)).quoteText, /folder 03|Flowdowns named/);
 });

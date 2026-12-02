@@ -126,7 +126,8 @@ export function fromEmail(f, settings = {}) {
   // a budgetary estimate and tax exemption is shown as evidence next to each
   // question. None of it is answered for the salesperson.
   if (f.dutyFreeClauses && f.dutyFreeClauses.length) q.dutyFreeClauses = f.dutyFreeClauses;
-  if (f.flowdowns) q.flowdowns = f.flowdowns; // wording ready if they keep the flowdowns section
+  if (f.flowdowns) q.flowdowns = f.flowdowns;
+  if (f.flowdownsNamed) q.flowdownsNamed = true; // wording ready if they keep the flowdowns section
   if (f.taxExemptHint) q.taxExemptHint = true;
   q.lines = [
     ...(f.lines || []).map((l) => ({ part: l.part, desc: '', qty: l.qty, specialPrice: '', approver: '', fee: '', accessory: null })),
