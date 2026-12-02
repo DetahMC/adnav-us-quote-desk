@@ -2,8 +2,11 @@
   "_about": "Built-in defaults. Everything here can be changed on the site under Settings; those changes are shared by everyone and override this file.",
   "directory": {},
   "owners": [
-    { "id": "sean-suri", "name": "Sean Suri", "title": "", "email": "", "phone": "", "active": true, "isDefault": true },
-    { "id": "steven-price", "name": "Steven Price", "title": "", "email": "", "phone": "", "active": true }
+    {"id": "sean-suri", "name": "Sean Suri", "title": "Defense Account Manager", "email": "sean.suri@adnav.us", "phone": "571-306-8964", "active": true},
+    {"id": "steven-price", "name": "Steven Price", "title": "Sales Development Representative", "email": "steven.price@adnav.us", "phone": "949-616-2379", "active": true},
+    {"id": "new-person-qonn", "name": "Max Van Lancker", "title": "Defense Account Manager", "email": "max.vanlancker@adnav.us", "phone": "719-373-8607", "active": true},
+    {"id": "new-person-kupq", "name": "Seda Altinyuva", "title": "Senior Account Manager", "email": "seda.altinyuva@adnav.us", "phone": "619-770-8001", "active": true},
+    {"id": "james-whitney-lf6w", "name": "James Whitney", "title": "Sr. Director - Sales & Strategic Initiatives", "email": "james.whitney@adnav.us", "phone": "801-244-9131", "active": true}
   ],
   "company": {
     "secondContact": { "name": "", "title": "", "email": "" },
