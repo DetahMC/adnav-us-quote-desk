@@ -162,12 +162,18 @@ export function calculate(q) {
     const before = !entry ? 'Not on list' : dutyUnit === 0 ? 'No transfer price' : round2(listPrice + dutyUnit);
     // Price List column G: the standard fee (0% in v11) where the list price equals the price before the 15% reduction (column J).
     const stdFee = entry && transfer !== null && round2(listPrice - num(entry.full)) === 0 ? (rates.standardFee || 0) * 100 : 0;
-    const special = num(l.specialPrice); // a price Mike Cohen approved: the final unit price, no fee
     const lineFee = num(l.fee);
     const priced = typeof before === 'number';
+    const standardUnit = priced ? round2(before * (1 + Math.max(stdFee, defaultFee ?? 0) / 100)) : null;
+    // An earlier price the customer holds (Policy v2 section 2): below today's unit price it is a discount, so it
+    // replaces today's price only once Mike Cohen has approved it; until then, and at or above today's price, today's price stands.
+    const earlier = q.earlierPrice ? num(l.earlierUnit) : null;
+    const earlierLower = earlier !== null && standardUnit !== null && earlier < standardUnit;
+    const fromEarlier = num(l.specialPrice) === null && earlierLower && (q.earlierApproved === true || l.earlierBy === 'Mike Cohen');
+    const special = fromEarlier ? earlier : num(l.specialPrice); // a price Mike Cohen approved: the final unit price, no fee
+    const approver = fromEarlier ? 'Mike Cohen' : l.approver;
     // J25: fee applied (percent).
     const feePct = !priced ? null : special !== null ? 0 : lineFee !== null ? lineFee : Math.max(stdFee, defaultFee ?? 0);
-    const standardUnit = priced ? round2(before * (1 + Math.max(stdFee, defaultFee ?? 0) / 100)) : null;
     const unit = !priced ? null : special !== null ? round2(special) : round2(before * (1 + feePct / 100)); // K25
     const ext = (unit !== null && qty !== null) ? round2(qty * unit) : null; // L25
     // M25 check, plus the Desk's own stricter rules (whole quantities; Mike Cohen only).
@@ -176,7 +182,7 @@ export function calculate(q) {
     else if (!priced) check = 'No transfer price for this part: ask Troy Spier';
     else if (qty === null) check = 'Enter quantity';
     else if (qty <= 0 || !Number.isInteger(qty)) check = 'Quantity must be a whole number above zero';
-    else if (special !== null && l.approver !== 'Mike Cohen') check = "Special price: needs Mike Cohen's approval, through BD Operations (usasales@adnav.us)";
+    else if (special !== null && approver !== 'Mike Cohen') check = "Special price: needs Mike Cohen's approval, through BD Operations (usasales@adnav.us)";
     else if (special !== null && special > standardUnit) check = 'Special price is above the standard unit price: check';
     else if (special === null && lineFee !== null && lineFee < stdFee && !q.feeSetBy) check = 'Fee is below the standard fee for this part: Mike Cohen, Carlos Aguirre or Ted Evans must be named in Fee set by';
     else if (special === null && lineFee !== null && lineFee < stdFee) check = `OK. Fee below the standard fee, set by ${q.feeSetBy}`;
@@ -185,7 +191,7 @@ export function calculate(q) {
     else check = 'OK';
     return {
       index: i, part, desc: l.desc || productName(part), qty, entry, listPrice, transfer, dutyUnit, before, stdFee, start: standardUnit, special,
-      approver: l.approver || '', feePct, lineFeeSet: lineFee !== null, unit, ext, check, note: entry ? entry.note || '' : '',
+      approver: approver || '', fromEarlier, earlier, earlierLower, earlierWaiting: earlierLower && !fromEarlier && num(l.specialPrice) === null, feePct, lineFeeSet: lineFee !== null, unit, ext, check, note: entry ? entry.note || '' : '',
       ok: check.startsWith('OK'), family: warrantyFamily(part), sfUnit: num(l.sfUnit), sfDisc: num(l.sfDisc),
     };
   });

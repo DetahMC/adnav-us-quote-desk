@@ -119,9 +119,8 @@ test('Commercial is blocked while the request has defense contract wording, unti
   assert.match(evaluate(q).overrides[0], /COMMERCIAL although the request has defense contract wording .*Reason given: Clauses are in their standard footer/);
   q.commercialReason = ''; q.dealType = 'defense';
   assert.equal(block(), undefined);
-  // A defense quote must answer flowdowns itself.
-  const fields = evaluate(q).blockers.map((b) => b.field);
-  assert.ok(fields.includes('flowdownsOn'));
+  // Sean, 2 Dec: flowdowns are removed by default, so they no longer block; kept, they need the clauses.
+  assert.ok(!evaluate(q).blockers.some((b) => b.field === 'flowdownsOn'));
 });
 
 test('Our standard terms are blocked while their documents send their own terms, until changed or a reason is given', () => {
@@ -154,7 +153,7 @@ test('quotation from an email with their terms, flowdowns and a signature reques
   const q = fromEmail(parseRequestEmail(read('tests/fixtures/emails/rfq-paperwork.txt').toString(), parts, { today }).fields, {});
   q.quoteDate = '2026-11-29'; q.customerTermsDoc = 'Orbital Test Co Terms OT-100 Rev C';
   // The salesperson's answers, given on screen with the email's wording beside each one.
-  Object.assign(q, { docType: 'quotation', dealType: 'defense', terms: 'customer', deliveryTerm: 'CPT', residential: 'no', taxExempt: 'yes', tax: { status: 'exempt', note: 'certificate' }, flowdownsOn: true, answered: { flowdownsOn: true } });
+  Object.assign(q, { signatureOn: true, docType: 'quotation', dealType: 'defense', terms: 'customer', deliveryTerm: 'CPT', residential: 'no', taxExempt: 'yes', tax: { status: 'exempt', note: 'certificate' }, flowdownsOn: true, answered: { flowdownsOn: true } });
   q.accountManager = { name: 'Test Person', title: 'Account Manager', email: 'test@example.com', phone: '256-555-0100' };
   q.shipping = { status: 'confirmed', amount: 24.82, source: 'test' };
   const out = await buildPackage(q, env);

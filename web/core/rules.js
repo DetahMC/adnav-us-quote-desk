@@ -113,8 +113,8 @@ export function evaluate(q0) {
   else if (est && !['FCA', 'CPT'].includes(q.deliveryTerm)) blockers.push({ field: 'deliveryTerm', text: 'A budgetary estimate assumes FCA Huntsville or CPT only (Budgetary Estimate Template v1).' });
   else if (DELIVERY[q.deliveryTerm] && DELIVERY[q.deliveryTerm].needsDoc && !String(q.deliveryDoc || '').trim()) blockers.push({ field: 'deliveryDoc', text: `${DELIVERY[q.deliveryTerm].short} is used only when the customer's order or contract requires it: name that document` });
   if (!est && q.dealType === 'defense') {
-    if (!answered.flowdownsOn) blockers.push({ field: 'flowdownsOn', text: 'Prime contract flowdowns: keep or remove' });
-    else if (q.flowdownsOn === true && !customerFlowdowns(q.flowdowns)) blockers.push({ field: 'flowdowns', text: `Prime contract flowdowns kept: list the clauses from their request (Section 6 shows exactly what you type)${q.flowdownsNamed ? '. Their request names flowdowns without listing them' : ''}` });
+    // Sean, 2 Dec: removed by default; kept only when the salesperson keeps them.
+    if (q.flowdownsOn === true && !customerFlowdowns(q.flowdowns)) blockers.push({ field: 'flowdowns', text: `Prime contract flowdowns kept: list the clauses from their request (Section 6 shows exactly what you type)${q.flowdownsNamed ? '. Their request names flowdowns without listing them' : ''}` });
   }
   if (!est && !answered.prototype && said('prototype').length) blockers.push({ field: 'prototype', text: 'Prototype units are mentioned or quoted: keep or remove the prototype terms' });
   if (q.leadTimeOn && !String(q.leadTimeText || '').trim()) blockers.push({ field: 'leadTimeText', text: `Lead time: type the weeks after receipt of order for each product (from Chuck Matheny or Elizabeth Gomez), or leave the lead time line out` });
@@ -158,6 +158,7 @@ export function evaluate(q0) {
   }
   if (q.earlierPrice) {
     if (!q.earlierPriceDate) blockers.push({ field: 'earlierPriceDate', text: 'Date of the earlier price' });
+    if (!calc.lines.some((l) => l.earlier !== null)) blockers.push({ field: 'earlierUnit', text: 'Earlier price: enter it for each item they hold one for' });
     approvals.push({ who: `${DISCOUNT_APPROVER}, through BD Operations`, what: `Honoring an earlier price${q.earlierPriceDate ? ' from ' + q.earlierPriceDate : ''}. A price below today's unit price is a discount; without his approval, use today's price` });
   }
   const feeSet = calc.anyFee;

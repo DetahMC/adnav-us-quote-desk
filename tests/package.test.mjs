@@ -50,7 +50,7 @@ test('Leidos package: Calculator v11 unit price, totals, files and emails consis
   assert.equal(out.ev.calc.total, 304.45);
   assert.deepEqual(out.leftovers, [], 'no red template text left');
   assert.doesNotMatch(out.quoteText, /\[[^\]]*\]/, 'no [placeholder] left in the quote');
-  for (const s of ['$179.45', '$125.00', '$304.45', 'Q-030347', 'Debora Bourgeois', '25 December 2026', 'Prepayment', 'CPT, Long Beach, Mississippi', 'Accessories: 90 days', 'This request did not include prime contract flowdowns.', 'Accepted for and on behalf of Leidos Long Beach']) assert.ok(out.quoteText.includes(s), `quote contains ${s}`);
+  for (const s of ['$179.45', '$125.00', '$304.45', 'Q-030347', 'Debora Bourgeois', '25 December 2026', 'Prepayment', 'CPT, Long Beach, Mississippi', 'Accessories: 90 days', 'This request did not include prime contract flowdowns.']) assert.ok(out.quoteText.includes(s), `quote contains ${s}`);
   assert.doesNotMatch(out.quoteText, /Boreas: three years|Duties and Tariffs/);
   assert.doesNotMatch(out.quoteText, /286\.19/, 'Salesforce shipping never reaches the quote');
   // ZIP: nine folders and files in place
@@ -116,7 +116,7 @@ test('Customer terms, prototype, flowdowns: renumbered sections, terms check in 
   q.terms = 'customer'; q.customerTermsDoc = 'Leidos Terms LGL-50 Rev F, 1 June 2026';
   q.exceptions = [{ clause: '12 Liability', change: 'Cap at order value', reason: 'Commercial item' }];
   q.prototype = true; q.prototypeProduct = 'Chimera Air Release 2';
-  q.flowdowns = 'FAR 52.204-21 noted.';
+  q.flowdowns = 'FAR 52.204-21 noted.'; q.flowdownsOn = true; q.signatureOn = true;
   const out = await buildPackage(q, env);
   const t = out.quoteText;
   assert.match(t, /^4\. Exceptions to customer terms/m);
@@ -148,7 +148,7 @@ test('Standard quote without prototype drops the Section 5 reference and renumbe
   assert.doesNotMatch(out.quoteText, /Section 5 applies/);
   assert.match(out.quoteText, /^4\. Prime contract flowdowns/m);
   assert.match(out.quoteText, /^5\. Contacts/m);
-  assert.match(out.quoteText, /Accepted for and on behalf/, 'Bid Template v2 keeps the signature block');
+  assert.doesNotMatch(out.quoteText, /Accepted for and on behalf/, 'signature block removed by default');
 });
 
 test('Approvals are void after any change', async () => {
@@ -353,11 +353,36 @@ test('Duty-free entry: never on the quotation, and BD Operations is told the cla
   assert.doesNotMatch((await buildPackage(q, env)).quoteText, /folder 03|Flowdowns named/);
 });
 
-test('Customer signature block: kept by default, removed when the salesperson removes it (Sean, 2 Dec)', async () => {
-  const q = base();
+test('Customer signature block: removed by default, there when the salesperson keeps it (Sean, 2 Dec)', async () => {
+  const q = base(); q.signatureOn = true;
   assert.match((await buildPackage(q, env)).quoteText, /Accepted for and on behalf of Leidos Long Beach/);
-  q.signatureOn = false;
+  delete q.signatureOn;
   const out = await buildPackage(q, env);
   assert.doesNotMatch(out.quoteText, /Accepted for and on behalf of|Name and title/);
   assert.deepEqual(out.leftovers, []);
+});
+
+test('Earlier price, item by item: today\'s price until Mike Cohen approves, then his price on the quote and calculator', async () => {
+  const q = base(); q.tax = { status: 'confirmed', amount: 0 };
+  Object.assign(q, { earlierPrice: true, earlierPriceDate: '2026-11-01' });
+  let ev = evaluate(q);
+  assert.ok(ev.blockers.some((b) => b.field === 'earlierUnit'), 'asks for the earlier price per item');
+  q.lines[0].earlierUnit = 160; // below today's $179.45
+  ev = evaluate(q);
+  assert.equal(ev.calc.lines[0].unit, 179.45, 'not approved yet: today\'s price');
+  assert.ok(ev.calc.lines[0].earlierWaiting); assert.ok(!ev.blockers.some((b) => b.field === 'earlierUnit'));
+  let out = await buildPackage(q, env);
+  assert.match(out.emails[0].text, /GC-POE-CABLE-20M: \$160\.00 \(today \$179\.45; lower: please take it to Mike Cohen for approval/);
+  q.lines[0].earlierBy = 'Mike Cohen';
+  out = await buildPackage(q, env);
+  const l = out.ev.calc.lines[0];
+  assert.equal(l.unit, 160); assert.equal(l.approver, 'Mike Cohen'); assert.ok(l.ok);
+  assert.match(out.quoteText, /GC-POE-CABLE-20M \| [^|]+ \| 1 \| \$160\.00/);
+  const sheet = await (await JSZip.loadAsync(out.calcXlsx)).file('xl/worksheets/sheet1.xml').async('string');
+  assert.match(sheet, /<c r="G25"[^>]*><v>160<\/v>/); assert.match(sheet, /<c r="H25"[^>]*t="inlineStr"[^>]*>.*?Mike Cohen/);
+  assert.match(out.emails[0].text, /approved by Mike Cohen, on the quotation/);
+  q.lines[0].earlierUnit = 200; // not lower: today's price stands, no approval
+  ev = evaluate(q);
+  assert.equal(ev.calc.lines[0].unit, 179.45); assert.ok(!ev.calc.lines[0].earlierLower);
+  q.earlierPrice = false; assert.equal(evaluate(q).calc.lines[0].unit, 179.45, 'switched off: ignored');
 });

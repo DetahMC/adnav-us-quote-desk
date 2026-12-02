@@ -223,8 +223,9 @@ test('[Policy §9] US dollars; no internal approval language; never "Classified"
     assert.doesNotMatch(text, /credit approv|BD Operations|Gate 4|approved by|Classified/i);
   }
 });
-test('[Template] The quotation keeps its signature block for the customer; the estimate has none', async () => {
-  assert.match((await build('defense')).text, /Accepted for and on behalf of Acme Robotics Inc\./);
+test('[Template] The quotation\'s signature block is there when the salesperson keeps it; the estimate has none', async () => {
+  assert.doesNotMatch((await build('defense')).text, /Accepted for and on behalf/, 'removed by default (Sean, 2 Dec)');
+  assert.match((await build('defense-signed', { signatureOn: true })).text, /Accepted for and on behalf of Acme Robotics Inc\./);
   assert.doesNotMatch((await build('estimate')).text, /Accepted for and on behalf/);
 });
 test('[Policy §9] Exceptions to customer terms go inside the quote as a numbered section', async () => {
