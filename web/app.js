@@ -536,6 +536,8 @@ function deriveShipping() {
   if (!pack.boxes.length) return Q.lines.some((l) => l.part) ? { status: 'confirmed', amount: 0, source: 'nothing to ship' } : { status: 'unresolved', amount: '', missing: 'add products first' };
   if (!/^\d{5}/.test(Q.shipTo.zip || '')) return { status: 'unresolved', amount: '', missing: 'enter the ship-to ZIP code' };
   if (!SERVER.ok) return { status: 'unresolved', amount: '', missing: 'the freight calculator needs the site server. Enter the figure by hand' };
+  // Nothing is looked up until the salesperson picks how it ships (no spinner that never ends).
+  if (!Q.deliveryTerm) return { status: 'unresolved', amount: '', missing: 'choose the delivery term first' };
   const fl = Q._freight || {};
   if (fl.pending || (!fl.result && !fl.error)) return { status: 'unresolved', amount: '', missing: 'working it out', pending: true };
   if (!fl.result) return { status: 'unresolved', amount: '', missing: fl.error };
@@ -572,6 +574,7 @@ function renderQuote() {
 // really finished. The button stays, greyed, and says exactly what is left.
 function gateFor(id, ev) {
   if (id === 'approval' && !ev.ready) return `Finish the ${noun()} first: ${ev.blockers.length} thing${ev.blockers.length > 1 ? 's' : ''} still open`;
+  if (id === 'send' && !ev.ready) return `Finish the ${noun()} first: ${ev.blockers.length} thing${ev.blockers.length > 1 ? 's' : ''} still open`;
   if (id === 'send') {
     const t = finishTasks(ev).find((x) => x.stage === 'approval' && !x.done);
     if (t) return { folders: 'First put the files in SharePoint (step 1 above)', review: 'First download the review email and send it (step 2 above)', approvals: 'First record BD Operations\' approval (step 3 above)' }[t.id];
