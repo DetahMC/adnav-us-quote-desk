@@ -13,8 +13,8 @@ import { scanText, scanFileName } from './core/evidence.js';
 import { buildPackage, sharepointPath, approvalKey, isApproved, safe, NUMBERED_FOLDERS } from './core/package.js';
 window.NUMBERED_FOLDERS = NUMBERED_FOLDERS;
 import { loadPackaging, packOrder, quotePacking, boxesText, setPackagingOverrides, packagingInfo, guideGroupFor } from './core/packaging.js';
-import { deriveTax } from './core/tax.js';
-import { SHIPPING_TAX } from './core/shipping-tax.js';
+import { deriveTax, collects } from './core/tax.js';
+import { SHIPPING_TAX, shippingTaxBase } from './core/shipping-tax.js';
 import { TAX_STATES, TAX_GENERAL, taxStateInfo } from './core/tax-states.js';
 import * as store from './core/store.js';
 
@@ -204,7 +204,7 @@ function renderPrices() {
   const rows = priceRows();
   app.innerHTML = `<div class="page narrow prices">
     <div class="qhead"><div class="grow"><div class="eyebrow">Price check</div><h1>Prices</h1></div></div>
-    <p class="muted">Type a part number and a quantity for today's price from the US Quote Price Calculator v11, as it would show on a quote. No fee is added unless one is set on a quote. Sales tax and shipping are not included.</p>
+    <p class="muted">Type a part number and a quantity for today's price from the US Quote Price Calculator v11, as it would show on a quote. No fee is added unless one is set on a quote. Turn on shipping or sales tax to see them for a ZIP code.</p>
     <section class="card"><div class="card-bd">
       <div class="price-table" role="table" aria-label="Prices">
         <div class="price-row head" role="row"><span role="columnheader">Part number</span><span role="columnheader">Qty</span><span role="columnheader" class="num unit">Unit price</span><span role="columnheader" class="num ext">Total</span><span></span></div>
@@ -216,6 +216,7 @@ function renderPrices() {
         </div>`).join('')}
         <div class="price-row foot"><span><button class="btn small" data-action="price-add">${ICON.plus} Add a part</button></span><span class="num muted sublbl">Equipment subtotal</span><span class="num strong ext" id="price-sub">–</span></div>
       </div>
+      ${extrasHtml()}
       <div class="price-actions"><button class="btn" data-action="price-copy">Copy prices</button><button class="btn ghost" data-action="price-clear">Clear</button><span class="grow"></span><button class="btn primary" data-action="price-quote">Start a quote with these ${ICON.right}</button></div>
     </div></section>
   </div>`;
@@ -234,11 +235,186 @@ function livePrices() {
     if (x) x.textContent = l.ext !== null && l.ok ? money(l.ext) : '–';
   });
   const sub = $('#price-sub'); if (sub) sub.textContent = c.lines.length ? money(c.subtotal) : '–';
+  showExtras(); extrasSoon();
 }
 function pricesText() {
   const c = priceCalc();
   const out = c.lines.filter((l) => l.unit !== null).map((l) => `${l.part}\t${l.qty ?? ''}\t${money(l.unit)}\t${l.ext !== null ? money(l.ext) : ''}`);
-  return ['Part number\tQty\tUnit price\tTotal', ...out, `\t\tEquipment subtotal\t${money(c.subtotal)}`].join('\n');
+  const x = extrasNow(); const more = [];
+  if (x.ship && x.ship.amount != null) more.push(`\t\t${x.ship.name} to ${x.where}\t${money(x.ship.amount)}`);
+  if (x.tax && x.tax.amount != null) more.push(`\t\tSales tax ${x.tax.rateText}${x.tax.estimate ? ' (estimate)' : ''}\t${money(x.tax.amount)}`);
+  if (more.length && x.total != null) more.push(`\t\tTotal\t${money(x.total)}`);
+  return ['Part number\tQty\tUnit price\tTotal', ...out, `\t\tEquipment subtotal\t${money(c.subtotal)}`, ...more].join('\n');
+}
+
+// ---- Prices tab: FedEx shipping and sales tax for a ZIP code (Sean, 3 Dec 2026). Two switches, both
+// off at first; either one shows the ZIP box. The same packing (Shipping Guide), FedEx published
+// rate and sales tax engine as quotes. Shipping tax follows the state's rule for a quote shipped by
+// FedEx under CPT, the usual term. Nothing here is saved with a quote.
+let PX = null; const PXL = { place: null, tax: null, freight: null };
+function px() {
+  if (!PX) { try { PX = JSON.parse(sessionStorage.getItem('qd-prices-x') || 'null'); } catch { PX = null; } }
+  return (PX ||= { ship: false, tax: false, zip: '', street: '', svc: '' });
+}
+function savePx() { try { sessionStorage.setItem('qd-prices-x', JSON.stringify(px())); } catch { /* private window */ } }
+const zip5 = () => (/^\d{5}$/.test(px().zip) ? px().zip : '');
+const ratePct = (r) => `${(r * 100).toFixed(3).replace(/\.?0+$/, '')}%`;
+function extrasHtml() {
+  const x = px(); const on = x.ship || x.tax;
+  const sw = (k, t) => `<label class="sw"><input type="checkbox" data-px="${k}" ${x[k] ? 'checked' : ''}><i aria-hidden="true"></i>${t}</label>`;
+  return `<div class="qx">
+    <div class="qx-bar">${sw('ship', 'Add FedEx shipping')}${sw('tax', 'Add sales tax')}
+      <span class="zipbox ${on ? '' : 'hidden'}" id="px-zipbox"><label for="px-zip">Ship-to ZIP</label><input id="px-zip" data-px="zip" value="${esc(x.zip)}" inputmode="numeric" maxlength="5" autocomplete="off" placeholder="ZIP"><span class="place" id="px-place"></span></span></div>
+    <div class="tot ${on ? '' : 'hidden'}" id="px-tot">
+      <span class="l" data-row="ship"><select id="px-svc" data-px="svc" aria-label="FedEx service" class="hidden"></select><span id="px-ship-t"></span><small id="px-ship-s"></small></span><span class="v strong" data-row="ship" id="px-ship-v"></span><span data-row="ship"></span>
+      <span class="l" data-row="tax"><span id="px-tax-t"></span><small id="px-tax-s"></small><span class="px-street hidden" id="px-street-w"><input data-px="street" id="px-street" value="${esc(x.street)}" placeholder="Street, for the exact rate" autocomplete="off" aria-label="Street address"></span></span><span class="v strong" data-row="tax" id="px-tax-v"></span><span data-row="tax"></span>
+    </div>
+    <div class="tot g ${on ? '' : 'hidden'}" id="px-total"><span class="l grand">Total</span><span class="v grand" id="px-total-v">–</span><span></span></div>
+  </div>`;
+}
+function pxInput(el) {
+  const x = px(); const k = el.dataset.px;
+  if (k === 'ship' || k === 'tax') x[k] = el.checked;
+  else if (k === 'zip') { const v = el.value.replace(/\D/g, '').slice(0, 5); if (v !== el.value) el.value = v; if (v !== x.zip) { x.zip = v; x.street = ''; const st = $('#px-street'); if (st) st.value = ''; } }
+  else if (k === 'street') x.street = el.value;
+  else if (k === 'svc') x.svc = el.value;
+  savePx();
+  const on = x.ship || x.tax;
+  ['#px-zipbox', '#px-tot', '#px-total'].forEach((s) => $(s)?.classList.toggle('hidden', !on));
+  if ((k === 'ship' || k === 'tax') && on && !x.zip) $('#px-zip')?.focus();
+  showExtras(); extrasSoon(k === 'street' ? 700 : 250);
+}
+function extrasSoon(ms = 250) { clearTimeout(extrasSoon.t); extrasSoon.t = setTimeout(runExtras, ms); }
+const postJson = (u, body) => fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then((r) => r.json());
+function pricePack() { const c = priceCalc(); return { c, pack: quotePacking(c.lines.filter((l) => l.entry && l.ok), null) }; }
+async function runExtras() {
+  const x = px(); const z = zip5();
+  if (!(x.ship || x.tax) || !z || !SERVER.ok) return;
+  if (!PXL.place || PXL.place.key !== z) {
+    PXL.place = { key: z, pending: true }; showExtras();
+    try { PXL.place = { key: z, result: await fetch(`api/zip?zip=${z}`).then((r) => r.json()) }; } catch { PXL.place = { key: z, result: { ok: false, error: 'The ZIP lookup could not be reached.' } }; }
+    if (zip5() !== z) return;
+  }
+  const place = PXL.place.result; showExtras();
+  if (!place || !place.ok) return;
+  const jobs = [];
+  if (x.tax) {
+    const key = `${z}|${x.street.trim().toUpperCase()}`;
+    if (!PXL.tax || PXL.tax.key !== key) {
+      PXL.tax = { key, pending: true };
+      jobs.push(postJson('api/quick-tax', { zip: z, street: x.street.trim() }).then((r) => ({ result: r }), () => ({ result: { ok: false, error: 'The tax lookup could not be reached.' } })).then((v) => { if (PXL.tax.key === key) PXL.tax = { key, ...v }; }));
+    }
+  }
+  if (x.ship) {
+    const { pack } = pricePack();
+    const key = JSON.stringify([z, pack.boxes.map((b) => b.box + b.count)]);
+    if (pack.boxes.length && !pack.unknown.length && (!PXL.freight || PXL.freight.key !== key)) {
+      PXL.freight = { key, pending: true };
+      const body = { zip: z, state: place.state, city: place.city, residential: true, shipDate: todayISO(), declaredValue: 0, fuel: CFG.shipping.fuel || [], packages: pack.boxes.map((b) => ({ name: b.box, count: b.count, dimsCm: b.dimsCm, weightKg: b.weight })) };
+      jobs.push(postJson('api/freight', body).then((r) => ({ result: r }), () => ({ result: { ok: false, missing: ['the freight calculator could not be reached'] } })).then((v) => { if (PXL.freight.key === key) PXL.freight = { key, ...v }; }));
+    }
+  }
+  if (jobs.length) { showExtras(); await Promise.all(jobs); showExtras(); }
+}
+/** What the shipping and tax lines show right now, from the lookups so far. */
+function extrasNow() {
+  const x = px(); const z = zip5(); const { c, pack } = pricePack();
+  const out = { on: x.ship || x.tax, ship: null, tax: null, total: null, where: '' };
+  if (!out.on) return out;
+  const pl = PXL.place && PXL.place.key === z ? PXL.place : null;
+  const place = pl && pl.result && pl.result.ok ? pl.result : null;
+  out.placeText = !z ? '' : pl && pl.pending ? 'Finding it' : place ? `${place.city ? place.city + ', ' : ''}${place.state}` : pl && pl.result ? pl.result.error || 'ZIP not found' : '';
+  out.placeBad = !!(pl && pl.result && !pl.result.ok);
+  out.where = place ? `${place.city ? place.city + ', ' : ''}${place.state} ${z}` : z;
+  const need = !z ? 'Enter the ZIP code it ships to' : !SERVER.ok ? 'Needs the site server' : out.placeBad ? 'Check the ZIP code' : '';
+  const hasParts = c.lines.length > 0; const bad = c.lines.filter((l) => !l.entry || !l.ok);
+  // Shipping
+  let shipAmt = 0; let shipCost = '';
+  if (x.ship) {
+    const s = out.ship = { name: 'FedEx Ground', amount: null, text: '', sub: '', services: [] };
+    if (!hasParts) s.text = 'Add a part first';
+    else if (bad.length) s.text = `Fix ${bad.map((l) => l.part).join(', ')} first`;
+    else if (pack.unknown.length) s.text = `The shipping guide has no box for ${pack.unknown.join(', ')}. Start a quote to choose one`;
+    else if (!pack.boxes.length) { s.text = 'Nothing to ship'; s.amount = 0; }
+    else if (need) s.text = need;
+    else {
+      const f = PXL.freight; const fkey = JSON.stringify([z, pack.boxes.map((b) => b.box + b.count)]);
+      s.sub = `${pack.totalBoxes} box${pack.totalBoxes === 1 ? '' : 'es'}: ${boxesText(pack.boxes)} · ${pack.totalWeight} kg${pack.assumed.length ? ` · ${pack.assumed.map((a) => a.part).join(', ')} not in the shipping guide, packed as ${pack.assumed[0].packedAs}` : ''}`;
+      if (!f || f.key !== fkey || f.pending) { s.text = 'Getting the FedEx rate'; s.pending = true; }
+      else if (!f.result || !f.result.ok) s.text = ((f.result && f.result.missing) || []).join('; ') || 'FedEx could not rate this shipment';
+      else {
+        const r = f.result; const seen = new Set();
+        s.services = r.services.filter((v) => !seen.has(v.id) && seen.add(v.id));
+        const v = s.services.find((y) => y.id === x.svc) || s.services.find((y) => y.id === r.recommended) || s.services[0];
+        s.id = v.id; s.name = v.name; s.amount = v.amount; s.transit = v.transit || '';
+        shipCost = r.mode !== 'list' && typeof v.accountAmount === 'number' ? v.accountAmount : '';
+      }
+    }
+    shipAmt = s.amount || 0;
+  }
+  // Sales tax
+  if (x.tax) {
+    const t = out.tax = { amount: null, text: 'Sales tax', sub: '', rateText: '' };
+    const lk = PXL.tax && PXL.tax.key === `${z}|${x.street.trim().toUpperCase()}` ? PXL.tax : null; const r = lk && lk.result;
+    if (!hasParts) t.sub = 'Add a part first';
+    else if (need) t.sub = need;
+    else if (place && !collects(CFG, place.state)) { t.text = `No sales tax collected in ${stateName(place.state)}`; t.amount = 0; t.sub = 'Company tax setup in Settings'; }
+    else if (!lk || lk.pending) { t.sub = 'Looking up the rate'; t.pending = true; }
+    else if (!r || !r.ok) t.sub = (r && r.error) || 'The rate lookup failed';
+    else {
+      t.needStreet = !!r.needStreet; t.streetTried = !!x.street.trim() && !r.exact;
+      if (r.rate == null) { t.sub = r.note; t.warn = true; if (t.streetTried && r.streetNote) t.sub = r.streetNote; }
+      else {
+        // The quote's own arithmetic: Florida surtax, Tennessee single article and Arizona single item rules.
+        const q = { deliveryTerm: 'CPT', shipping: { amount: shipAmt, cost: shipCost } };
+        const sb = x.ship && shipAmt > 0 && !r.noTax ? shippingTaxBase(q, place.state) : { amount: 0 };
+        const qq = newQuote({}); qq.rates = { ...qq.rates, ...CFG.rates }; qq.deliveryTerm = 'CPT';
+        qq.lines = priceRows().map((w) => ({ part: w.part, qty: w.qty, desc: '', specialPrice: '', approver: '', fee: '' }));
+        qq.shipping = { amount: shipAmt }; qq.tax = { status: 'calculated', rate: r.rate, floridaSurtax: r.floridaSurtax || 0, tnSingleArticle: r.tnSingleArticle || null, azSingleItem: r.azSingleItem || null, akCaps: r.akCaps || null, shippingTaxedAmount: sb.need ? 0 : sb.amount };
+        const k = calculate(qq);
+        t.rateText = ratePct(r.rate); t.estimate = !r.exact && !r.noTax;
+        t.text = r.noTax ? `No sales tax in ${stateName(place.state)}` : `Sales tax ${t.rateText} · ${place.city ? place.city + ', ' : ''}${place.state}`;
+        t.amount = k.taxConfirmed != null ? k.taxConfirmed : null;
+        if (k.taxRange) t.sub = `Between ${money(k.taxRange.low)} and ${money(k.taxRange.high)}: start a quote to settle it`;
+        const capped = r.floridaSurtax || r.tnSingleArticle || r.azSingleItem || (r.akCaps && r.akCaps.length);
+        const base = r.noTax ? '' : !x.ship || !shipAmt ? 'on the equipment' : sb.need ? 'on the equipment (shipping depends on our FedEx cost: start a quote)' : sb.amount >= shipAmt ? `on equipment and shipping (${stateName(place.state)} taxes shipping)` : sb.amount > 0 ? `on equipment and ${money(sb.amount)} of shipping` : `on the equipment (${stateName(place.state)} does not tax this shipping)`;
+        if (!k.taxRange) t.sub = [base, capped && !r.noTax ? 'with the state\'s per-item limits' : '', r.exact && x.street.trim() ? 'for this street' : ''].filter(Boolean).join(', ');
+        if (r.note && !r.exact) { t.note = r.note; t.warn = true; }
+        if (t.streetTried) t.note = `That street could not be placed, so ${r.rates ? 'the highest rate is still shown' : 'this is the ZIP code rate'}.`;
+      }
+    }
+  }
+  const shipReady = !x.ship || (out.ship && out.ship.amount != null);
+  const taxReady = !x.tax || (out.tax && out.tax.amount != null);
+  if (hasParts && shipReady && taxReady) out.total = Math.round((c.subtotal + (x.ship ? out.ship.amount : 0) + (x.tax ? out.tax.amount : 0)) * 100) / 100;
+  return out;
+}
+function showExtras() {
+  if (!$('#px-tot')) return;
+  const x = px(); const o = extrasNow();
+  const set = (id, v) => { const e = $(id); if (e) e.textContent = v; };
+  const pl = $('#px-place'); if (pl) { pl.textContent = o.placeText || ''; pl.classList.toggle('bad-text', !!o.placeBad); }
+  app.querySelectorAll('[data-row="ship"]').forEach((e) => e.classList.toggle('hidden', !x.ship));
+  app.querySelectorAll('[data-row="tax"]').forEach((e) => e.classList.toggle('hidden', !x.tax));
+  if (o.ship) {
+    const sel = $('#px-svc'); const s = o.ship;
+    if (sel) {
+      sel.classList.toggle('hidden', !s.services.length);
+      const html = s.services.map((v) => `<option value="${esc(v.id)}" ${v.id === s.id ? 'selected' : ''}>${esc(v.name)}${v.transit ? ` · ${esc(v.transit)}` : ''}</option>`).join('');
+      if (sel.dataset.h !== html) { sel.innerHTML = html; sel.dataset.h = html; }
+    }
+    set('#px-ship-t', s.services.length ? '' : s.amount === 0 ? s.text : s.text || s.name);
+    set('#px-ship-s', s.sub); $('#px-ship-t')?.classList.toggle('muted', !s.services.length && s.amount == null);
+    $('#px-ship-v').innerHTML = s.pending ? '<span class="spinner sm"></span>' : s.amount != null ? money(s.amount) : '–';
+  }
+  if (o.tax) {
+    const t = o.tax;
+    set('#px-tax-t', t.text); set('#px-tax-s', [t.sub, t.note].filter(Boolean).join('. '));
+    $('#px-tax-s')?.classList.toggle('warn-text', !!t.warn);
+    $('#px-street-w')?.classList.toggle('hidden', !(t.needStreet || t.streetTried || (x.street && x.street.trim())));
+    $('#px-tax-v').innerHTML = t.pending ? '<span class="spinner sm"></span>' : t.amount != null ? money(t.amount) : '–';
+  }
+  set('#px-total-v', o.total != null ? money(o.total) : '–');
 }
 
 // ------------------------------------------------------------------ home
@@ -1525,6 +1701,7 @@ const STRUCTURAL = /^(deliveryTerm|paymentTerms|costOfMoneyBy|ownerId|shipTo\.st
 function onInput(e) {
   const el = e.target;
   if (el.dataset.action === 'pk-find') { const t = el.value.trim().toUpperCase(); document.querySelectorAll('.pack-row').forEach((r) => r.classList.toggle('hidden', !!t && !r.dataset.part.toUpperCase().includes(t))); return; }
+  if (el.dataset.px) return pxInput(el);
   if (el.dataset.price) {
     const [i, k] = el.dataset.price.split('.'); const r = priceRows()[+i]; if (!r) return;
     if (k === 'part') { const n = normalizePart(el.value); if (n !== el.value) el.value = n; r.part = el.value.trim(); } else r.qty = el.value === '' ? '' : Number(el.value);
@@ -1622,6 +1799,9 @@ async function onClick(e) {
   if (a === 'price-quote') {
     const lines = priceRows().filter((r) => String(r.part || '').trim()).map((r) => ({ part: r.part, desc: '', qty: r.qty || 1, specialPrice: '', approver: '', fee: '', accessory: null }));
     const q = newQuote({}); q.lines = lines.length ? lines : [{ part: '', desc: '', qty: 1, specialPrice: '', approver: '', fee: '', accessory: null }];
+    // The ZIP (and street) typed for shipping or tax carry over to the ship-to address.
+    const x = px(); const pl = PXL.place && PXL.place.key === zip5() && PXL.place.result;
+    if ((x.ship || x.tax) && zip5()) { q.shipTo.zip = zip5(); if (pl && pl.ok) { q.shipTo.state = pl.state; q.shipTo.city = pl.city; } if (x.street.trim()) q.shipTo.street = [x.street.trim()]; }
     initQuote(q); store.saveQuote(q); FILES = {}; Q = q; location.hash = `#/q/${q.id}/customer`; return;
   }
   if (a === 'new-manual') { const q = newQuote({}); q.lines = [{ part: '', desc: '', qty: 1, specialPrice: '', approver: '', fee: '', accessory: null }]; initQuote(q); store.saveQuote(q); FILES = {}; Q = q; location.hash = `#/q/${q.id}/customer`; return; }
