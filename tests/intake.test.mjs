@@ -167,3 +167,31 @@ test('quotation from an email with their terms, flowdowns and a signature reques
   assert.ok(out.ev.termsCheck.length);
   assert.ok(out.ev.ready, out.ev.blockers.map((b) => b.text).join('; '));
 });
+
+// 2 Dec 2026 usability review: product names, kits in words, and never a false "everything found".
+test('product names in words: the full name wins, and kits follow the product', () => {
+  const mail = (t) => parseRequestEmail(`From: Mark Jensen <mjensen@pilbararail.com>\nSubject: Budget pricing\n\nHi,\n${t}\n\nShip to:\nPilbara Rail Services Inc\n1801 Wynkoop St\nDenver, CO 80202\n\nThanks,\nMark Jensen\n`, parts, { today });
+  let f = mail('Could you send ballpark pricing for 6 Certus Evo units and 6 of the evaluation kits? Nothing firm, just numbers for planning.').fields;
+  assert.deepEqual(f.lines.map((l) => [l.part, l.qty]), [['CERTUS-EVO', 6], ['CERTUS-EVO-EK', 6]]);
+  assert.deepEqual(f.unmatched, []);
+  assert.equal(f.budgetary, true);
+  f = mail('Please quote 6 x Certus Evo and 6 x Certus Evo evaluation kits.').fields;
+  assert.deepEqual(f.lines.map((l) => [l.part, l.qty]), [['CERTUS-EVO', 6], ['CERTUS-EVO-EK', 6]]);
+  f = mail('Pricing for 3 Certus please.').fields;
+  assert.deepEqual(f.lines.map((l) => [l.part, l.qty]), [['CERTUS', 3]]);
+  f = mail('Could you quote 2 CERTUS-EVO and 2 CERTUS-EVO-EK? Also 3 Boreas units.').fields;
+  assert.deepEqual(f.lines.map((l) => [l.part, l.qty]), [['CERTUS-EVO', 2], ['CERTUS-EVO-EK', 2]]);
+  assert.deepEqual(f.unmatched, ['3 Boreas units']);
+  // Generic words that happen to be part numbers are not read from plain English.
+  f = mail('We may need support onsite later. Please quote 1 CERTUS-MINI-D.').fields;
+  assert.deepEqual(f.lines.map((l) => l.part), ['CERTUS-MINI-D']);
+});
+
+test("a bare 'Terms and Conditions:' heading (the Salesforce form) is not the customer's terms", () => {
+  assert.equal(scanText(['Terms and Conditions:'], 'Salesforce quote PDF').filter((e) => e.kind === 'terms').length, 0);
+  assert.equal(scanText(['Please quote under our terms and conditions attached.'], 'Their email').filter((e) => e.kind === 'terms' && e.hard).length, 1);
+});
+
+test("the Salesforce form's own standard-terms line is not the customer's terms", () => {
+  assert.equal(scanText(["Advanced Navigation's Standard Terms and Conditions apply to this quote and supersede Terms and Conditions present in the customer's purchase order."], 'Salesforce quote PDF').filter((e) => e.kind === 'terms').length, 0);
+});

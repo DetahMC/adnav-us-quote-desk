@@ -23,6 +23,9 @@ const { chromium } = require('playwright'); const fs = require('fs');
   await page.click('[data-action="price-add"]'); await page.fill('[data-price="1.part"]', 'GC2-POE'); await page.fill('[data-price="1.qty"]', '3');
   await page.click('[data-action="price-add"]'); await page.fill('[data-price="2.part"]', 'NOT-A-PART');
   await page.waitForTimeout(300);
+  // While still typing, the part is not called unknown yet; leaving the box explains it.
+  if (/Not in Calculator v11/.test(await page.textContent('[data-price-name="2"]'))) errors.push('unknown part flagged while still typing');
+  await page.press('[data-price="2.part"]', 'Tab'); await page.waitForTimeout(300);
   const u0 = num(await page.textContent('[data-price-unit="0"]')), e0 = num(await page.textContent('[data-price-ext="0"]'));
   const u1 = num(await page.textContent('[data-price-unit="1"]')), e1 = num(await page.textContent('[data-price-ext="1"]'));
   const sub = num(await page.textContent('#price-sub'));

@@ -177,24 +177,61 @@ export function parseRequestEmail(raw, parts, { today } = {}) {
     if (!m) m = /^\s*(?:[,:-]|\bX\b)?\s*(?:QTY\s*)?\(?(\d{1,6})\)?\s*(?:EA|EACH|PCS|PIECES|UNITS?|X)\b/.exec(post) || /^\s*[-:,]?\s*\(?(?:QTY\s*)?(\d{1,6})\)?\s*$/.exec(post);
     return m ? Number(m[1]) : null;
   };
-  const taken = [];
+  // Every way a part can be written: its exact number, the same words with spaces ("Certus Evo"
+  // for CERTUS-EVO), and kits in words ("Certus Evo evaluation kit" for CERTUS-EVO-EK). The longest
+  // match wins, so "Certus Evo" is never read as the older CERTUS (2 Dec 2026 usability review).
+  const KIT_WORDS = { EK: '(?:EVAL(?:UATION)?\\s+KITS?|EKS?)', DK: '(?:DEV(?:ELOPMENT)?\\s+KITS?|DKS?)' };
+  const rx = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const hits = [];
   for (const p of byLen) {
-    const P = p.toUpperCase(); let idx = -1; let from0 = 0;
-    while ((idx = upper.indexOf(P, from0)) >= 0) {
-      const before = upper[idx - 1] || ' '; const after = upper[idx + P.length] || ' ';
-      from0 = idx + P.length;
-      if (/[A-Z0-9-]/.test(before) || /[A-Z0-9]/.test(after) || (after === '-' && /[A-Z0-9]/.test(upper[idx + P.length + 1] || ''))) continue;
-      if (taken.some(([s, e]) => idx < e && idx + P.length > s)) continue;
-      taken.push([idx, idx + P.length]);
-      const qty = qtyAt(idx, P.length);
-      f.lines.push({ part: p, qty: qty || 1, qtyFound: !!qty, at: idx });
+    const P = p.toUpperCase(); const toks = P.split('-');
+    const pats = [{ re: rx(P), byName: false }];
+    const family = /^(CERTUS|BOREAS|MOTUS|SPATIAL|ORIENTUS|SUBSONUS|HYDRUS|CHIMERA|KOMPASS|GC2?)$/.test(toks[0]); // product names only, never generic words like SUPPORT ONSITE
+    if (family && toks.length > 1) pats.push({ re: toks.map(rx).join('[ \\t-]?') + 'S?', byName: true });
+    const kit = KIT_WORDS[toks[toks.length - 1]];
+    if (family && kit && toks.length > 1) pats.push({ re: toks.slice(0, -1).map(rx).join('[ \\t-]?') + '\\s+' + kit, byName: true });
+    for (const { re, byName } of pats) {
+      const g = new RegExp(re, 'g'); let m;
+      while ((m = g.exec(upper))) {
+        const idx = m.index; const len = m[0].length; if (!len) { g.lastIndex++; continue; }
+        const before = upper[idx - 1] || ' '; const after = upper[idx + len] || ' ';
+        if (/[A-Z0-9-]/.test(before) || /[A-Z0-9]/.test(after) || (after === '-' && /[A-Z0-9]/.test(upper[idx + len + 1] || ''))) continue;
+        hits.push({ part: p, idx, len, byName: byName && m[0] !== P, text: main.slice(idx, idx + len) });
+      }
     }
+  }
+  hits.sort((a, b) => b.len - a.len || a.idx - b.idx);
+  const taken = [];
+  for (const h of hits) {
+    if (taken.some(([s, e]) => h.idx < e && h.idx + h.len > s)) continue;
+    taken.push([h.idx, h.idx + h.len]);
+    const qty = qtyAt(h.idx, h.len);
+    f.lines.push({ part: h.part, qty: qty || 1, qtyFound: !!qty, at: h.idx, from: h.byName ? h.text.trim() : '' });
+  }
+  // "6 of the evaluation kits" with no product named: the kit of the one product they asked about.
+  const named = [...new Set(f.lines.map((l) => l.part))];
+  for (const m of upper.matchAll(/\b(\d{1,4})\s+(?:X\s+)?(?:OF\s+(?:THE|THOSE|THESE)\s+|MORE\s+)?(EVAL(?:UATION)?\s+KITS?|DEV(?:ELOPMENT)?\s+KITS?)\b/g)) {
+    const s = m.index; const e = s + m[0].length;
+    if (taken.some(([a, b]) => s < b && e > a)) continue;
+    const kit = /^DEV/.test(m[2]) ? 'DK' : 'EK';
+    const bases = named.filter((p) => !/-(EK|DK)$/.test(p) && parts.includes(`${p}-${kit}`));
+    if (bases.length !== 1) continue;
+    taken.push([s, e]);
+    f.lines.push({ part: `${bases[0]}-${kit}`, qty: Number(m[1]), qtyFound: true, at: s, from: main.slice(s, e).trim() });
+  }
+  // Things they asked for with a quantity that matched no part: never claim everything was found.
+  f.unmatched = [];
+  for (const m of upper.matchAll(/\b(\d{1,4})\s+(?:X\s+)?(?:OF\s+(?:THE|THOSE|THESE)\s+|MORE\s+)?((?:[A-Z][A-Z0-9-]*\s+){0,3}?(?:UNITS?|KITS?|CABLES?|SENSORS?|SYSTEMS?|RECEIVERS?|ANTENNAS?|MODULES?|BOARDS?))\b/g)) {
+    const s = m.index; const e = s + m[0].length;
+    if (taken.some(([a, b]) => s < b && e > a)) continue;
+    if (/\b(?:DAYS?|WEEKS?|MONTHS?|YEARS?)\b/.test(m[0])) continue;
+    f.unmatched.push(main.slice(s, e).trim());
   }
   f.lines.sort((a, b) => a.at - b.at);
   // The same part twice with a quantity is two lines only if quantities differ (a price break question); otherwise one.
   const merged = [];
   for (const l of f.lines) { const prev = merged.find((x) => x.part === l.part); if (prev && (!l.qtyFound || prev.qty === l.qty)) continue; merged.push(l); }
-  f.lines = merged.map(({ part, qty, qtyFound }) => ({ part, qty, qtyFound }));
+  f.lines = merged.map(({ part, qty, qtyFound, from }) => ({ part, qty, qtyFound, ...(from ? { from } : {}) }));
   // Things that look like part numbers but are not on the price list.
   const unknown = [...new Set((main.match(/\b[A-Z][A-Z0-9]{2,}(?:-[A-Z0-9]{1,}){1,5}\b/g) || []))].filter((t) => !parts.some((p) => p.toUpperCase() === t) && !taken.some(([s, e]) => upper.indexOf(t) >= s && upper.indexOf(t) < e) && !/^(RFQ|RFP|PO|Q|ITAR|EAR|FOB|DAP|CPT|FCA|NET|DFARS|FAR|ISO|AS\d|MIL|ECCN|CAGE)/.test(t));
   f.unknownParts = unknown.slice(0, 8).map((t) => ({ text: t, qty: qtyAt(upper.indexOf(t), t.length), near: nearParts(t, parts, 3) }));
@@ -213,7 +250,7 @@ export function parseRequestEmail(raw, parts, { today } = {}) {
   else if (/\bFOB\s+(?:origin|shipping point|huntsville)\b/i.test(main)) f.deliveryTerm = 'FOBO';
   else if (/\b(FCA|our (?:fedex|ups) account|our carrier|collect)\b/i.test(main)) f.deliveryTerm = 'FCA';
   if (/\b(tax[- ]exempt|resale certificate|exemption certificate)\b/i.test(main)) f.taxExemptHint = true;
-  if (/\bbudgetary\b/i.test(main)) f.budgetary = true;
+  if (/\bbudgetary\b|\bballpark\b|\bbudget (?:pricing|prices?|quotes?|numbers?|figures?|estimates?)\b|\bfor (?:budget(?:ing)?|planning)(?: purposes)?\b|\bnothing firm\b/i.test(main)) f.budgetary = true;
   // Contract paperwork named in the email, so the Questions step is answered for the salesperson.
   const clauses = [...new Set([...main.matchAll(/\b(52\.\d{3}-\d{1,4}|252\.\d{3}-\d{4})\b/g)].map((m) => m[1]))];
   if (clauses.length) {
@@ -230,7 +267,8 @@ export function parseRequestEmail(raw, parts, { today } = {}) {
   if (company) found.push(['Customer', company]);
   if (f.contact.name || f.contact.email) found.push(['Contact', [f.contact.name, f.contact.title, f.contact.email, f.contact.phone].filter(Boolean).join(', ')]);
   if (f.shipTo) found.push(['Ships to', [f.shipTo.company, ...f.shipTo.street, `${f.shipTo.city}, ${f.shipTo.state} ${f.shipTo.zip}`].filter(Boolean).join(', ')]);
-  for (const l of f.lines) found.push(['Item', `${l.qty} × ${l.part}${l.qtyFound ? '' : ' (quantity not stated, set to 1)'}`]);
+  for (const l of f.lines) found.push(['Item', `${l.qty} × ${l.part}${l.from ? ` (read from "${l.from}")` : ''}${l.qtyFound ? '' : ' (quantity not stated, set to 1)'}`]);
+  for (const u of f.unmatched) found.push(['Not matched to a part', `"${u}": add it on the Products step`]);
   if (f.customerRef) found.push(['Their reference', f.customerRef]);
   if (f.responseDue) found.push(['Answer needed by', f.responseDue]);
   if (f.flowdowns) found.push(['Contract clauses', f.flowdowns]);

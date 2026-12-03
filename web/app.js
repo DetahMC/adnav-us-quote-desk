@@ -34,13 +34,15 @@ const STEPS = [
   { id: 'items', title: 'Products', sub: 'Parts and quantities' },
   { id: 'delivery', title: 'Delivery and tax', sub: 'Shipping, payment, sales tax' },
   { id: 'questions', title: 'Wording', sub: 'Terms and optional lines' },
-  { id: 'review', title: 'Review', sub: 'Check the finished document' },
+  { id: 'review', title: 'Preview', sub: 'Read the finished document' },
   { id: 'approval', title: 'File and approve', sub: 'SharePoint and BD Operations' },
   { id: 'send', title: 'Send', sub: 'Email the customer' },
 ];
 const stepIndex = (id) => STEPS.findIndex((s) => s.id === id);
 function stepOf(field) {
   const f = String(field || '');
+  if (/^nonCatalog/.test(f)) return 'customer';
+  if (/^(earlierPrice|earlierUnit)/.test(f)) return 'items';
   if (/^(deliveryTerm|deliveryDoc|residential|taxExempt|shipTax|shipOptional|shipCost|costOfMoney|paymentApprover|bethFreight)/.test(f)) return 'delivery';
   if (/^(docType|dealType|customer$|customerRef|customerFolder|sfQuote|quoteDate|shipTo|billTo|contact|shipContact|owner|accountManager|request|responseDue|program|dpas)/.test(f)) return 'customer';
   if (/^(lines|line-|extraQtys)/.test(f)) return 'items';
@@ -70,6 +72,8 @@ async function boot() {
   document.addEventListener('change', onChange);
   document.addEventListener('keydown', onSuggKey);
   // Leaving the street box closes its list (a click on a suggestion lands first: see the mousedown below).
+  // A part number is checked against the calculator once the salesperson leaves the box, never mid-typing.
+  document.addEventListener('focusout', (e) => { const d = e.target?.dataset || {}; if (/^lines\.\d+\.part$/.test(d.path || '') || /\.part$/.test(d.price || '')) setTimeout(() => { if (d.price) livePrices(); else if (Q && $('#step')) refresh(); }, 0); });
   document.addEventListener('focusout', (e) => { const m = /^(shipTo|billTo)\.street$/.exec(e.target?.dataset?.path || ''); if (m) setTimeout(() => { if (document.activeElement?.dataset?.path !== e.target.dataset.path) closeSugg(m[1]); }, 150); });
   document.addEventListener('mousedown', (e) => { if (e.target.closest?.('.sugg')) e.preventDefault(); });
   route();
@@ -224,7 +228,8 @@ function livePrices() {
     if (!String(r.part || '').trim()) { if (name) name.textContent = ''; if (u) u.textContent = '–'; if (x) x.textContent = '–'; return; }
     const l = c.lines[++k];
     const near = !l.entry ? nearParts(r.part) : [];
-    if (name) { name.textContent = l.entry ? (productName(l.part) || catalogDesc(l.part) || '') : near.length ? `Not in Calculator v11. Did you mean ${near.join(', ')}?` : 'Not in Calculator v11: end of life, or check the part number'; name.className = l.entry ? 'muted' : 'bad-text'; }
+    const typing = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.price === `${i}.part`;
+    if (name && !l.entry && typing) { name.textContent = ''; name.className = 'muted'; } else if (name) { name.textContent = l.entry ? (productName(l.part) || catalogDesc(l.part) || '') : near.length ? `Not in Calculator v11. Did you mean ${near.join(', ')}?` : 'Not in Calculator v11: end of life, or check the part number'; name.className = l.entry ? 'muted' : 'bad-text'; }
     if (u) u.textContent = l.unit !== null ? money(l.unit) : '–';
     if (x) x.textContent = l.ext !== null && l.ok ? money(l.ext) : '–';
   });
@@ -266,7 +271,7 @@ function renderHome() {
       </button>
     </div>
     <section class="recent">
-      <div class="recent-head"><h2>Your quotes</h2>${qs.length > 6 ? '<input type="search" id="q-search" placeholder="Find a quote" aria-label="Find a quote">' : ''}</div>
+      <div class="recent-head"><h2>Your quotes</h2>${qs.length > 3 ? '<input type="search" id="q-search" placeholder="Find a quote" aria-label="Find a quote">' : ''}</div>
       ${qs.length ? `<div class="recent-list">${qs.map(quoteRow).join('')}</div>` : '<div class="empty">Quotes you start are saved on this computer automatically and listed here.</div>'}
     </section></div>`;
   const drop = $('#drop'); const inp = $('#sf-file');
@@ -285,10 +290,10 @@ function quoteRow(q) {
 function safeEval(q) { try { return evaluate(q); } catch { return null; } }
 function stage(q, ev) {
   if (q.issuedAt) return ['Sent', 'ok'];
-  if (ev && isApproved(q, ev, contentHash(q))) return ['Approved', 'ok'];
-  if (q.submittedHash && q.submittedHash === contentHash(q)) return ['Waiting for approval', 'info'];
-  if (q.submittedHash) return ['Changed after review', 'warn'];
-  return ev && ev.ready ? ['Ready for review', 'info'] : ['In progress', 'neutral'];
+  if (ev && isApproved(q, ev, contentHash(q))) return ['Approved: send it', 'ok'];
+  if (q.submittedHash && q.submittedHash === contentHash(q)) return ['Waiting on BD Ops', 'info'];
+  if (q.submittedHash) return ['Changed: send for review again', 'warn'];
+  return ev && ev.ready ? ['Ready to file', 'info'] : ['In progress', 'neutral'];
 }
 
 /** PDF text items back into lines, one string per page, for the evidence scan. */
@@ -366,6 +371,7 @@ function renderIntake(text = '', fileName = '') {
   const ta = $('#intake-text');
   ta.addEventListener('dragover', (e) => { e.preventDefault(); ta.classList.add('over'); });
   ta.addEventListener('dragleave', () => ta.classList.remove('over'));
+  ta.addEventListener('paste', () => setTimeout(() => { if (ta.value.trim().length >= 20) readIntake(); }, 0)); // read it as soon as it is pasted
   ta.addEventListener('drop', async (e) => { e.preventDefault(); ta.classList.remove('over'); const f = e.dataTransfer.files[0]; if (f) { if (/\.msg$/i.test(f.name)) return toast('Outlook .msg files cannot be read in the browser. Paste the email text instead, or save it as .eml.', 8000); ta.value = await f.text(); INTAKE.fileName = f.name; readIntake(); } });
   if (text) readIntake(); else ta.focus();
 }
@@ -374,8 +380,8 @@ function readIntake() {
   if (raw.trim().length < 20) { toast('Paste the email first.'); return; }
   const r = parseRequestEmail(raw, allParts().map((x) => x.part));
   INTAKE.text = raw; INTAKE.result = r;
-  $('#intake-out').innerHTML = card('What the desk found', `<dl class="found">${r.found.map(([k, v]) => `<div class="${/Not on/.test(k) ? 'warn' : ''}"><dt>${esc(k)}</dt><dd>${esc(/needed by/.test(k) ? longDate(v) : v)}</dd></div>`).join('')}</dl>
-    ${r.missing.length ? note('warn', `Not in the email: ${esc(r.missing.join(', ').replace(/, ([^,]*)$/, ' and $1'))}. You fill ${r.missing.length > 1 ? 'these' : 'it'} in on the next screens.`) : note('ok', 'Everything a quote needs was found. Check it on the next screens.')}
+  $('#intake-out').innerHTML = card('What the desk found', `<dl class="found">${r.found.map(([k, v]) => `<div class="${/^Not /.test(k) ? 'warn' : ''}"><dt>${esc(k)}</dt><dd>${esc(/needed by/.test(k) ? longDate(v) : v)}</dd></div>`).join('')}</dl>
+    ${r.missing.length ? note('warn', `Not in the email: ${esc(r.missing.join(', ').replace(/, ([^,]*)$/, ' and $1'))}. You fill ${r.missing.length > 1 ? 'these' : 'it'} in on the next screens.`) : (r.fields.unmatched || []).length || (r.fields.unknownParts || []).length ? note('warn', 'Some of what they asked for is not matched to a part yet. Check the products against their email on the Products step.') : note('ok', 'Everything a quote needs was found. Check it on the next screens.')}
     <div class="row-btns"><span class="small muted">The email is saved with the quote and filed in folder 03.</span><span class="grow"></span><button class="btn primary" data-action="intake-start">Start the quote ${ICON.right}</button></div>`);
   $('#intake-out').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
@@ -384,6 +390,7 @@ async function startFromIntake() {
   const q = fromEmail(r.fields, {});
   q.evidence = { email: scanText(INTAKE.text || '', 'Their email') };
   q.importNotes = r.missing.map((m) => `Not in the email: ${m}. Please fill it in.`);
+  q.unmatched = [...(r.fields.unmatched || []), ...(r.fields.unknownParts || []).map((u) => u.text)];
   initQuote(q);
   store.saveQuote(q);
   const name = `Customer email ${safe(r.fields.subject || q.customer || 'request').slice(0, 60)}.${/^[A-Za-z-]+:.*\n/m.test(INTAKE.text.slice(0, 400)) && /\n\n/.test(INTAKE.text) && INTAKE.fileName && /\.eml$/i.test(INTAKE.fileName) ? 'eml' : 'txt'}`;
@@ -535,6 +542,19 @@ function suggestSoon(pre) {
 // a short list under the box, in the site's style, filtered as you type, with the product name.
 const COMBO = { input: null, items: [], hit: -1 };
 const squash = (t) => String(t || '').toUpperCase().replace(/[\s_-]+/g, '');
+// Today's one-unit price for every part, worked out once, so the part list can show it.
+let UNIT_CACHE = null;
+function unitPrice(part) {
+  if (!UNIT_CACHE) {
+    UNIT_CACHE = {};
+    try {
+      const q = newQuote({}); q.rates = { ...q.rates, ...CFG.rates };
+      q.lines = allParts().map((x) => ({ part: x.part, qty: 1, desc: '', specialPrice: '', approver: '', fee: '' }));
+      for (const l of calculate(q).lines) if (l.unit !== null) UNIT_CACHE[l.part] = l.unit;
+    } catch { /* no prices: the list shows names only */ }
+  }
+  return UNIT_CACHE[part] ?? null;
+}
 function partMatches(text, max = 60) {
   const t = String(text || '').trim().toUpperCase(); const q = squash(t);
   const all = allParts().map((x) => ({ part: x.part, name: productName(x.part) || catalogDesc(x.part) || '' }));
@@ -557,7 +577,7 @@ function drawCombo() {
   const pop = $('#part-pop'); const inp = COMBO.input; if (!pop || !inp || !inp.isConnected) return closeCombo();
   COMBO.items = partMatches(inp.value);
   pop.innerHTML = COMBO.items.length
-    ? COMBO.items.map((x, i) => `<div class="combo-opt${i === COMBO.hit ? ' on' : ''}" role="option" id="po-${i}" aria-selected="${i === COMBO.hit}" data-i="${i}"><b>${esc(x.part)}</b>${x.name ? `<span>${esc(x.name)}</span>` : ''}</div>`).join('')
+    ? COMBO.items.map((x, i) => `<div class="combo-opt${i === COMBO.hit ? ' on' : ''}" role="option" id="po-${i}" aria-selected="${i === COMBO.hit}" data-i="${i}"><b>${esc(x.part)}</b>${unitPrice(x.part) !== null ? `<em class="combo-price">${money(unitPrice(x.part))}</em>` : ''}${x.name ? `<span>${esc(x.name)}</span>` : ''}</div>`).join('')
     : '<div class="combo-none">No part in Calculator v11 matches. It may be end of life.</div>';
   pop.hidden = false; inp.setAttribute('aria-expanded', 'true'); inp.setAttribute('aria-controls', 'part-pop');
   if (COMBO.hit >= 0) inp.setAttribute('aria-activedescendant', `po-${COMBO.hit}`); else inp.removeAttribute('aria-activedescendant');
@@ -844,7 +864,7 @@ function addrCheckHtml() {
   const zs = zipState(Q.shipTo.zip);
   if (Q.shipTo.state && zs && zs !== Q.shipTo.state) return note('warn', `ZIP ${esc(Q.shipTo.zip)} is a ${esc(stateName(zs))} ZIP, but the state is ${esc(stateName(Q.shipTo.state))}. Check both: tax and shipping depend on them.`);
   const lk = (Q._taxLookup || {}).result;
-  if (lk && lk.suggested) { const g = lk.suggested; const label = [titleCase(g.line1), titleCase(g.city), g.zip].filter(Boolean).join(', '); const typed = [(Q.shipTo.street || []).find((x) => /^\d/.test(String(x || '').trim())) || '', Q.shipTo.city, String(Q.shipTo.zip || '').slice(0, 5)].filter(Boolean).join(', '); return note('warn', `The US Census Bureau has this address as <b>${esc(label)}</b>, not ${esc(typed)}. If that is the customer's building, <button class="btn link" data-action="use-street" data-street="${esc(titleCase(g.line1))}" data-city="${esc(titleCase(g.city))}" data-zip="${esc(g.zip)}">use ${esc(label)}</button>; otherwise check the address with the customer. ${lk.confirmed ? 'Only the ZIP differs: sales tax is worked out for that building, and the ZIP should match on the quote and the shipping label.' : 'Sales tax cannot be confirmed until this is settled.'}`); }
+  if (lk && lk.suggested) { const g = lk.suggested; const label = [titleCase(g.line1), titleCase(g.city), g.zip].filter(Boolean).join(', '); const typed = [(Q.shipTo.street || []).find((x) => /^\d/.test(String(x || '').trim())) || '', Q.shipTo.city, String(Q.shipTo.zip || '').slice(0, 5)].filter(Boolean).join(', '); void typed; return note('warn', `The US Census Bureau has this address as <b>${esc(label)}</b>. <button class="btn link" data-action="use-street" data-street="${esc(titleCase(g.line1))}" data-city="${esc(titleCase(g.city))}" data-zip="${esc(g.zip)}">Use it</button>, or check it with the customer.${lk.confirmed ? '' : ' Sales tax waits until this is settled.'}`); }
   if (!lk || !lk.ok || !lk.address) return '';
   if (lk.address.matched) return note('ok', `Address found: ${esc(lk.address.matched)}${lk.address.county ? ', ' + esc(lk.address.county) : ''}.`);
   return (lk.notes || []).filter((n) => /could not find this street/.test(n)).map((n) => note('warn', esc(n))).join('');
@@ -885,7 +905,7 @@ function stepCustomer() {
     <div class="c12" id="addr-check">${addrCheckHtml()}</div>
     ${field('shipContact.name', 'Shipping contact', { cls: 'c6', need: true, hint: 'The person receiving the goods' })}
     ${field('shipContact.title', 'Job title', { cls: 'c6', optional: true })}
-    ${field('shipContact.email', 'Email', { cls: 'c6', optional: true, type: 'email' })}
+    ${field('shipContact.email', 'Email', { cls: 'c6', type: 'email', hint: sameContact ? `Needed to email the ${noun()} to them` : '' })}
     ${field('shipContact.phone', 'Phone or cell', { cls: 'c6', optional: true, type: 'tel' })}
   </div>`)}
   ${card('Bill to', `<div class="grid">
@@ -893,7 +913,7 @@ function stepCustomer() {
     <label class="check c12"><input type="checkbox" data-action="contact-same" ${sameContact ? 'checked' : ''}> Billing contact is the shipping contact${sameContact && Q.shipContact.name ? ` (${esc(Q.shipContact.name)})` : ''}</label>
     ${sameContact ? '' : `${field('contact.name', 'Billing contact', { cls: 'c6', need: true, hint: `The ${noun()} is addressed and emailed to them` })}
     ${field('contact.title', 'Job title', { cls: 'c6', optional: true })}
-    ${field('contact.email', 'Email', { cls: 'c6', optional: true, type: 'email' })}
+    ${field('contact.email', 'Email', { cls: 'c6', type: 'email', hint: `Needed to email the ${noun()} to them` })}
     ${field('contact.phone', 'Phone or cell', { cls: 'c6', optional: true, type: 'tel' })}`}
     <label class="check c12"><input type="checkbox" data-action="bill-same" ${sameAddr ? 'checked' : ''}> Billing address is the shipping address</label>
     ${sameAddr ? '' : `${field('billTo.street', 'Street address', { cls: 'c12', area: true, rows: 2, need: true, ph: 'Start typing: number and street.' })}
@@ -902,7 +922,8 @@ function stepCustomer() {
     ${field('billTo.state', 'State', { cls: 'c4', options: stateOpts, need: true })}
     ${field('billTo.zip', 'ZIP code', { cls: 'c3', need: true })}`}
   </div><datalist id="customers">${Object.values(CFG.customers || {}).map((c) => `<option value="${esc(c.customer)}">`).join('')}</datalist>`)}
-  ${card('Their request', `<div class="grid">
+  ${card('Their request', `${yesNo('nonCatalog', !!Q.nonCatalog, 'Is any of it more than a catalog order?', 'Most answer No. Development, integration, services, a data deliverable, a new certification, a formal RFP, a white paper or a multi-year agreement. <b>If YES, it is not built in the Quote Desk.</b>', field('nonCatalogReason', 'What is it?', { cls: 'c12', need: true }))}
+    <div class="grid">
     ${field('request', 'What they asked for', { cls: 'c12', hint: `Shown as "Request" on the ${noun()}. Filled in for you; change it if you like.` })}
     ${field('sfQuote', 'Salesforce quote number', { cls: 'c6', optional: true, ph: 'Q-000000', hint: Q.sfQuote ? 'Shown in the Reference field' : `Policy v2: make a Salesforce quote for every offer (never sent) and type its number here. Until then the ${noun()} carries ${quoteRef(Q)}.` })}
     ${field('quoteDate', 'Date', { cls: 'c6', type: 'date', need: true, hint: 'The day it goes out' })}
@@ -913,7 +934,8 @@ function stepCustomer() {
     ${field('requestDate', 'Date of their request', { cls: 'c4', type: 'date', optional: true })}
     ${field('responseDue', 'They need our answer by', { cls: 'c4', type: 'date', optional: true })}
     ${Q.dealType === 'commercial' ? '' : field('dpas', 'DPAS rating', { cls: 'c4', optional: true, ph: 'Not stated' })}
-  </div></details>`)}`;
+  </div></details>
+  ${docsHtml()}`)}`;
 }
 
 // ---- step 2: products
@@ -984,7 +1006,9 @@ function stepItems(ev) {
   }).join('');
   const packHtml = packingHtml(ev);
   return `
+  ${(Q.unmatched || []).length ? note('warn', `Their email also asks for ${Q.unmatched.map((u) => `<b>"${esc(u)}"</b>`).join(', ')}, which the desk could not match to a part. Add the right part below, or <button class="btn link" data-action="unmatched-ok">dismiss this</button>.`) : ''}
   ${card('Products', `<div class="lines">${rows}</div><button class="btn" data-action="add-line">${ICON.plus} Add a product</button>`, { lead: 'One unit price per item, the same at any quantity (Policy v2 section 2), from the US Quote Price Calculator v11: import costs and the standard fee are already inside it.', aside: `<b class="subtotal">Equipment ${money(ev.calc.subtotal)}</b>` })}
+  ${card('Earlier price', yesNo('earlierPrice', !!Q.earlierPrice, 'Do they hold an earlier price from us for these items?', 'Most answer No. A price lower than today\'s unit price is a discount: only Mike Cohen approves it, through BD Operations.', field('earlierPriceDate', 'Date of that earlier price', { cls: 'c4', type: 'date', need: true }) + earlierPriceRows(ev)))}
   ${card('Packing', packHtml, { id: 'pack-card', lead: 'The boxes are used to work out the FedEx charge.' })}
   ${isEst() ? extraQtysCard(ev) : ''}`;
 }
@@ -1078,11 +1102,13 @@ function stateTaxHtml(st) {
   return `<details class="breakdown"><summary>How sales tax works in ${esc(i.name)}</summary>${stateTaxRows(i)}<p class="small muted"><a href="#/settings/tax">Every state</a></p></details>`;
 }
 // Is the shipping line taxed? The state's own rule, its source, and the one question some states need.
-function shipTaxHtml(t, st) {
-  if (!t.shippingCite) return Q.deliveryTerm === 'FCA' ? '' : `<p class="small muted">${esc(t.shippingRule || '')}</p>`;
+// The one question some states need (our cost of the shipment), kept in view; the rule itself is folded away.
+function shipCostField(st) { const t = Q.tax; return t.shippingCite ? shipTaxHtml(t, st, { onlyField: true }) : ''; }
+function shipTaxHtml(t, st, opts = {}) {
+  if (!t.shippingCite) return Q.deliveryTerm === 'FCA' || opts.onlyField ? '' : `<p class="small muted">${esc(t.shippingRule || '')}</p>`;
   const rule = SHIPPING_TAX[st] || { rule: [] };
-  let h = `<div class="ship-tax"><p class="small"><b>Shipping in ${esc(stateName(st))}:</b> ${esc(t.shippingNeed ? t.shippingText : t.shippingRule)} <a href="${esc(t.shippingUrl)}" target="_blank" rel="noopener" class="muted">${esc(t.shippingCite)}</a></p>`;
-  if (rule.rule.includes('exempt-to-cost') && Q.shipping.amount && Q.shipping.costSource !== 'FedEx account rate' && !(rule.rule.includes('if-title-first') && Q.deliveryTerm === 'DAP')) h += `<div class="grid">${field('shipCost', 'What this shipment costs us (USD)', { cls: 'c6', type: 'number', step: '0.01', need: true, hint: `${stateName(st)} taxes only what is charged above our cost. Use the FedEx account rate from fedex.com or the shipping team.` })}</div>`;
+  let h = opts.onlyField ? '<div class="ship-tax">' : `<div class="ship-tax"><p class="small"><b>Shipping in ${esc(stateName(st))}:</b> ${esc(t.shippingNeed ? t.shippingText : t.shippingRule)} <a href="${esc(t.shippingUrl)}" target="_blank" rel="noopener" class="muted">${esc(t.shippingCite)}</a></p>`;
+  if (!opts.noField && rule.rule.includes('exempt-to-cost') && Q.shipping.amount && Q.shipping.costSource !== 'FedEx account rate' && !(rule.rule.includes('if-title-first') && Q.deliveryTerm === 'DAP')) h += `<div class="grid">${field('shipCost', 'What this shipment costs us (USD)', { cls: 'c6', type: 'number', step: '0.01', need: true, hint: `${stateName(st)} taxes only what is charged above our cost. Use the FedEx account rate from fedex.com or the shipping team.` })}</div>`;
   return h + '</div>';
 }
 // Leadership's ZIP code tax table: its rate for this ZIP, and whether the quote uses it.
@@ -1116,9 +1142,14 @@ function taxHtml(ev) {
     body = `<div class="tax-result"><div class="tax-rate"><span class="big">${pctTxt(t.rate)}</span><span class="muted">${esc(t.jurisdiction || stateName(st))}</span></div>
       <div class="tax-amt"><span class="small muted">Tax on the ${noun()}</span><b>${money(c.tax)}</b><span class="small muted">on ${money(c.taxBase)}: equipment${t.shippingTaxable ? (t.shippingTaxedAmount < Q.shipping.amount ? `, ${money(t.shippingTaxedAmount)} of shipping` : ', shipping') : ''}</span></div></div>
       ${t.parts && t.parts.length > 1 ? `<div class="parts">${t.parts.map((p) => `<span>${esc(p.name)} <b>${pctTxt(p.rate)}</b></span>`).join('')}</div>` : ''}
+      ${t.noTax ? '' : shipCostField(st)}`;
+    const notes = (r && r.notes ? r.notes : []).filter((n) => !/Census Bureau lists ZIP/.test(n));
+    body += notes.filter((n) => /busy|could not/i.test(n)).map((n) => note('warn', esc(n))).join('');
+    const differs = t.zipTable && Math.abs(t.zipTable.rate - t.rate) >= 0.00005;
+    body += `<details class="breakdown"><summary>How this rate was found${differs ? ' (differs from leadership\'s ZIP table)' : ''}</summary>
       ${zipTableHtml(t.zipTable, t.rate)}
-      <p class="small muted">Source: ${esc(t.source)}${t.noTax ? '' : t.precision === 'zip' ? ' (rate for the ZIP code)' : ' (rate for the street address)'}, checked ${esc(longDate(t.checked))}.</p>${t.noTax ? '' : shipTaxHtml(t, st)}`;
-    if (r && r.notes && r.notes.length) body += r.notes.filter((n) => !/Census Bureau lists ZIP/.test(n)).map((n) => note(/busy|could not/i.test(n) ? 'warn' : 'info', esc(n))).join('');
+      <p class="small muted">Source: ${esc(t.source)}${t.noTax ? '' : t.precision === 'zip' ? ' (rate for the ZIP code)' : ' (rate for the street address)'}, checked ${esc(longDate(t.checked))}.</p>${t.noTax ? '' : shipTaxHtml(t, st, { noField: true })}
+      ${notes.filter((n) => !/busy|could not/i.test(n)).map((n) => `<p class="small muted">${esc(n)}</p>`).join('')}</details>`;
   } else if (!st || !/^\d{5}/.test(Q.shipTo.zip || '')) {
     body = `<p class="small muted">The rate comes from the ship-to address. Enter it on the Customer step first.</p>`;
   } else {
@@ -1146,32 +1177,15 @@ function keepRow(key, on, title, desc, wording, inner, labels = ['Remove', 'Keep
     <div class="seg" role="group" aria-label="${esc(title)}"><button class="${open && !on ? 'on' : ''}" data-action="yn" data-k="${key}" data-v="no" aria-pressed="${open && !on}">${labels[0]}</button><button class="${open && on ? 'on' : ''}" data-action="yn" data-k="${key}" data-v="yes" aria-pressed="${open && on}">${labels[1]}</button></div></div>
     ${on && open && inner ? `<div class="q-more grid">${inner}</div>` : ''}</div>`;
 }
-function autoRow(title, state, why) {
-  return `<li><span class="auto-ico">${ICON.check}</span><span class="grow"><b>${title}</b>: ${state}<small>${why}</small></span></li>`;
-}
 function stepQuestions(ev) {
   const evd = (kind) => dealEvidence(Q).some((e) => e.kind === kind);
-  const docs = Object.entries(FILES).filter(([k]) => k.startsWith('doc:'));
-  const c = ev.calc; const est = isEst();
+  const est = isEst();
   const t = Q.terms || '';
   const termsHard = dealEvidence(Q).filter((e) => e.kind === 'terms' && e.hard);
   const termChoice = (val, title, text) => `<label class="choice ${t === val ? 'on' : ''}"><input type="radio" name="gt" data-action="set-terms" value="${val}" ${t === val ? 'checked' : ''}><b>${title}</b><span>${text}</span></label>`;
   const termsMore = t === 'agreed' ? `<div class="grid">${field('agreedTerms', 'Name and revision of the agreed terms', { cls: 'c8', need: true, ph: 'For example: Master Supply Agreement MSA-2025-14 Rev 2' })}${field('agreedTermsDate', 'Agreed on', { cls: 'c4', type: 'date' })}</div>${note('info', 'Leah Hess confirms what is on file; the review email asks her.')}`
     : t === 'customer' ? `<div class="grid">${field('customerTermsDoc', 'Their terms (name, revision, date)', { cls: 'c12', ph: 'As written on their document, for example Acme Terms AT-9 Rev B, 1 June 2026' })}</div>
       ${note('info', 'Leah Hess and Alli Martin run a terms check before the quotation goes out (Policy v2 section 16). The download includes the request for it, filed in 05. If they come back with exceptions, add them below and the quotation gets a numbered exceptions section.')}${exceptionsEditor()}` : '';
-  const del = term => ({ FCA: 'FCA Huntsville: they collect with their own carrier', CPT: `CPT ${esc(destination(Q) || 'their city')}: we ship, they carry the risk`, FOBO: 'FOB Origin, Huntsville: we ship, they carry the risk', DAP: `DAP ${esc(destination(Q) || 'their site')}: delivered, insured`, FOBD: `FOB Destination ${esc(destination(Q) || 'their site')}: delivered, insured` }[term] || 'not chosen yet');
-  const taxState = Q.tax.status === 'unresolved' ? 'not set yet: the rate must be confirmed on the Delivery and tax step' : c.taxConfirmed !== null && c.taxConfirmed > 0 ? `a ${money(c.tax)} line` : Q.tax.status === 'exempt' ? 'no line: their exemption certificate is on file' : 'no line';
-  const autos = [
-    autoRow('Delivery paragraph', del(Q.deliveryTerm), `From the Delivery step. The other delivery ${est ? 'wording is' : 'paragraphs are'} removed.`),
-    autoRow('Shipping line', Q.deliveryTerm === 'FCA' ? 'removed' : money(c.shippingQuoted), Q.deliveryTerm === 'FCA' ? 'They collect, so there is no shipping charge.' : isDestinationTerm(Q.deliveryTerm) ? "Beth Barrett's freight figure, with transit insurance." : 'FedEx published rate, Huntsville to the delivery address, rated as a home delivery.'),
-    autoRow('Sales or use tax', taxState, Q.tax.status === 'calculated' ? `${pctTxt(Q.tax.rate)} for ${esc(Q.tax.jurisdiction || 'the address')}.` : esc(Q.tax.note || 'Worked out from the delivery address.')),
-    autoRow('No duties, tariffs, duty-free entry or fees', 'never on the document', 'Policy v2 sections 3 and 4: import costs and any fee are inside the unit price, and the customer never reads about them. A duty-free entry clause in their terms changes nothing and is left off.'),
-    c.costOfMoney > 0 ? autoRow('Cost of money line', money(c.costOfMoney), `Directed by ${esc(Q.costOfMoneyBy)}.`) : '',
-    autoRow('Warranty', 'lines for the products quoted only', 'Boreas 3 years; other units 1 year; accessories 90 days.'),
-    est ? '' : autoRow('Bank letter', 'Attachment A', 'Every quotation carries it. A budgetary estimate does not.'),
-    Q.dealType === 'commercial' ? autoRow('Defense wording', 'left out', 'Commercial: no DPAS rating, no FAR or DFARS clauses, no flowdowns section, no government commercial-item statement.') : '',
-    autoRow('Drafting notes in red', 'all removed', `Checked on every ${noun()}: no red text is left.`),
-  ].join('');
   return `
   ${est ? card('Terms', `<p>A budgetary estimate assumes our standard terms and says so. It never accepts or answers customer terms.</p>${evidenceList(['terms'], { none: '' })}${termsHard.length || Q.customerTermsDoc ? note('info', 'They sent their own terms: the review email asks Leah Hess and Alli Martin to start the terms check now, before they ask for a quotation.') : ''}`)
   : card('Which terms govern the quotation?', `<div class="choices">
@@ -1187,13 +1201,7 @@ function stepQuestions(ev) {
     ${est ? '' : keepRow('signatureOn', Q.signatureOn === true, 'Customer signature block', 'The box at the end where the customer signs to accept. Removed unless you keep it.', 'Accepted for and on behalf of <i>their legal name</i> | Signature | Name and title | Date')}
     ${est ? '' : keepRow('prototype', !!Q.prototype, 'Prototype unit terms', 'For development or prototype units: sold as-is, no warranty, limited liability. The price is the one Australia approved for the run.', 'The units are engineering units built to a prototype specification… sold as-is… liability limited to the price paid for the unit…', field('prototypeProduct', 'Which product is the prototype?', { cls: 'c8', need: true, ph: 'For example: Chimera Air Release 2' }), undefined, { ask: evd('prototype'), evidence: evidenceList(['prototype']) })}
   `, { lead: 'Anything with legal effect, or that their documents mention, waits for your answer.' })}
-  ${card('Set for you', `<details class="breakdown"><summary>${(autos.match(/<li/g) || []).length} parts of the ${noun()} follow the numbers and your answers. Nothing to do. Show them</summary><ul class="auto-list">${autos}</ul></details>`)}
-  ${card('Pricing', `
-    ${yesNo('earlierPrice', !!Q.earlierPrice, 'Do they hold an earlier price from us for these items?', 'A price lower than today\'s unit price is a discount: only Mike Cohen approves it, through BD Operations.', field('earlierPriceDate', 'Date of that earlier price', { cls: 'c4', type: 'date', need: true }) + earlierPriceRows(ev))}
-    ${yesNo('nonCatalog', !!Q.nonCatalog, 'Non-routine? Is any of it more than a catalog order?', 'Development, integration, services, a data deliverable, a new certification, a formal RFP, a white paper or a multi-year agreement. <b>If YES, these are not built in the Quote Desk.</b>', field('nonCatalogReason', 'What is it?', { cls: 'c12', need: true }))}
-  `, { lead: 'Most leave these at No.' })}
-  ${card('Documents from the customer', `${docs.length ? `<ul class="files">${docs.map(([k, f]) => `<li>${ICON.file}<span class="grow">${esc(f.name)}${((Q.evidence || {})[k] || []).some((e) => e.kind === 'unread') ? ' <span class="pill warn">Could not be read: check it yourself</span>' : (Q.evidence || {})[k] ? ' <span class="pill ok">Checked</span>' : ''}</span><button class="btn link danger" data-action="del-doc" data-k="${esc(k)}">Remove</button></li>`).join('')}</ul>` : '<p class="small muted">None added yet. Add the RFQ, drawings, their terms or their emails. They are filed in folder 03 and attached to the review email.</p>'}
-    <label class="btn">${ICON.plus} Add documents<input type="file" multiple hidden data-action="add-docs"></label>`)}`;
+`;
 }
 function exceptionsEditor() {
   const ex = Q.exceptions || [];
@@ -1210,7 +1218,7 @@ function stepReview(ev) {
   ${ev.ready ? note('ok', `<b>The ${noun()} is complete.</b> Read it through below, then continue to file it and send it to BD Operations for approval.`) : card('Still to finish', `<ul class="todo">${fixes.join('')}</ul>`)}
   ${asks.length ? card('Worth checking', `<ul class="todo">${asks.join('')}</ul>`) : ''}
   ${card(isEst() ? 'The estimate' : 'The quotation', `<div class="row-btns"><button class="btn" data-action="dl" data-what="docx">${ICON.download} Word</button><button class="btn" data-action="dl" data-what="pdf">${ICON.download} PDF</button><button class="btn" data-action="dl" data-what="xlsx">${ICON.download} Price calculator</button></div><div id="preview-inline" class="preview-inline"><div class="loading-line"><span class="spinner sm"></span> Building the ${noun()}…</div></div>`)}
-  ${ev.info.length ? card('Handled for you', `<ul class="done-list">${ev.info.map((i) => `<li>${ICON.check}<span>${esc(i)}</span></li>`).join('')}</ul>`) : ''}`;
+  ${ev.info.length ? card('Handled for you', `<details class="breakdown"><summary>Show the ${ev.info.length === 1 ? 'one thing' : ev.info.length + ' things'} the desk took care of</summary><ul class="done-list">${ev.info.map((i) => `<li>${ICON.check}<span>${esc(i)}</span></li>`).join('')}</ul></details>`) : ''}`;
 }
 async function renderPreviewInline() {
   const el = $('#preview-inline'); if (!el) return;
@@ -1264,7 +1272,6 @@ function stepApproval(ev) {
         <div class="seg"><button class="${f.newCustomer === false ? 'on' : ''}" data-action="filing" data-k="newCustomer" data-v="false">Yes</button><button class="${f.newCustomer === true ? 'on' : ''}" data-action="filing" data-k="newCustomer" data-v="true">No</button></div></div>
       <div class="q-row plain"><div class="q-text"><b>Is this a new version of a ${noun()} already filed?</b><span>For example, the customer changed the quantity.</span></div>
         <div class="seg"><button class="${!f.revision ? 'on' : ''}" data-action="filing" data-k="revision" data-v="false">No</button><button class="${f.revision ? 'on' : ''}" data-action="filing" data-k="revision" data-v="true">Yes</button></div></div>
-      ${mailRow()}
       <ol class="do">
         <li class="${(Q.done || {}).foldersZip === h ? 'did' : ''}"><b>Download the folders.</b> Every folder below is already made, named and filled.<div class="row-btns"><button class="btn ${(Q.done || {}).foldersZip === h ? '' : 'primary'}" data-action="download-zip" data-task="foldersZip" ${f.newCustomer == null && !f.revision ? 'disabled title="Answer the folder question first"' : ''}>${ICON.download} ${(Q.done || {}).foldersZip === h ? 'Download again' : 'Download the folders (.zip)'}</button></div></li>
         <li><b>Unzip it and drag the folders into SharePoint</b> at <span class="mono">${esc(sharepointPath(Q))}</span>. Every folder and file is already in place in the download.</li>
@@ -1288,14 +1295,15 @@ function stepApproval(ev) {
   };
   return taskList(ev, 'approval', bodies);
 }
-// Optional emails for the SharePoint record (Sean, 30 Nov 2026 feedback item 10). The filing guide
-// files the customer's own request emails in 03 (Documents from the customer, on the Wording step)
-// and "other emails and notes" in 09 Correspondence: these go in 09.
-function mailRow() {
+// One place for everything from the customer: their documents (filed in 03, checked for terms and
+// defense wording, attached to the review email) and any other emails worth keeping (filed in 09).
+function docsHtml() {
+  const docs = Object.entries(FILES).filter(([k]) => k.startsWith('doc:'));
   const mails = Object.entries(FILES).filter(([k]) => k.startsWith('mail:'));
-  return `<div class="q-row plain"><div class="q-text"><b>Emails to keep with this quote <span class="muted small">optional</span></b><span>Drop in any other emails worth keeping (saved from Outlook as .msg or .eml). They go in 09 Correspondence. The customer's request emails belong under Documents from the customer instead.</span>
-    ${mails.length ? `<ul class="files">${mails.map(([k, f]) => `<li>${ICON.file}<span class="grow">${esc(f.name)}</span><button class="btn link small" data-action="del-doc" data-k="${esc(k)}">Remove</button></li>`).join('')}</ul>` : ''}</div>
-    <label class="btn">${ICON.plus} Add emails<input type="file" multiple hidden accept=".msg,.eml,.pdf,.txt,.htm,.html" data-action="add-mail"></label></div>`;
+  const row = ([k, f], checked) => `<li>${ICON.file}<span class="grow">${esc(f.name)}${checked ? (((Q.evidence || {})[k] || []).some((e) => e.kind === 'unread') ? ' <span class="pill warn">Could not be read: check it yourself</span>' : (Q.evidence || {})[k] ? ' <span class="pill ok">Checked</span>' : '') : ' <span class="muted small">09 Correspondence</span>'}</span><button class="btn link small danger" data-action="del-doc" data-k="${esc(k)}">Remove</button></li>`;
+  return `<div class="docs-box"><div class="sub-head">Their documents <span class="opt">optional</span></div>
+    ${docs.length || mails.length ? `<ul class="files">${docs.map((d) => row(d, true)).join('')}${mails.map((d) => row(d, false)).join('')}</ul>` : '<p class="small muted">The RFQ, drawings, their terms or their emails. Filed in folder 03, checked for terms and defense wording, and attached to the review email.</p>'}
+    <div class="row-btns"><label class="btn">${ICON.plus} Add documents<input type="file" multiple hidden data-action="add-docs"></label><label class="btn link small">Other emails to keep (filed in 09)<input type="file" multiple hidden accept=".msg,.eml,.pdf,.txt,.htm,.html" data-action="add-mail"></label></div></div>`;
 }
 // What goes in each numbered folder (Pricing and Bid Policy section 20).
 const FOLDER_USE = {
@@ -1315,7 +1323,7 @@ async function renderFilingSteps() {
       if (k === '07') return 'BD Operations approval recorded here';
       if (k === '08') return 'Empty until they send the purchase order';
       if (k === '05' && !byFolder['05']) return 'Empty: no customer terms to check';
-      if (k === '09' && !byFolder['09']) return 'Empty for now: add emails above if any are worth keeping';
+      if (k === '09' && !byFolder['09']) return 'Empty for now: other emails worth keeping go in on the Customer step';
       return '';
     };
     const parts = fs.path.split(' > ');
@@ -1402,7 +1410,7 @@ function dealCard() {
   return card('Is this a defense or a commercial deal?', `
     <div class="deals">${opt('defense', 'Defense')}${opt('commercial', 'Commercial')}</div>
     ${!d ? `<p class="small muted">Nothing is picked for you: this decides which legal wording the ${noun()} carries. Not sure? Ask BD Operations at ${REVIEW_TO} before you choose.</p>` : ''}
-    ${evidenceList(['defense'], { title: ev.length ? `What the request says (${hard.length ? 'defense contract wording found' : 'hints only, no contract wording'})` : '', none: Q.source === 'manual' ? 'Typed in by hand, so there is no request document to check. Add their documents on the Wording step and they are checked too.' : 'No DPAS rating, FAR or DFARS clauses, flowdowns, government contract or defense customer found in the request.', cls: conflict ? 'bad' : '' })}
+    ${ev.length && !hard.length ? `<p class="hint-line">${ICON.info || ''}<span>Hint: ${[...new Set(ev.map((e) => titleCase(e.found)))].map((x) => `<b>${esc(x)}</b>`).join(', ')} ${ev.every((e) => e.label === 'Defense customer or program') ? 'looks like a defense customer or program' : `(${esc([...new Set(ev.map((e) => e.label.toLowerCase()))].join(', '))})`}. You still choose.</span></p>` : evidenceList(['defense'], { title: ev.length ? 'What the request says (defense contract wording found)' : '', none: Q.source === 'manual' ? 'Typed in by hand, so there is no request document to check. Add their documents under Their request below and they are checked too.' : 'No DPAS rating, FAR or DFARS clauses, flowdowns, government contract or defense customer found in the request.', cls: conflict ? 'bad' : '' })}
     ${conflict ? `<div class="note bad"><span class="note-ico">${ICON.bad}</span><div><b>Blocked: the request has defense contract wording, but Commercial is chosen.</b> A commercial document leaves all of it out. Choose Defense, or, if this wording really does not apply to this order, say why below. BD Operations sees your reason at the top of the review email.
       <div class="grid" style="margin-top:8px">${field('commercialReason', 'Why this wording does not apply', { cls: 'c12', area: true, need: !String(Q.commercialReason || '').trim(), ph: 'For example: the DFARS clauses are in their standard email footer; this order is for a mining customer with no government contract.' })}</div>
       <button type="button" class="btn" data-action="deal" data-v="defense">Switch to Defense</button></div></div>` : ''}
@@ -1419,6 +1427,17 @@ function oppName() {
 }
 
 // ---- side panel
+// On steps 1 to 4 the list shows only what is open on this step, so it always matches the
+// Continue button. Later steps are counted, not listed (2 Dec 2026 usability review).
+function sideTodo(ev) {
+  const early = stepIndex(STEP) < 4;
+  const ae = document.activeElement; const typing = ae && /^lp\d+$/.test(ae.id) ? String(ae.value || '').trim().toUpperCase() : '';
+  const here = (early ? ev.blockers.filter((b) => stepOf(b.field) === STEP) : ev.blockers).filter((b) => !(typing && b.text.startsWith(typing + ':'))); // no "not on the price list" mid-typing
+  const later = early ? ev.blockers.length - here.length : 0;
+  if (!ev.blockers.length) return '<p class="small">Nothing missing.</p>';
+  const list = here.length ? `<ul class="mini">${here.slice(0, 6).map((b) => `<li><a href="#/q/${Q.id}/${stepOf(b.field)}">${esc(b.text)}</a></li>`).join('')}${here.length > 6 ? `<li class="muted">and ${here.length - 6} more</li>` : ''}</ul>` : '<p class="small">Nothing open on this step.</p>';
+  return list + (later ? `<p class="small muted">${later} more on later steps.</p>` : '');
+}
 function sideHtml(ev) {
   const c = ev.calc;
   const taxCell = Q.tax.status === 'calculated' || Q.tax.status === 'confirmed' ? money(c.tax) : Q.tax.status === 'exempt' ? '<span class="muted">exempt</span>' : Q.tax.status === 'not-collected' ? '<span class="muted">not collected</span>' : Q.tax.pending ? '<span class="spinner sm"></span>' : '<span class="pill warn">needed</span>';
@@ -1436,7 +1455,7 @@ function sideHtml(ev) {
   </section>
   <section class="card status-card">
     <div class="status-top"><span class="pill ${kind}">${esc(label)}</span><span class="small muted">${ev.path === 'quick' ? 'Quick-turn' : 'Not for the Desk: send to ' + esc(REVIEW_TO)}</span></div>
-    ${ev.blockers.length ? `<ul class="mini">${ev.blockers.slice(0, 6).map((b) => `<li><a href="#/q/${Q.id}/${stepOf(b.field)}">${esc(b.text)}</a></li>`).join('')}${ev.blockers.length > 6 ? `<li class="muted">and ${ev.blockers.length - 6} more</li>` : ''}</ul>` : '<p class="small">Nothing missing.</p>'}
+    ${sideTodo(ev)}
     <div class="side-actions"><button class="btn small" data-action="preview">${ICON.eye} Preview</button>${ev.ready ? `<button class="btn small" data-action="download-zip">${ICON.download} All files</button>` : ''}</div>
   </section>
   <button class="btn ghost small danger" data-action="delete-quote">Delete this quote</button>`;
@@ -1483,7 +1502,8 @@ function liveItems(ev) {
     const u = app.querySelector(`[data-unit="${i}"]`), x = app.querySelector(`[data-ext="${i}"]`), n = app.querySelector(`[data-note="${i}"]`);
     if (u) u.textContent = cl && cl.unit !== null ? money(cl.unit) : '–';
     if (x) x.textContent = cl && cl.ext !== null ? money(cl.ext) : '–';
-    if (n) n.innerHTML = cl ? lineNote(cl) : '';
+    const typing = document.activeElement && document.activeElement.id === `lp${i}`;
+    if (n) n.innerHTML = cl && !(typing && !cl.entry) ? lineNote(cl) : '';
   });
   const st = app.querySelector('.subtotal'); if (st) st.textContent = `Equipment ${money(ev.calc.subtotal)}`;
   // Packing follows the parts and quantities; redraw it unless the user is typing in it.
@@ -1637,6 +1657,7 @@ async function onClick(e) {
     case 'del-qty': Q.extraQtys.splice(Number(b.dataset.i), 1); save(); rerenderStep(); break;
     case 'tag': Q.missionTag = Q.missionTag === b.dataset.v ? '' : b.dataset.v; save(); rerenderStep(); break;
     case 'copy-opp': { const t = oppName(); try { await navigator.clipboard.writeText(t); toast('Copied the opportunity name.'); } catch { toast(t); } break; }
+    case 'unmatched-ok': Q.unmatched = []; save(); rerenderStep(); break;
     case 'del-exc': Q.exceptions.splice(Number(b.dataset.i), 1); save(); rerenderStep(); break;
     case 'del-doc': delete FILES[b.dataset.k]; if (Q.evidence) delete Q.evidence[b.dataset.k]; save(); await store.delFile(Q.id, b.dataset.k); rerenderStep(); break;
     case 'use-addr': useSuggestion(b.dataset.pre, Number(b.dataset.i)); break;
@@ -1660,13 +1681,13 @@ async function onClick(e) {
     case 'box-del': Q.boxesManual.splice(Number(b.dataset.i), 1); save(); rerenderStep(); autoLookups(0); break;
     case 'approve': return recordApproval(b.dataset.key);
     case 'unapprove': Q.approvals = (Q.approvals || []).filter((x) => x.key !== b.dataset.key); save(); rerenderStep(); break;
-    case 'download-zip': if (!evaluate(Q).ready) { toast(`Finish the ${noun()} first: the Review step lists what is open.`); break; } await withBuild(b, (out) => download(out.zipBytes, out.zipName, 'application/zip'));
+    case 'download-zip': if (!evaluate(Q).ready) { toast(`Finish the ${noun()} first: the Preview step lists what is open.`); break; } await withBuild(b, (out) => download(out.zipBytes, out.zipName, 'application/zip'));
       if (b.dataset.task) { (Q.done ||= {})[b.dataset.task] = contentHash(Q); save(); rerenderStep(); toast('Downloaded. Unzip it, drag the folders into SharePoint, then confirm.', 6000); }
       break;
     case 'placed': if ((Q.done || {}).foldersZip !== contentHash(Q)) { toast('Download the folders first.'); break; } markDone('folders'); break;
     case 'use-street': { const st = Q.shipTo.street || []; const i = Math.max(0, st.findIndex((x) => /^\d/.test(String(x || '').trim()))); st[i] = b.dataset.street; Q.shipTo.street = st; if (b.dataset.city) Q.shipTo.city = b.dataset.city; if (b.dataset.zip) Q.shipTo.zip = b.dataset.zip; if (Q.billSame !== false) Q.billTo = billFromShip(); save(); sync(); refresh(); runTax(true); break; }
     case 'task-open': Q._open = b.getAttribute('aria-expanded') === 'true' ? 'none' : b.dataset.id; rerenderStep(); break;
-    case 'dl': if (['review', 'customer', 'folder07'].includes(b.dataset.what) && !evaluate(Q).ready) { toast(`Finish the ${noun()} first: the Review step lists what is open.`); break; }
+    case 'dl': if (['review', 'customer', 'folder07'].includes(b.dataset.what) && !evaluate(Q).ready) { toast(`Finish the ${noun()} first: the Preview step lists what is open.`); break; }
       if (b.dataset.what === 'review' && !finishTasks(evaluate(Q))[0].done) { toast('Put the files in SharePoint first (step 1).'); break; }
       if (['customer', 'folder07'].includes(b.dataset.what) && gateFor('send', evaluate(Q))) { toast(gateFor('send', evaluate(Q))); break; } await withBuild(b, (out) => downloadOne(out, b.dataset.what)); break;
     case 'preview': await withBuild(b, (out) => showPreview(out)); break;
