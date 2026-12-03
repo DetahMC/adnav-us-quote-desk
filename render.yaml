@@ -16,7 +16,8 @@ services:
       - key: GITHUB_REPO
         value: DetahMC/adnav-us-quote-desk
       # Optional, all can stay unset:
-      #   GITHUB_TOKEN    keeps shared settings (owners, saved customers) across restarts of the free plan
+      #   GITHUB_TOKEN    (set 3 Dec 2026) keeps shared data (owners, customers, trade shows) for good in the
+      #                   PRIVATE repo DetahMC/adnav-quote-desk-data; fine-grained, that repo only, Contents read/write
       #   SITE_PASSWORD   puts a team password on the whole site
       #   ADMIN_PASSWORD  a second password for Settings
       #   GOOGLE_MAPS_API_KEY  optional: Google Places address suggestions (Places API (New)); free monthly

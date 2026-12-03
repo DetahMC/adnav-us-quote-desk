@@ -18,7 +18,8 @@ import { taxRate } from './tax.js';
 import { quickTax, zipPlace } from './quick-tax.js';
 import { suggestAddress, placeDetails, stateOfIp } from './address.js';
 import { freightQuote } from './freight.js';
-import { loadConfig, saveSection, backend } from './config-store.js';
+import { loadConfig, saveSection, backend, storageStatus } from './config-store.js';
+import { getTradeShows, changeTradeShows } from './tradeshows.js';
 
 const SECTIONS = new Set(['owners', 'company', 'tax', 'shipping', 'packaging', 'rates', 'customers', 'catalog']);
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
@@ -73,7 +74,7 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === '/robots.txt') { res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end('User-agent: *\nDisallow: /\n'); }
   if (!authorized(req)) { res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="US Quote Desk", charset="UTF-8"', 'Content-Type': 'text/plain' }); return res.end('Sign in with the team password.'); }
   try {
-    if (url.pathname === '/api/health') return json(res, 200, { ok: true, pdf: !!SOFFICE, fedex: fedexLive(), fedexMode: fedexLive() ? 'production' : fedexConfigured() ? 'not-live' : 'none', tax: true, freight: true, settings: backend(), adminPassword: !!ADMIN_PASSWORD, version: (process.env.RENDER_GIT_COMMIT || process.env.SOURCE_VERSION || '').slice(0, 7) });
+    if (url.pathname === '/api/health') return json(res, 200, { ok: true, pdf: !!SOFFICE, fedex: fedexLive(), fedexMode: fedexLive() ? 'production' : fedexConfigured() ? 'not-live' : 'none', tax: true, freight: true, settings: backend(), storage: storageStatus(), adminPassword: !!ADMIN_PASSWORD, version: (process.env.RENDER_GIT_COMMIT || process.env.SOURCE_VERSION || '').slice(0, 7) });
     if (url.pathname === '/api/address') {
       // The salesperson's own state (from their internet address) puts nearby places first, like a maps search box.
       const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress;
@@ -92,6 +93,10 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/api/fedex/check') return json(res, 200, await fedexCheck());
     if (url.pathname === '/api/freight' && req.method === 'POST') return json(res, 200, await freightQuote(await readJson(req, 1e5)));
     const test = req.headers['x-quote-desk-test'] === '1'; // automated checks: a throwaway copy of the settings
+    if (url.pathname === '/api/tradeshows' && req.method === 'GET') return json(res, 200, await getTradeShows(test));
+    if (url.pathname === '/api/tradeshows' && req.method === 'POST') {
+      try { return json(res, 200, await changeTradeShows(await readJson(req, 1e6), test)); } catch (e) { return json(res, 400, { ok: false, error: e.message, storage: storageStatus() }); }
+    }
     if (url.pathname === '/api/config' && req.method === 'GET') return json(res, 200, { ok: true, backend: backend(), data: await loadConfig(false, test) });
     // A salesperson fills in their own missing title, email or phone from the Customer step (no admin password).
     const om = /^\/api\/owner\/([A-Za-z0-9_-]+)\/contact$/.exec(url.pathname);

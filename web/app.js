@@ -17,6 +17,7 @@ import { deriveTax, collects } from './core/tax.js';
 import { SHIPPING_TAX, shippingTaxBase } from './core/shipping-tax.js';
 import { TAX_STATES, TAX_GENERAL, taxStateInfo } from './core/tax-states.js';
 import * as store from './core/store.js';
+import { renderTradeShows, leaveTradeShows } from './tradeshows.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const app = $('#app');
@@ -87,7 +88,25 @@ async function loadShared() {
 // server has, so owners, titles and saved customers survive a restart as long
 // as anyone who used the site comes back. No account or password needed.
 const MIRROR = 'qd-shared-settings';
-function mirrorShared() { try { localStorage.setItem(MIRROR, JSON.stringify(SHARED)); } catch { /* private mode */ } }
+// The copy only ever grows: a server that answers with less (an empty store, a failed read, 3 Dec 2026) can
+// never wipe what this browser remembers. Owners are merged person by person; customers and saved parts key by
+// key; any other section the server lacks is kept from the old copy.
+function mirrorShared() {
+  try {
+    let old = null; try { old = JSON.parse(localStorage.getItem(MIRROR) || 'null'); } catch { /* none */ }
+    const out = { ...SHARED };
+    if (old && typeof old === 'object') {
+      for (const [k, v] of Object.entries(old)) {
+        if (v == null) continue;
+        if (out[k] == null) { out[k] = v; continue; }
+        if (k === 'owners' && Array.isArray(v) && Array.isArray(out[k])) out[k] = mergeOwners(out[k], v, true);
+        else if ((k === 'customers' || k === 'catalog') && typeof v === 'object') out[k] = { ...v, ...out[k] };
+      }
+      out._updated = { ...(old._updated || {}), ...(SHARED._updated || {}) };
+    }
+    localStorage.setItem(MIRROR, JSON.stringify(out));
+  } catch { /* private mode */ }
+}
 async function restoreShared() {
   let mine = null; try { mine = JSON.parse(localStorage.getItem(MIRROR) || 'null'); } catch { /* none */ }
   const at = (d, k) => ((d._updated || {})[k] || {}).at || '';
@@ -169,8 +188,10 @@ function toast(msg, ms = 3600) { const t = $('#toast'); t.textContent = msg; t.c
 
 function route() {
   const h = location.hash;
-  const tab = h.startsWith('#/settings') ? 'settings' : h.startsWith('#/prices') ? 'prices' : 'quotes';
+  const tab = h.startsWith('#/settings') ? 'settings' : h.startsWith('#/prices') ? 'prices' : h.startsWith('#/trade-shows') ? 'tradeshows' : 'quotes';
   document.querySelectorAll('.top-nav a').forEach((a) => a.classList.toggle('on', a.dataset.nav === tab));
+  leaveTradeShows();
+  if (tab === 'tradeshows') { Q = null; return renderTradeShows({ app, toast, owners: () => CFG.owners || [] }); }
   if (tab === 'prices') { Q = null; return renderPrices(); }
   let m = /^#\/q\/([^/]+)(?:\/([a-z]+))?$/.exec(h);
   if (m) { const q = store.getQuote(m[1]); if (q) return openQuote(q, m[2]); }
