@@ -41,10 +41,10 @@ test('Salesforce import reads every field of Q-030347', () => {
   assert.equal(parsed.missing.length, 0);
 });
 
-test('Leidos package: Calculator v11 unit price, totals, files and emails consistent', async () => {
+test('Leidos package: Calculator v12 unit price, totals, files and emails consistent', async () => {
   const q = base();
   const out = await buildPackage(q, env, { salesforcePdf: { name: 'Q-030347.pdf', bytes: read('tests/fixtures/Q-030347.pdf') } });
-  // Calculator v11: list $160 + 14.3% duty on the $136 transfer price = $179.45 (Price List H), no fee.
+  // Calculator v12: list $160 + 14.3% duty on the $136 transfer price = $179.45 (Price List H), no fee.
   assert.equal(out.ev.calc.lines[0].unit, 179.45);
   assert.equal(out.ev.calc.duties, 0, 'no duties line (Policy v2 section 4)');
   assert.equal(out.ev.calc.total, 304.45);
@@ -67,7 +67,7 @@ test('Leidos package: Calculator v11 unit price, totals, files and emails consis
   assert.deepEqual(rev.attachments[out.names.calc], Buffer.from(out.calcXlsx));
   const body = out.emails[0].text;
   assert.match(body, /Total: \$304\.45/);
-  assert.match(body, /Unit prices: from the US Quote Price Calculator v11/);
+  assert.match(body, /Unit prices: from the US Quote Price Calculator v12/);
   assert.doesNotMatch(body, /Calculator v1\b|interim|v7/);
   assert.match(body, /quick-turn quotation/);
 });
@@ -94,9 +94,9 @@ test('DAP with Beth\'s figure, confirmed tax, Net 60 with cost of money directed
   assert.ok(ev.ready, ev.blockers.map((b) => b.text).join('; '));
   const out = await buildPackage(q, env);
   const c = out.ev.calc;
-  // Calculator v11 How to use, example line: 88,980 + 14.3% of the 57,561.15 transfer price = 97,211.24, then the 5% fee.
-  assert.equal(c.lines[0].before, 97211.24);
-  assert.equal(c.lines[0].unit, Math.round(97211.24 * 1.05 * 100) / 100, 'same unit price at 100 units: no volume price');
+  // Calculator v12 How to use, example line: 88,980 + 14.3% of the 57,561 transfer price = 97,211.22, then the 5% fee.
+  assert.equal(c.lines[0].before, 97211.22);
+  assert.equal(c.lines[0].unit, Math.round(97211.22 * 1.05 * 100) / 100, 'same unit price at 100 units: no volume price');
   assert.ok(c.costOfMoney > 0);
   assert.match(out.quoteText, /Cost of Money, payment terms of Net 60 days/);
   assert.match(out.quoteText, /Sales or Use Tax[^|]*\| \$50\.00/);
@@ -305,7 +305,7 @@ test('Emails kept for the record go in 09 Correspondence, not the review email (
   assert.ok(!emlAttachments(out.emlFiles[0].bytes).attachments['Call notes from Dom.eml']);
 });
 
-test('Calculator v11 file: every yellow cell from the Desk, special price final, fee set by named', async () => {
+test('Calculator v12 file: every yellow cell from the Desk, special price final, fee set by named', async () => {
   const q = base();
   q.lines = [{ part: 'BOREAS-D90-MX5-BLK-EK', qty: 150, desc: '' }, { part: 'SUBSONUS-H', qty: 3, desc: '', specialPrice: 1000, approver: 'Mike Cohen' }, { part: 'GC-POE-CABLE-20M', qty: 2, desc: '', fee: 4 }];
   Object.assign(q, { feeDefault: 4, feeSetBy: 'Carlos Aguirre', tax: { status: 'calculated', rate: 0.07, jurisdiction: 'Mississippi', source: 'test', shippingTaxable: true } });
@@ -319,8 +319,8 @@ test('Calculator v11 file: every yellow cell from the Desk, special price final,
   assert.match(cell('C9'), /Quotation \(firm offer\)/); assert.match(cell('C17'), /Prepayment \(default\)/);
   const c = out.ev.calc;
   assert.equal(c.lines[1].unit, 1000); assert.equal(c.lines[1].feePct, 0, 'no fee on a special price');
-  assert.equal(c.lines[2].feePct, 4, 'a line fee is used on that line'); assert.equal(c.lines[2].check, 'OK', 'v11 has no standard fee, so no fee is below it');
-  assert.match(out.emails[0].text, /Unit prices: from the US Quote Price Calculator v11/);
+  assert.equal(c.lines[2].feePct, 4, 'a line fee is used on that line'); assert.equal(c.lines[2].check, 'OK', 'v12 has no standard fee, so no fee is below it');
+  assert.match(out.emails[0].text, /Unit prices: from the US Quote Price Calculator v12/);
 });
 
 test('Budgetary estimate: the Gate 4 record never calls it a quote and has no Valid until', async () => {

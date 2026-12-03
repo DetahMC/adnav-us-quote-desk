@@ -4,7 +4,7 @@
 //
 // Each test names its source: [Policy §n] US Pricing and Bid Policy v2 (2 Dec 2026),
 // [Filing step n] US Quote Filing Guide v2, [Template] US Bid Template v2,
-// [Estimate] US Budgetary Estimate Template v1, [Calculator] US Quote Price Calculator v11
+// [Estimate] US Budgetary Estimate Template v1, [Calculator] US Quote Price Calculator v12
 // (2 Dec 2026), [Shipping guide] Shipping and Packaging Guide.
 //
 // The source wording each rule rests on is in SOURCE_TEXT. When the source
@@ -62,25 +62,35 @@ async function build(name, over = SCEN[name] || {}) {
 const flat = (s) => s.replace(/\s+/g, ' ');
 
 // ---------------------------------------------------------------- Policy §1-2: price build
-// Calculator v11: one-unit list price + 14.3% duty and tariff on the transfer price (Price List E). The
+// Calculator v12: one-unit list price + 14.3% duty and tariff on the transfer price (Price List E). The
 // standard fee is switched off (Rates B10 = 0%), so Price List H, the quotable unit price, is that sum.
 const r2 = (n) => Math.round(Number((n * 100).toPrecision(15))) / 100;
-const v11before = (p) => r2(p.highest + r2(p.transfer * 0.143));
+const calcUnit = (p) => r2(p.highest + r2(p.transfer * 0.143));
 test('[Policy §1-2] One unit price per item, the same at every quantity, for every one of the price-list items', () => {
   const parts = allParts();
-  assert.equal(parts.length, 194, `Calculator v11 Price List has 194 items, the Desk has ${parts.length}`);
+  assert.equal(parts.length, 194, `Calculator v12 Price List has 194 items, the Desk has ${parts.length}`);
+  let priced = 0;
   for (const p of parts) {
     const one = calculate(quote({ lines: [{ part: p.part, qty: 1 }] })).lines[0];
     const many = calculate(quote({ lines: [{ part: p.part, qty: 250 }] })).lines[0];
-    assert.equal(one.unit, p.quoted, `${p.part}: the Desk's unit price must be Calculator v11 Price List column H`);
-    assert.equal(one.unit, v11before(p), p.part);
+    assert.equal(one.unit, p.quoted, `${p.part}: the Desk's unit price must be Calculator v12 Price List column H`);
+    if (p.quoted === null) {
+      // v12: no confirmed transfer price ("Not confirmed"), so the workbook leaves H empty and the Desk cannot quote it.
+      assert.equal(typeof p.transfer, 'string', p.part);
+      assert.ok(!one.ok && /ask Troy Spier/.test(one.check), `${p.part}: unpriced part must be blocked`);
+      continue;
+    }
+    priced++;
+    assert.equal(one.unit, calcUnit(p), p.part);
     assert.equal(many.unit, one.unit, `${p.part}: no volume price (Policy v2 section 2)`);
   }
+  assert.equal(priced, 193, 'Calculator v12 prices 193 of its 194 items (WARRANTY-2YR-HYDRUS has no confirmed transfer price)');
+  assert.equal(priceEntry('WARRANTY-2YR-HYDRUS').quoted, null);
 });
 test('[Policy §2] A discount or an earlier lower price needs Mike Cohen, through BD Operations', () => {
   const ev = evaluate(quote({ lines: [{ part: 'BOREAS-D90-MX5-BLK', qty: 1, specialPrice: '80000', approver: 'Mike Cohen' }] }));
   assert.ok(ev.checks.some((a) => /Mike Cohen/.test(a.who) && /Special price/.test(a.what)));
-  // An earlier price is entered as a special price with its date (Calculator v11 "How to use"); one not approved yet goes to him too.
+  // An earlier price is entered as a special price with its date (Calculator v12 "How to use"); one not approved yet goes to him too.
   const e2 = evaluate(quote({ lines: [{ part: 'BOREAS-D90-MX5-BLK', qty: 1, specialPrice: '80000', approver: 'Not yet', earlierDate: '2026-11-20' }] }));
   assert.ok(e2.checks.some((a) => /Mike Cohen/.test(a.who) && /earlier price/i.test(a.what) && /asked for/.test(a.what)), 'no one-month rule: every earlier price goes to Mike Cohen');
   assert.ok(e2.ready || !e2.blockers.some((b) => /^line-/.test(b.field)), 'waiting for his approval does not block the quote');
@@ -92,12 +102,13 @@ test('[Policy §2, §11] A special price needs Mike Cohen\'s name and nobody els
 });
 test('[Policy §3] A fee goes inside the unit price and is never its own line or mentioned', async () => {
   const { out, ev } = await build('fee', { feeOn: true, feeDefault: 5, feeSetBy: 'Carlos Aguirre' });
-  assert.equal(ev.calc.lines[0].unit, r2(v11before(priceEntry('BOREAS-D90-MX5-BLK')) * 1.05));
-  // Policy v2 section 1 worked example (85,046 + 14.3% of 51,027.60 = 92,342.95) used the transfer price before
-  // Troy Spier's 15% correction; v11 keeps that price in column J, and quotes 91,248.40 (column H).
+  assert.equal(ev.calc.lines[0].unit, r2(calcUnit(priceEntry('BOREAS-D90-MX5-BLK')) * 1.05));
+  // Policy v2 section 1 worked example (85,046 + 14.3% of 51,027.60 = 92,342.95) used an older transfer price; Calculator v12
+  // uses Troy Spier's confirmed 43,373 and quotes 85,046 + 6,202.34 = 91,248.34 (column H).
   const b = priceEntry('BOREAS-D90-MX5-BLK');
-  assert.equal(v11before({ ...b, transfer: b.full }), 92342.95, 'Policy v2 section 1 worked example, on the price before the 15% reduction');
-  assert.equal(b.quoted, 91248.4);
+  assert.equal(calcUnit({ ...b, transfer: 51027.6 }), 92342.95, 'Policy v2 section 1 worked example arithmetic');
+  assert.equal(b.transfer, 43373);
+  assert.equal(b.quoted, 91248.34);
   assert.doesNotMatch(out.quoteText, /\bfee\b/i, 'no fee wording on the quote');
   assert.doesNotMatch(out.emails[1].text, /\bfee\b/i, 'no fee wording to the customer');
 });
@@ -350,8 +361,8 @@ test('[Filing step 6] Calculator yellow cells get the quote\'s answers', async (
   assert.equal(c.C4, 'Acme Robotics Inc.'); assert.equal(c.C5, 'Q-031122'); assert.equal(c.C9, 'Quotation (firm offer)');
   assert.equal(c.C12, 'DAP customer site (outside standard terms)'); assert.equal(c.C13, q.deliveryDoc, 'DAP: the customer document that requires it');
   assert.equal(c.C17, 'Net 45 (needs approval)'); assert.equal(c.C18, q.paymentApprover);
-  assert.equal(c.B25, 'BOREAS-D90-MX5-BLK'); assert.equal(c.C25, 2); assert.equal(c.G25, 80000, 'v11: the special price is the final unit price'); assert.equal(c.H25, 'Mike Cohen'); assert.equal(c.L42, 42.5);
-  // Every value goes in a v11 dropdown exactly as the workbook lists it.
+  assert.equal(c.B25, 'BOREAS-D90-MX5-BLK'); assert.equal(c.C25, 2); assert.equal(c.G25, 80000, 'v12: the special price is the final unit price'); assert.equal(c.H25, 'Mike Cohen'); assert.equal(c.L42, 42.5);
+  // Every value goes in a v12 dropdown exactly as the workbook lists it.
   assert.ok(['FCA', 'CPT', 'FOBO', 'DAP', 'FOBD'].every((t) => /^(FCA Huntsville \(customer uses its own carrier\)|CPT customer destination \(we arrange freight\)|FOB Origin Huntsville \(customer contract requires it\)|FOB Destination \(outside standard terms\)|DAP customer site \(outside standard terms\))$/.test(calculatorInputs({ ...q, deliveryTerm: t }, evaluate({ ...q, deliveryTerm: t })).qc.C12)));
 });
 test('[Filing step 7] Template: no red text, no [placeholders], no "delete if not used" sections left', async () => {
@@ -463,7 +474,7 @@ test('[Sources] The wording these rules rest on is still in the current source d
     for (const s of list) assert.ok(txt.includes(norm(s)), `${doc}: "${s}" is no longer in the document`);
   }
 });
-test('[Calculator v11] Part numbers come only from Calculator v11: an end-of-life part cannot be quoted', () => {
+test('[Calculator v12] Part numbers come only from Calculator v12: an end-of-life part cannot be quoted', () => {
   for (const eol of ['BOREAS-A70-EK', 'BOREAS-A90-EK', 'BOREAS-D70-EK', 'BOREAS-D90-EK', 'BOREAS-D90']) {
     assert.equal(priceEntry(eol), null, eol);
     const ev = evaluate(quote({ lines: [{ part: eol, qty: 1 }] }));

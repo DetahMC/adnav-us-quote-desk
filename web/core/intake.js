@@ -282,7 +282,7 @@ export function parseRequestEmail(raw, parts, { today } = {}) {
   if (!company) missing.push('the customer name');
   if (!f.contact.email && !f.contact.name) missing.push('the contact');
   if (!f.shipTo) missing.push('the delivery address');
-  for (const u of f.unknownParts) found.push(['Not in Calculator v11 (cannot be quoted; may be end of life)', `${u.text}${u.near.length ? ' (did they mean ' + u.near.join(' or ') + '?)' : ''}`]);
+  for (const u of f.unknownParts) found.push(['Not in Calculator v12 (cannot be quoted; may be end of life)', `${u.text}${u.near.length ? ' (did they mean ' + u.near.join(' or ') + '?)' : ''}`]);
   if (!f.lines.length) missing.push('price-list part numbers');
   return { fields: { ...f, customer: company }, found, missing, text: main.trim() };
 }

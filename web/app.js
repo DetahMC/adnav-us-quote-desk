@@ -201,12 +201,12 @@ function route() {
 }
 
 // ------------------------------------------------------------------ prices (Sean, 2 Dec)
-// A quick price check: part numbers and quantities give the Calculator v11 unit prices, with the
+// A quick price check: part numbers and quantities give the Calculator v12 unit prices, with the
 // duty already inside (and any fee, when one is set), exactly as a quote would show them. No tax or shipping.
 let PRICES = null;
 // The example part in the part box. Current products only (Sean, 2 Dec: CERTUS-EVO-EK is end of life even
-// though Calculator v11 still prices it), and only if v11 still lists it, so the hint can never show a
-// part the desk cannot price. tests/examples.test.mjs checks every one is in v11.
+// though Calculator v12 still prices it), and only if v12 still lists it, so the hint can never show a
+// part the desk cannot price. tests/examples.test.mjs checks every one is in v12.
 const EXAMPLE_PARTS = ['BOREAS-D90-MX5-BLK', 'GC2-POE', 'CERTUS-MINI-D'];
 const examplePart = () => { const have = new Set(allParts().map((x) => x.part)); return EXAMPLE_PARTS.find((p) => have.has(p)) || ''; };
 function priceRows() {
@@ -224,7 +224,7 @@ function renderPrices() {
   const rows = priceRows();
   app.innerHTML = `<div class="page narrow prices">
     <div class="qhead"><div class="grow"><div class="eyebrow">Price check</div><h1>Prices</h1></div></div>
-    <p class="muted">Type a part number and a quantity for today's price from the US Quote Price Calculator v11, as it would show on a quote. No fee is added unless one is set on a quote. Turn on shipping or sales tax to see them for a ZIP code.</p>
+    <p class="muted">Type a part number and a quantity for today's price from the US Quote Price Calculator v12, as it would show on a quote. No fee is added unless one is set on a quote. Turn on shipping or sales tax to see them for a ZIP code.</p>
     <section class="card"><div class="card-bd">
       <div class="price-table" role="table" aria-label="Prices">
         <div class="price-row head" role="row"><span role="columnheader">Part number</span><span role="columnheader">Qty</span><span role="columnheader" class="num unit">Unit price</span><span role="columnheader" class="num ext">Total</span><span></span></div>
@@ -250,7 +250,7 @@ function livePrices() {
     const l = c.lines[++k];
     const near = !l.entry ? nearParts(r.part) : [];
     const typing = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.price === `${i}.part`;
-    if (name && !l.entry && typing) { name.textContent = ''; name.className = 'muted'; } else if (name) { name.textContent = l.entry ? (productName(l.part) || catalogDesc(l.part) || '') : near.length ? `Not in Calculator v11. Did you mean ${near.join(', ')}?` : 'Not in Calculator v11: end of life, or check the part number'; name.className = l.entry ? 'muted' : 'bad-text'; }
+    if (name && !l.entry && typing) { name.textContent = ''; name.className = 'muted'; } else if (name) { name.textContent = l.entry && l.unit === null ? 'No confirmed price in Calculator v12 yet: ask Troy Spier before quoting it' : l.entry ? (productName(l.part) || catalogDesc(l.part) || '') : near.length ? `Not in Calculator v12. Did you mean ${near.join(', ')}?` : 'Not in Calculator v12: end of life, or check the part number'; name.className = l.entry && l.unit !== null ? 'muted' : 'bad-text'; }
     if (u) u.textContent = l.unit !== null ? money(l.unit) : '–';
     if (x) x.textContent = l.ext !== null && l.ok ? money(l.ext) : '–';
   });
@@ -647,7 +647,7 @@ function learnDescriptions(q) {
 
 // ------------------------------------------------------------------ quote state
 // Quotes saved before 3 Dec 2026 had a separate "earlier price" card. Its prices move onto the product lines as special
-// prices with their date (Calculator v11: an earlier price is entered as a special price): approved ones with Mike
+// prices with their date (Calculator v12: an earlier price is entered as a special price): approved ones with Mike
 // Cohen's name, lower ones still waiting as "Not yet". One at or above today's price never changed the quote, so it is dropped.
 function moveEarlierPrices(q) {
   if (!('earlierPrice' in q)) return;
@@ -795,7 +795,7 @@ function drawCombo() {
   COMBO.items = partMatches(inp.value);
   pop.innerHTML = COMBO.items.length
     ? COMBO.items.map((x, i) => `<div class="combo-opt${i === COMBO.hit ? ' on' : ''}" role="option" id="po-${i}" aria-selected="${i === COMBO.hit}" data-i="${i}"><b>${esc(x.part)}</b>${unitPrice(x.part) !== null ? `<em class="combo-price">${money(unitPrice(x.part))}</em>` : ''}${x.name ? `<span>${esc(x.name)}</span>` : ''}</div>`).join('')
-    : '<div class="combo-none">No part in Calculator v11 matches. It may be end of life.</div>';
+    : '<div class="combo-none">No part in Calculator v12 matches. It may be end of life.</div>';
   pop.hidden = false; inp.setAttribute('aria-expanded', 'true'); inp.setAttribute('aria-controls', 'part-pop');
   if (COMBO.hit >= 0) inp.setAttribute('aria-activedescendant', `po-${COMBO.hit}`); else inp.removeAttribute('aria-activedescendant');
   placeCombo();
@@ -1125,7 +1125,7 @@ function lineNote(l) {
   if (!l.entry) {
     const P = String(l.part || '').toUpperCase();
     const near = nearParts(P);
-    return `<div class="line-note"><span class="bad">${esc(l.part)} is not in the US Quote Price Calculator v11, so it cannot be quoted (it may be end of life).${near.length ? ' Current parts close to it:' : ' Check the part number, or ask Carlos.'}</span>${near.map((x) => ` <button class="btn small" data-action="use-part" data-from="${esc(l.part)}" data-part="${esc(x)}">${esc(x)}</button>`).join('')}</div>`;
+    return `<div class="line-note"><span class="bad">${esc(l.part)} is not in the US Quote Price Calculator v12, so it cannot be quoted (it may be end of life).${near.length ? ' Current parts close to it:' : ' Check the part number, or ask Carlos.'}</span>${near.map((x) => ` <button class="btn small" data-action="use-part" data-from="${esc(l.part)}" data-part="${esc(x)}">${esc(x)}</button>`).join('')}</div>`;
   }
   const bits = [];
   if (l.special !== null) bits.push(`<span class="${l.ok ? 'ok' : 'bad'}">Special price ${money(l.special)}${l.approver ? ', approved by ' + esc(l.approver) : ''}.</span>`);
@@ -1191,7 +1191,7 @@ function stepItems(ev) {
   const packHtml = packingHtml(ev);
   return `
   ${(Q.unmatched || []).length ? note('warn', `Their email also asks for ${Q.unmatched.map((u) => `<b>"${esc(u)}"</b>`).join(', ')}, which the desk could not match to a part. Add the right part below, or <button class="btn link" data-action="unmatched-ok">dismiss this</button>.`) : ''}
-  ${card('Products', `<div class="lines">${rows}</div><button class="btn" data-action="add-line">${ICON.plus} Add a product</button>`, { lead: 'One unit price per item, the same at any quantity (Policy v2 section 2), from the US Quote Price Calculator v11: import costs and the standard fee are already inside it.', aside: `<b class="subtotal">Equipment ${money(ev.calc.subtotal)}</b>` })}
+  ${card('Products', `<div class="lines">${rows}</div><button class="btn" data-action="add-line">${ICON.plus} Add a product</button>`, { lead: 'One unit price per item, the same at any quantity (Policy v2 section 2), from the US Quote Price Calculator v12: import costs and the standard fee are already inside it.', aside: `<b class="subtotal">Equipment ${money(ev.calc.subtotal)}</b>` })}
   ${card('Packing', packHtml, { id: 'pack-card', lead: 'The boxes are used to work out the FedEx charge.' })}
   ${isEst() ? extraQtysCard(ev) : ''}`;
 }

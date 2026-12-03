@@ -99,7 +99,7 @@ function dealWording(ev) {
   const hard = d.filter((e) => e.hard); const soft = d.filter((e) => !e.hard);
   return [hard.length ? `Defense contract wording in the request: ${hard.slice(0, 6).map(evidenceText).join('; ')}.` : 'No defense contract wording in the request.', soft.length ? `Defense hints: ${soft.slice(0, 4).map(evidenceText).join('; ')}.` : ''].filter(Boolean).join(' ');
 }
-// Item 6 (Calculator v11 "How to use"): an earlier price the customer holds is entered as a special price with its date.
+// Item 6 (Calculator v12 "How to use"): an earlier price the customer holds is entered as a special price with its date.
 function heldText(c, noun) {
   const held = c.lines.filter((l) => l.earlierDate && (l.special !== null || l.requested !== null));
   return held.length ? held.map((l) => `${l.part}: ${money(l.special ?? l.requested)}, dated ${longDate(l.earlierDate)} (today ${money(l.start)}; ${l.special !== null ? 'approved by ' + (l.approver || 'not named') + ', on the ' + noun : 'please take it to Mike Cohen for approval. The ' + noun + " uses today's price until he approves"})`).join('; ') : 'none';
@@ -156,7 +156,7 @@ export function reviewEmail(q, ev, ctx) {
     c.costOfMoney > 0 ? `  Cost of money: ${money(c.costOfMoney)}` : null,
     `  Total: ${money(c.total)}`,
     ...(ctx.scenarios || []).map((x) => `  At ${x.qty} of each: subtotal ${money(x.calc.subtotal)}, tax ${money(x.calc.tax)}, shipping ${money(x.calc.shippingQuoted)}, total ${money(x.calc.total)}`),
-    `  Unit prices: from the US Quote Price Calculator v11 (attached), each with its duty and tariff (${pct(c.dutyRate)} on the transfer price, ${money(c.dutiesInside)} in all on this ${noun}) and any fee inside it. No duties or fee line.${c.standardFeeLines ? ` Standard ${pct(c.rates.standardFee, 0)} fee on ${c.standardFeeLines} line${c.standardFeeLines > 1 ? 's' : ''}.` : ''}`,
+    `  Unit prices: from the US Quote Price Calculator v12 (attached), each with its duty and tariff (${pct(c.dutyRate)} on the transfer price, ${money(c.dutiesInside)} in all on this ${noun}) and any fee inside it. No duties or fee line.${c.standardFeeLines ? ` Standard ${pct(c.rates.standardFee, 0)} fee on ${c.standardFeeLines} line${c.standardFeeLines > 1 ? 's' : ''}.` : ''}`,
     '',
     `Gate path: quick-turn ${noun}. Gates 1 to 3 waived; Gate 4 sign-off still applies.`,
     '',

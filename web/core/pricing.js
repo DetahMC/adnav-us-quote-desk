@@ -3,10 +3,10 @@
 // any fee inside it; then shipping and sales or use tax on their own lines. No
 // discounts, no duties line.
 //
-// The figures follow the US Quote Price Calculator v11 (2 December 2026) cell for
+// The figures follow the US Quote Price Calculator v12 (3 December 2026) cell for
 // cell: unit price on the quote = one-unit list price + duty and tariff on the
 // transfer price, plus a fee only when one is set; a special price is final.
-// Cell references in comments point at the v11 workbook.
+// Cell references in comments point at the v12 workbook.
 
 export const APPROVERS_PRICE = ['Mike Cohen']; // Policy v2 sections 2 and 11: any discount or special price
 // "Approved by" when Mike Cohen has not approved the special price yet: BD Operations asks him through the review email.
@@ -19,7 +19,7 @@ export const DEFAULT_RATES = {
   duty301: 0.125,         // Rates!B5  Section 301, from 24 July 2026
   validityDays: 30,       // Rates!B8
   costOfMoneyRate: null,  // Rates!B9  not set yet (Troy Spier or Mike Cohen)
-  standardFee: 0,         // Rates!B10 switched off in v11 (2 Dec 2026); if set, applies where the list price equals the price before the 15% reduction
+  standardFee: 0,         // Rates!B10 switched off (2 Dec 2026); if set, applies where the list price equals Price List column J (empty in v12, so no part)
 };
 
 // Policy v2 section 10: prepayment is the default; net terms need Finance approval.
@@ -31,7 +31,7 @@ export const PAYMENT_TERMS = [
   { value: 'Net 90', label: 'Net 90 (Finance approved)', days: 90, xl: 'Net 90 (needs approval)' },
 ];
 
-// Calculator v11 delivery term list (C12).
+// Calculator v12 delivery term list (C12).
 export const DELIVERY_TERMS = {
   FCA: { xl: 'FCA Huntsville (customer uses its own carrier)' },
   CPT: { xl: 'CPT customer destination (we arrange freight)' },
@@ -57,11 +57,11 @@ export function paymentDays(term) {
 
 let PRICE_INDEX = null;
 export function loadPriceList(rows) {
-  // rows: [part, listName, one-unit list price, transfer price, note, price before the 15% reduction, standard unit price on the quote]
-  // (Calculator v11 Price List A, B, C, D, I, J, H). Column H is the quotable unit price; tests check the Desk gives it for every part.
+  // rows: [part, listName, one-unit list price, transfer price, note, column J (lowest unit price in Troy Spier's sheet; empty in v12), standard unit price on the quote]
+  // (Calculator v12 Price List A, B, C, D, I, J, H). A transfer price that is not a number ("Not confirmed") leaves the part unpriced, as in the workbook. Column H is the quotable unit price; tests check the Desk gives it for every part.
   PRICE_INDEX = new Map();
   for (const [part, list, highest, transfer, note, full, quoted] of rows) {
-    PRICE_INDEX.set(part.toUpperCase(), { part, list, highest, transfer, note, full: full ?? transfer, quoted: quoted ?? null });
+    PRICE_INDEX.set(part.toUpperCase(), { part, list, highest, transfer, note, full: full ?? null, quoted: quoted ?? null });
   }
   return PRICE_INDEX;
 }
@@ -162,12 +162,12 @@ export function calculate(q) {
     const dutyUnit = transfer !== null ? round2(transfer * dutyRate) : 0;
     // F25: unit price before fee = list price + duty and tariff.
     const before = !entry ? 'Not on list' : dutyUnit === 0 ? 'No transfer price' : round2(listPrice + dutyUnit);
-    // Price List column G: the standard fee (0% in v11) where the list price equals the price before the 15% reduction (column J).
-    const stdFee = entry && transfer !== null && round2(listPrice - num(entry.full)) === 0 ? (rates.standardFee || 0) * 100 : 0;
+    // Price List column G: the standard fee (0% in v12) where column J is a number equal to the list price. Column J is empty in v12.
+    const stdFee = entry && transfer !== null && num(entry.full) !== null && round2(listPrice - num(entry.full)) === 0 ? (rates.standardFee || 0) * 100 : 0;
     const lineFee = num(l.fee);
     const priced = typeof before === 'number';
     const standardUnit = priced ? round2(before * (1 + Math.max(stdFee, defaultFee ?? 0) / 100)) : null;
-    // A special price (Policy v2 section 2, Calculator v11 "How to use"): any price below today's unit price, including an
+    // A special price (Policy v2 section 2, Calculator v12 "How to use"): any price below today's unit price, including an
     // earlier price the customer holds, is a discount that only Mike Cohen approves. Approved: it is the final unit price.
     // Asked for but not approved yet: today's price stands and the review email asks BD Operations to take it to him.
     const typed = num(l.specialPrice);

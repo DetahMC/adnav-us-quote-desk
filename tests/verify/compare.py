@@ -1,4 +1,4 @@
-# Compare LibreOffice-recalculated US Quote Price Calculator v11 workbooks against the Desk.
+# Compare LibreOffice-recalculated US Quote Price Calculator v12 workbooks against the Desk.
 # Every line (list price, duty and tariff, unit price before fee, fee, unit price on the
 # quote, extended, check) and every total must match to the cent.
 import json, sys, openpyxl, os, warnings, csv
@@ -8,7 +8,7 @@ exp = json.load(open(os.path.join(d, 'expected.json')))
 bad = 0; n = 0
 rows = [['Workbook', 'Row', 'Part', 'Calculator unit (K)', 'Desk unit', 'Calculator extended (L)', 'Desk extended', 'Calculator check (M)', 'Desk check', 'Match']]
 tot = [['Workbook', 'Cell', 'Calculator', 'Desk', 'Match']]
-near = lambda a, b: abs((a or 0) - (b or 0)) <= 0.005
+near = lambda a, b: (a == b or (a in ('', None) and b in ('', None))) if isinstance(a, str) or isinstance(b, str) else abs((a or 0) - (b or 0)) <= 0.005
 for name, e in exp.items():
     ws = openpyxl.load_workbook(os.path.join(rd, name), data_only=True)['Quote Calculator']
     for i, l in enumerate(e['lines']):
