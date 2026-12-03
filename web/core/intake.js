@@ -279,7 +279,7 @@ export function parseRequestEmail(raw, parts, { today } = {}) {
   if (f.dpas) found.push(['DPAS rating', f.dpas]);
   if (f.deliveryTerm) found.push(['Delivery', ({ DAP: 'Delivered to their site (DAP)', FOBD: 'FOB Destination', FOBO: 'FOB Origin', FCA: 'They collect (FCA)' })[f.deliveryTerm]]);
   const missing = [];
-  if (!company) missing.push('the customer name');
+  if (!company && !f.contact.name) missing.push('the customer name');
   if (!f.contact.email && !f.contact.name) missing.push('the contact');
   if (!f.shipTo) missing.push('the delivery address');
   for (const u of f.unknownParts) found.push(['Not in Calculator v12 (cannot be quoted; may be end of life)', `${u.text}${u.near.length ? ' (did they mean ' + u.near.join(' or ') + '?)' : ''}`]);

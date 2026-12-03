@@ -138,6 +138,26 @@ export function fromEmail(f, settings = {}) {
 }
 
 /** Fill folder names and request title from what we know, without overwriting edits. */
+/**
+ * Ship to and Bill to each name a company, a contact, or both (Sean, 3 Dec 2026): bill to CACI,
+ * attention Accounts Payable; ship to a company and a person, or just a person.
+ * The bill-to contact is the shipping contact while "Billing contact is the shipping contact" is ticked.
+ */
+export function billContact(q) {
+  const c = q.contact || {};
+  return q.contactSame !== false && !String(c.name || '').trim() ? (q.shipContact || c) : c;
+}
+export function partyName(q, which) {
+  const t = (v) => String(v || '').trim();
+  if (which === 'ship') return t(q.shipTo && q.shipTo.company) || t(q.shipContact && q.shipContact.name);
+  return t(q.billTo && q.billTo.company) || t(billContact(q).name);
+}
+/** The customer the quote is for (folder names, review email): the bill-to company, else the ship-to company, else the contact. */
+export function customerName(q) {
+  const t = (v) => String(v || '').trim();
+  return t(q.billTo && q.billTo.company) || t(q.shipTo && q.shipTo.company) || partyName(q, 'bill') || partyName(q, 'ship');
+}
+
 export function deriveNames(q) {
   const city = q.shipTo.city || '';
   if (!q.customerFolder && q.customer) {

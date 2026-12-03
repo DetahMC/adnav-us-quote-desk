@@ -33,6 +33,12 @@ function qp(s) { // quoted-printable body, UTF-8
 }
 
 /** attachments: [{name, mime, bytes}] */
+/** A person by first name; a team such as "Accounts Payable" by its whole name. */
+function greetName(name) {
+  const n = String(name || '').trim();
+  if (!n) return 'Customer';
+  return /\b(accounts?|payables?|receivables?|purchasing|procurement|receiving|finance|contracts?|team|department|dept|office|buyers?|supply|shipping|sales)\b/i.test(n) ? n : n.split(/\s+/)[0];
+}
 /** "Contact: …", plus the ship-to contact when a different person receives the goods. */
 function contactsText(q) {
   const one = (c) => [c.name, c.title, c.email, c.phone].filter(Boolean).join(', ');
@@ -184,7 +190,7 @@ export function customerEmail(q, ev, ctx) {
   const subject = `${est ? 'Budgetary estimate' : 'Quotation'} ${quoteRef(q)}${q.customerRef && q.customerRef !== quoteRef(q) ? ' (' + q.customerRef + ')' : ''} from Advanced Navigation Corp.`;
   const am = q.accountManager || {};
   const text = [
-    `Dear ${q.contact.name ? q.contact.name.split(' ')[0] : 'Customer'},`,
+    `Dear ${greetName(q.contact.name)},`,
     '',
     est
       ? `Thank you for your request${q.customerRef ? ' ' + q.customerRef : ''}. Please find attached our budgetary estimate ${quoteRef(q)}.`

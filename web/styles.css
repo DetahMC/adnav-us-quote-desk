@@ -885,3 +885,6 @@ body.ts-locked { overflow: hidden; }
   .ts-kpi { gap: 14px; }
 }
 @media (max-width: 520px) { .top-nav a { padding: 0 8px; font-size: 13.5px; } }
+
+/* Bill to contact copied from Ship to */
+.f input:disabled { opacity: .7; cursor: not-allowed; }
