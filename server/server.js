@@ -2,6 +2,7 @@
 // features the browser cannot do alone.
 //   POST /api/pdf          Word quote -> PDF (needs LibreOffice installed; the Docker image has it)
 //   POST /api/fedex/rate   FedEx account rates (needs FEDEX_* environment variables)
+//   POST /api/quick-tax    Prices tab: sales tax for a ZIP (and optional street); GET /api/zip names the town
 // The web app works without this server (any static host); these features
 // then fall back to print-to-PDF and the freight request email.
 import http from 'node:http';
@@ -14,6 +15,7 @@ import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { fedexRates, fedexConfigured, fedexLive, fedexEnv, fedexCheck } from './fedex.js';
 import { taxRate } from './tax.js';
+import { quickTax, zipPlace } from './quick-tax.js';
 import { suggestAddress, placeDetails, stateOfIp } from './address.js';
 import { freightQuote } from './freight.js';
 import { loadConfig, saveSection, backend } from './config-store.js';
@@ -84,6 +86,9 @@ const server = http.createServer(async (req, res) => {
       // Only the delivery address is used; nothing else from the quote is sent anywhere.
       return json(res, 200, await taxRate({ street: a.street, city: a.city, state: a.state, zip: a.zip }, { date: a.date }));
     }
+    // Prices tab (3 Dec 2026): a ZIP (and an optional street) only.
+    if (url.pathname === '/api/quick-tax' && req.method === 'POST') { const a = await readJson(req, 1e4); return json(res, 200, await quickTax({ zip: a.zip, street: a.street })); }
+    if (url.pathname === '/api/zip') return json(res, 200, await zipPlace(url.searchParams.get('zip')));
     if (url.pathname === '/api/fedex/check') return json(res, 200, await fedexCheck());
     if (url.pathname === '/api/freight' && req.method === 'POST') return json(res, 200, await freightQuote(await readJson(req, 1e5)));
     const test = req.headers['x-quote-desk-test'] === '1'; // automated checks: a throwaway copy of the settings
