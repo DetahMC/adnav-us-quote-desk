@@ -24,14 +24,14 @@ const { chromium } = require('playwright'); const fs = require('fs');
   await page.click('[data-action="price-add"]'); await page.fill('[data-price="2.part"]', 'NOT-A-PART');
   await page.waitForTimeout(300);
   // While still typing, the part is not called unknown yet; leaving the box explains it.
-  if (/Not in Calculator v11/.test(await page.textContent('[data-price-name="2"]'))) errors.push('unknown part flagged while still typing');
+  if (/Not in Calculator v12/.test(await page.textContent('[data-price-name="2"]'))) errors.push('unknown part flagged while still typing');
   await page.press('[data-price="2.part"]', 'Tab'); await page.waitForTimeout(300);
   const u0 = num(await page.textContent('[data-price-unit="0"]')), e0 = num(await page.textContent('[data-price-ext="0"]'));
   const u1 = num(await page.textContent('[data-price-unit="1"]')), e1 = num(await page.textContent('[data-price-ext="1"]'));
   const sub = num(await page.textContent('#price-sub'));
   console.log('PRICES', u0, e0, u1, e1, sub, '|', await page.textContent('[data-price-name="2"]'));
   if (!(u0 > 0) || Math.abs(e0 - 2 * u0) > 0.01 || !(u1 > 0) || Math.abs(e1 - 3 * u1) > 0.01 || Math.abs(sub - e0 - e1) > 0.01) errors.push('price arithmetic');
-  if (!/Not in Calculator v11/.test(await page.textContent('[data-price-name="2"]'))) errors.push('unknown part not explained');
+  if (!/Not in Calculator v12/.test(await page.textContent('[data-price-name="2"]'))) errors.push('unknown part not explained');
   if (/tax|shipping|duty|tariff/i.test(await page.$eval('.price-table', (e) => e.innerText))) errors.push('tax, shipping or duty shown in the price table');
   await page.screenshot({ path: `${out}/prices-${width}.png`, fullPage: true });
   await page.click('[data-action="price-remove"][data-i="2"]');
