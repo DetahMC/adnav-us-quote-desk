@@ -75,6 +75,7 @@ export function calculatorInputs(q, ev) {
   const pay = PAYMENT_TERMS.find((p) => p.value === q.paymentTerms) || PAYMENT_TERMS[0];
   const num = (v) => (v === '' || v === null || v === undefined || isNaN(Number(v)) ? null : Number(v));
   const dest = DELIVERY_TERMS[q.deliveryTerm] && ['DAP', 'FOBD'].includes(q.deliveryTerm);
+  const heldDate = calc.lines.filter((l) => l.earlierDate && (l.special !== null || l.requested !== null)).map((l) => l.earlierDate).sort()[0] || '';
   const qc = {
     C4: q.customer, C5: q.sfQuote, C6: excelSerial(q.quoteDate), C8: q.preparedBy || (q.accountManager && q.accountManager.name) || '',
     C9: q.docType === 'estimate' ? 'Budgetary estimate (not an offer)' : 'Quotation (firm offer)',
@@ -82,7 +83,8 @@ export function calculatorInputs(q, ev) {
     C12: (DELIVERY_TERMS[q.deliveryTerm] || {}).xl || '', C13: dest ? q.deliveryDoc || '' : '',
     ...calculatorTax(q, calc),
     C17: pay.xl, C18: pay.days ? q.paymentApprover || '' : '',
-    C19: q.earlierPrice ? 'Yes' : 'No', C20: q.earlierPrice ? excelSerial(q.earlierPriceDate) : null,
+    // An earlier price is entered as a special price on its line, with its date: the oldest date goes here.
+    C19: heldDate ? 'Yes' : 'No', C20: heldDate ? excelSerial(heldDate) : null,
     C21: num(q.feeDefault) !== null ? num(q.feeDefault) / 100 : null, C22: q.feeSetBy || '',
     L42: q.deliveryTerm === 'FCA' ? 0 : (num(q.shipping.amount) ?? 0),
   };

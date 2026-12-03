@@ -80,8 +80,10 @@ test('[Policy §1-2] One unit price per item, the same at every quantity, for ev
 test('[Policy §2] A discount or an earlier lower price needs Mike Cohen, through BD Operations', () => {
   const ev = evaluate(quote({ lines: [{ part: 'BOREAS-D90-MX5-BLK', qty: 1, specialPrice: '80000', approver: 'Mike Cohen' }] }));
   assert.ok(ev.checks.some((a) => /Mike Cohen/.test(a.who) && /Special price/.test(a.what)));
-  const e2 = evaluate(quote({ earlierPrice: true, earlierPriceDate: '2026-11-20' }));
-  assert.ok(e2.checks.some((a) => /Mike Cohen/.test(a.who) && /earlier price/i.test(a.what)), 'no one-month rule: every earlier price goes to Mike Cohen');
+  // An earlier price is entered as a special price with its date (Calculator v11 "How to use"); one not approved yet goes to him too.
+  const e2 = evaluate(quote({ lines: [{ part: 'BOREAS-D90-MX5-BLK', qty: 1, specialPrice: '80000', approver: 'Not yet', earlierDate: '2026-11-20' }] }));
+  assert.ok(e2.checks.some((a) => /Mike Cohen/.test(a.who) && /earlier price/i.test(a.what) && /asked for/.test(a.what)), 'no one-month rule: every earlier price goes to Mike Cohen');
+  assert.ok(e2.ready || !e2.blockers.some((b) => /^line-/.test(b.field)), 'waiting for his approval does not block the quote');
 });
 test('[Policy §2, §11] A special price needs Mike Cohen\'s name and nobody else\'s', () => {
   assert.ok(!calculate(quote({ lines: [{ part: 'BOREAS-D90-MX5-BLK', qty: 1, specialPrice: '80000' }] })).lines[0].ok);

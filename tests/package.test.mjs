@@ -362,27 +362,33 @@ test('Customer signature block: removed by default, there when the salesperson k
   assert.deepEqual(out.leftovers, []);
 });
 
-test('Earlier price, item by item: today\'s price until Mike Cohen approves, then his price on the quote and calculator', async () => {
+test('Special price on the product line: today\'s price until Mike Cohen approves, then his price on the quote and calculator', async () => {
   const q = base(); q.tax = { status: 'confirmed', amount: 0 };
-  Object.assign(q, { earlierPrice: true, earlierPriceDate: '2026-11-01' });
+  Object.assign(q.lines[0], { specialPrice: 160, approver: '', earlierDate: '2026-11-01' }); // below today's $179.45
   let ev = evaluate(q);
-  assert.ok(ev.blockers.some((b) => b.field === 'earlierUnit'), 'asks for the earlier price per item');
-  q.lines[0].earlierUnit = 160; // below today's $179.45
+  assert.ok(ev.blockers.some((b) => b.field === 'line-0' && /only Mike Cohen approves it/.test(b.text)), 'no approver named: blocked, with the way out');
+  q.lines[0].approver = 'Not yet';
   ev = evaluate(q);
   assert.equal(ev.calc.lines[0].unit, 179.45, 'not approved yet: today\'s price');
-  assert.ok(ev.calc.lines[0].earlierWaiting); assert.ok(!ev.blockers.some((b) => b.field === 'earlierUnit'));
+  assert.equal(ev.calc.lines[0].requested, 160); assert.ok(ev.calc.lines[0].ok); assert.ok(!ev.blockers.some((b) => b.field === 'line-0'));
   let out = await buildPackage(q, env);
-  assert.match(out.emails[0].text, /GC-POE-CABLE-20M: \$160\.00 \(today \$179\.45; lower: please take it to Mike Cohen for approval/);
-  q.lines[0].earlierBy = 'Mike Cohen';
+  assert.match(out.emails[0].text, /6\. Earlier or negotiated price: GC-POE-CABLE-20M: \$160\.00, dated [^(]+\(today \$179\.45; please take it to Mike Cohen for approval/);
+  assert.match(out.emails[0].text, /Special price asked for, not approved yet: GC-POE-CABLE-20M \(\$160\.00, today \$179\.45\)\. Please take it to Mike Cohen/);
+  assert.match(out.emails[0].text, /Special price \$160\.00 asked for GC-POE-CABLE-20M, an earlier price they hold from 2026-11-01[^\n]*Mike Cohen, through BD Operations/);
+  assert.match(out.quoteText, /GC-POE-CABLE-20M \| [^|]+ \| 1 \| \$179\.45/);
+  let sheet = await (await JSZip.loadAsync(out.calcXlsx)).file('xl/worksheets/sheet1.xml').async('string');
+  assert.doesNotMatch(sheet, /<c r="G25"[^>]*><v>160<\/v>/, 'the calculator gets no special price before he approves');
+  q.lines[0].approver = 'Mike Cohen';
   out = await buildPackage(q, env);
   const l = out.ev.calc.lines[0];
   assert.equal(l.unit, 160); assert.equal(l.approver, 'Mike Cohen'); assert.ok(l.ok);
   assert.match(out.quoteText, /GC-POE-CABLE-20M \| [^|]+ \| 1 \| \$160\.00/);
-  const sheet = await (await JSZip.loadAsync(out.calcXlsx)).file('xl/worksheets/sheet1.xml').async('string');
+  sheet = await (await JSZip.loadAsync(out.calcXlsx)).file('xl/worksheets/sheet1.xml').async('string');
   assert.match(sheet, /<c r="G25"[^>]*><v>160<\/v>/); assert.match(sheet, /<c r="H25"[^>]*t="inlineStr"[^>]*>.*?Mike Cohen/);
+  assert.match(sheet, /<c r="C19"[^>]*t="inlineStr"[^>]*>.*?Yes/, 'calculator: they hold an earlier price');
   assert.match(out.emails[0].text, /approved by Mike Cohen, on the quotation/);
-  q.lines[0].earlierUnit = 200; // not lower: today's price stands, no approval
-  ev = evaluate(q);
-  assert.equal(ev.calc.lines[0].unit, 179.45); assert.ok(!ev.calc.lines[0].earlierLower);
-  q.earlierPrice = false; assert.equal(evaluate(q).calc.lines[0].unit, 179.45, 'switched off: ignored');
+  assert.match(out.emails[0].text, /Special price on GC-POE-CABLE-20M \(\$160\.00, approved by Mike Cohen\)/);
+  q.lines[0].earlierDate = '';
+  out = await buildPackage(q, env);
+  assert.match(out.emails[0].text, /6\. Earlier or negotiated price: none\./, 'a special price without a date is not an earlier price');
 });

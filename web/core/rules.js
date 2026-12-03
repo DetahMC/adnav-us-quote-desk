@@ -156,15 +156,13 @@ export function evaluate(q0) {
     else if (!q.costOfMoneyBy) info.push(`No cost of money charge on ${q.paymentTerms}: it applies only when Troy Spier or Mike Cohen direct it (Policy v2 section 10).`);
     else approvals.push({ who: q.costOfMoneyBy, what: `Cost of money charge of ${money(calc.costOfMoney)} at ${(calc.rates.costOfMoneyRate * 100).toFixed(2)}% a year`, have: q.costOfMoneyBy });
   }
-  if (q.earlierPrice) {
-    if (!q.earlierPriceDate) blockers.push({ field: 'earlierPriceDate', text: 'Date of the earlier price' });
-    if (!calc.lines.some((l) => l.earlier !== null)) blockers.push({ field: 'earlierUnit', text: 'Earlier price: enter it for each item they hold one for' });
-    approvals.push({ who: `${DISCOUNT_APPROVER}, through BD Operations`, what: `Honoring an earlier price${q.earlierPriceDate ? ' from ' + q.earlierPriceDate : ''}. A price below today's unit price is a discount; without his approval, use today's price` });
-  }
   const feeSet = calc.anyFee;
   if (feeSet && !q.feeSetBy) blockers.push({ field: 'feeSetBy', text: `Who set the fee (${FEE_SETTERS.slice(0, 3).join(', ')}, or Troy Spier if delegated)?` });
   if (feeSet) approvals.push({ who: q.feeSetBy || FEE_SETTERS.slice(0, 3).join(', '), what: `Fee set on this ${doc}, other than the standard fee (inside the unit price, never shown)`, have: q.feeSetBy });
-  for (const l of calc.lines) if (l.special !== null) approvals.push({ who: `${DISCOUNT_APPROVER}, through BD Operations`, what: `Special price ${money(l.special)} for ${l.part} (today's unit price ${money(l.start)})`, have: l.approver });
+  const held = (l) => (l.earlierDate ? `, an earlier price they hold from ${l.earlierDate}` : '');
+  for (const l of calc.lines) if (l.special !== null) approvals.push({ who: `${DISCOUNT_APPROVER}, through BD Operations`, what: `Special price ${money(l.special)} for ${l.part}${held(l)} (today's unit price ${money(l.start)})`, have: l.approver });
+  // Asked for, not approved yet (Policy v2 section 2): BD Operations takes it to Mike Cohen; until then today's price stands.
+  for (const l of calc.lines) if (l.requested !== null) approvals.push({ who: `${DISCOUNT_APPROVER}, through BD Operations`, what: `Special price ${money(l.requested)} asked for ${l.part}${held(l)} (today's unit price ${money(l.start)}). The ${doc} uses today's price until he approves` });
   const tx = q.tax || {};
   { const df = [...new Set([...(q.dutyFreeClauses || []), ...dutyFreeClauses(q.flowdowns)])];
     if (df.length && q.dealType !== 'commercial') info.push(`Their request names a duty-free entry clause (${df.join(', ')}). We no longer use duty-free entry, and the clause changes nothing: the customer is not the importer and the unit price stays the same (Policy v2 section 4). It is left off the ${doc}, which never mentions duties, tariffs or fees.`); }

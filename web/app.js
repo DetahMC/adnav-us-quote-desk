@@ -2,7 +2,7 @@
 // All business logic lives in web/core; this file asks only the questions a
 // person can answer, runs the automatic lookups (sales tax, freight,
 // packing) and hands the finished files out.
-import { calculate, loadPriceList, allParts, nearParts, normalizePart, productName, isAccessory, money, longDate, PAYMENT_TERMS, APPROVERS_PRICE, FEE_SETTERS, FINANCE_APPROVERS, pct } from './core/pricing.js';
+import { calculate, loadPriceList, allParts, nearParts, normalizePart, productName, isAccessory, money, longDate, PAYMENT_TERMS, APPROVERS_PRICE, REQUEST_APPROVAL, FEE_SETTERS, FINANCE_APPROVERS, pct } from './core/pricing.js';
 import { parseSalesforceItems, US_STATES } from './core/salesforce.js';
 import { looksGarbled, ocrLinesToItems } from './core/ocr-items.js';
 import { newQuote, fromSalesforce, fromEmail, deriveNames, todayISO, stateName, quoteRef, destination } from './core/model.js';
@@ -42,7 +42,6 @@ const stepIndex = (id) => STEPS.findIndex((s) => s.id === id);
 function stepOf(field) {
   const f = String(field || '');
   if (/^nonCatalog/.test(f)) return 'customer';
-  if (/^(earlierPrice|earlierUnit)/.test(f)) return 'items';
   if (/^(deliveryTerm|deliveryDoc|residential|taxExempt|shipTax|shipOptional|shipCost|costOfMoney|paymentApprover|bethFreight)/.test(f)) return 'delivery';
   if (/^(docType|dealType|customer$|customerRef|customerFolder|sfQuote|quoteDate|shipTo|billTo|contact|shipContact|owner|accountManager|request|responseDue|program|dpas)/.test(f)) return 'customer';
   if (/^(lines|line-|extraQtys)/.test(f)) return 'items';
@@ -450,12 +449,33 @@ function learnDescriptions(q) {
 }
 
 // ------------------------------------------------------------------ quote state
+// Quotes saved before 3 Dec 2026 had a separate "earlier price" card. Its prices move onto the product lines as special
+// prices with their date (Calculator v11: an earlier price is entered as a special price): approved ones with Mike
+// Cohen's name, lower ones still waiting as "Not yet". One at or above today's price never changed the quote, so it is dropped.
+function moveEarlierPrices(q) {
+  if (!('earlierPrice' in q)) return;
+  const today = calculate(q).lines;
+  let k = -1;
+  for (const l of q.lines) {
+    if (!String(l.part || '').trim()) continue;
+    k++;
+    const was = q.earlierPrice && l.earlierUnit !== '' && l.earlierUnit != null && !isNaN(Number(l.earlierUnit)) ? Number(l.earlierUnit) : null;
+    const start = today[k] ? today[k].start : null;
+    if (was !== null && start !== null && was < start && String(l.specialPrice ?? '').trim() === '') {
+      l.specialPrice = was; l.earlierDate = q.earlierPriceDate || '';
+      l.approver = q.earlierApproved === true || l.earlierBy === 'Mike Cohen' ? 'Mike Cohen' : REQUEST_APPROVAL;
+    }
+    delete l.earlierUnit; delete l.earlierBy; delete l.earlierFrom;
+  }
+  delete q.earlierPrice; delete q.earlierPriceDate; delete q.earlierApproved;
+}
 async function openQuote(q, step) {
   if (!Q || Q.id !== q.id || !Object.keys(FILES).length) FILES = await store.getFiles(q.id);
   if (!Q || Q.id !== q.id) Q = q; // keep in-memory lookups when moving between steps
   if (!Q.rates) Q.rates = { ...CFG.rates };
   if (!Q.deskRef) Q.deskRef = newQuote().deskRef;
   if (!Q.shipContact) Q.shipContact = { ...Q.contact }; // quotes saved before ship-to and bill-to had their own contacts
+  moveEarlierPrices(Q);
   STEP = STEPS.some((s) => s.id === step) ? step : (Q.step || 'customer');
   sync();
   {
@@ -814,41 +834,6 @@ function field(path, label, opts = {}) {
   return `<div class="f ${opts.cls || 'c6'}"><label for="${id}">${esc(label)}${opts.optional ? ' <span class="opt">optional</span>' : ''}</label>${inner}${opts.hint ? `<span class="hint">${opts.hint}</span>` : ''}</div>`;
 }
 const stateOpts = [['', 'Choose a state'], ...Object.entries(US_STATES).map(([k, v]) => [k, v])];
-// Sean, 2 Dec: the earlier price goes in right here, item by item, pre-filled from the Salesforce quote where it has a
-// price. Only prices below today's are discounts; one tick records Mike Cohen's approval and puts them on the quote.
-function earlierPriceRows(ev) {
-  const rows = Q.lines.map((l, i) => [l, i]).filter(([l]) => String(l.part || '').trim());
-  if (!rows.length) return '<div class="c12 small muted">Add the products first; each one then gets a box for its earlier price here.</div>';
-  const calcFor = (i) => { let k = -1; for (let j = 0; j <= i; j++) if (String(Q.lines[j].part || '').trim()) k++; return ev.calc.lines.find((x) => x.index === k); };
-  const lower = ev.calc.lines.filter((c) => c.earlierLower && num0(Q.lines.filter((l) => String(l.part || '').trim())[c.index]?.specialPrice) === null);
-  const list = rows.map(([l, i]) => {
-    const c = calcFor(i); const today = c && c.start !== null ? c.start : null;
-    const typedSpecial = String(l.specialPrice ?? '').trim() !== '';
-    const state = typedSpecial ? '<span class="small muted">A special price is already set on the product line.</span>'
-      : !c || c.earlier === null ? '<span class="small muted">Blank: today\'s price.</span>'
-      : !c.earlierLower ? '<span class="small ok-text">Not below today\'s price: today\'s price stands, no approval needed.</span>'
-      : c.fromEarlier ? `<span class="small ok-text">On the ${noun()} at ${money(c.earlier)}.</span>`
-      : `<span class="small warn-text">${money(today - c.earlier)} below today: needs Mike Cohen.</span>`;
-    return `<div class="earlier-row grid tight">
-      <div class="c4 earlier-part"><b class="mono">${esc(l.part)}</b><span class="small muted">Today ${today !== null ? money(today) : '–'}</span></div>
-      ${field(`lines.${i}.earlierUnit`, 'Their earlier unit price (USD)', { cls: 'c4', type: 'number', step: '0.01', optional: true, hint: l.earlierFrom ? esc(l.earlierFrom) : '' })}
-      <div class="c4 earlier-state">${state}</div></div>`;
-  }).join('');
-  const approve = lower.length ? `<div class="c12 earlier-approve">${note(Q.earlierApproved ? 'ok' : 'warn', Q.earlierApproved
-    ? `Mike Cohen's approval is recorded: ${lower.length > 1 ? 'these prices are' : 'this price is'} on the ${noun()}.`
-    : `${lower.length} price${lower.length > 1 ? 's are' : ' is'} below today's. The review email asks BD Operations to take ${lower.length > 1 ? 'them' : 'it'} to Mike Cohen. Until he approves, the ${noun()} uses today's price.`)}
-    <label class="check"><input type="checkbox" data-action="earlier-approved" ${Q.earlierApproved ? 'checked' : ''}> Mike Cohen approved ${lower.length > 1 ? 'these prices' : 'this price'} in writing</label></div>` : '';
-  return `<div class="c12 earlier-list">${list}</div>${approve}`;
-}
-const num0 = (v) => (v === '' || v == null || isNaN(Number(v)) ? null : Number(v));
-/** Yes to "earlier price": pre-fill each item from the Salesforce quote's price (after its discount), where it had one. */
-function prefillEarlier() {
-  for (const l of Q.lines) {
-    if (num0(l.earlierUnit) !== null || num0(l.sfUnit) === null) continue;
-    l.earlierUnit = Math.round(l.sfUnit * (1 - (num0(l.sfDisc) || 0) / 100) * 100) / 100;
-    l.earlierFrom = 'From the Salesforce quote: check it is the price they hold';
-  }
-}
 function yesNo(key, on, question, help, inner) {
   return `<div class="q ${on ? 'open' : ''}"><div class="q-row"><div class="q-text"><b>${question}</b>${help ? `<span>${help}</span>` : ''}</div>
     <div class="seg" role="group" aria-label="${esc(question)}"><button class="${!on ? 'on' : ''}" data-action="yn" data-k="${key}" data-v="no" aria-pressed="${!on}">No</button><button class="${on ? 'on' : ''}" data-action="yn" data-k="${key}" data-v="yes" aria-pressed="${on}">Yes</button></div></div>
@@ -947,6 +932,7 @@ function lineNote(l) {
   }
   const bits = [];
   if (l.special !== null) bits.push(`<span class="${l.ok ? 'ok' : 'bad'}">Special price ${money(l.special)}${l.approver ? ', approved by ' + esc(l.approver) : ''}.</span>`);
+  if (l.requested !== null) bits.push(`<span class="warn">Special price ${money(l.requested)} not approved yet: the ${noun()} uses today's price. The review email asks BD Operations to take it to Mike Cohen.</span>`);
   if (l.feePct) bits.push(`<span class="ok">${!l.lineFeeSet && l.feePct === l.stdFee ? 'Standard fee' : 'Fee'} of ${l.feePct}% built into the unit price.</span>`);
   if (l.note) bits.push(`<span class="warn">Price list note: ${esc(l.note)}</span>`);
   if (l.sfUnit !== null && l.unit !== null && Math.abs(l.sfUnit - l.unit) > 0.005) bits.push(`<span class="warn">Salesforce had ${money(l.sfUnit)}${l.sfDisc ? ` (${l.sfDisc}% off)` : ''}. The quote uses the policy price; correct Salesforce afterwards.</span>`);
@@ -1000,7 +986,8 @@ function stepItems(ev) {
       <div data-note="${i}">${cl ? lineNote(cl) : ''}</div>
       ${open ? `<div class="grid exc">
         ${field(`lines.${i}.specialPrice`, 'Approved special unit price (USD)', { cls: 'c4', type: 'number', step: '0.01', optional: true })}
-        ${field(`lines.${i}.approver`, 'Approved by', { cls: 'c4', options: [['', 'Choose'], ...APPROVERS_PRICE.map((a) => [a, a])] })}
+        ${field(`lines.${i}.approver`, 'Approved by', { cls: 'c4', options: [['', 'Choose'], ...APPROVERS_PRICE.map((a) => [a, a]), [REQUEST_APPROVAL, 'Not yet: ask Mike Cohen']] })}
+        ${field(`lines.${i}.earlierDate`, 'Date of their earlier price', { cls: 'c4', type: 'date', optional: true, hint: 'Only when they already hold this price from us.' })}
       </div>` : `<button class="btn link small" data-action="show-exc" data-i="${i}">Special price on this line</button>`}
     </div>`;
   }).join('');
@@ -1008,7 +995,6 @@ function stepItems(ev) {
   return `
   ${(Q.unmatched || []).length ? note('warn', `Their email also asks for ${Q.unmatched.map((u) => `<b>"${esc(u)}"</b>`).join(', ')}, which the desk could not match to a part. Add the right part below, or <button class="btn link" data-action="unmatched-ok">dismiss this</button>.`) : ''}
   ${card('Products', `<div class="lines">${rows}</div><button class="btn" data-action="add-line">${ICON.plus} Add a product</button>`, { lead: 'One unit price per item, the same at any quantity (Policy v2 section 2), from the US Quote Price Calculator v11: import costs and the standard fee are already inside it.', aside: `<b class="subtotal">Equipment ${money(ev.calc.subtotal)}</b>` })}
-  ${card('Earlier price', yesNo('earlierPrice', !!Q.earlierPrice, 'Do they hold an earlier price from us for these items?', 'Most answer No. A price lower than today\'s unit price is a discount: only Mike Cohen approves it, through BD Operations.', field('earlierPriceDate', 'Date of that earlier price', { cls: 'c4', type: 'date', need: true }) + earlierPriceRows(ev)))}
   ${card('Packing', packHtml, { id: 'pack-card', lead: 'The boxes are used to work out the FedEx charge.' })}
   ${isEst() ? extraQtysCard(ev) : ''}`;
 }
@@ -1521,7 +1507,7 @@ function coerce(path, el) {
   return el.value;
 }
 // Changes that alter which questions are shown re-render the step.
-const STRUCTURAL = /^(deliveryTerm|paymentTerms|costOfMoneyBy|ownerId|shipTo\.state|rates\.validityDays|lines\.\d+\.approver|lines\.\d+\.earlierUnit|missionTag)$/;
+const STRUCTURAL = /^(deliveryTerm|paymentTerms|costOfMoneyBy|ownerId|shipTo\.state|rates\.validityDays|lines\.\d+\.approver|missionTag)$/;
 function onInput(e) {
   const el = e.target;
   if (el.dataset.action === 'pk-find') { const t = el.value.trim().toUpperCase(); document.querySelectorAll('.pack-row').forEach((r) => r.classList.toggle('hidden', !!t && !r.dataset.part.toUpperCase().includes(t))); return; }
@@ -1569,7 +1555,6 @@ function onChange(e) {
   if (el.dataset.boxI != null) { Q.boxesManual[Number(el.dataset.boxI)].box = el.value; save(); rerenderStep(); return autoLookups(0); }
   if (el.dataset.boxnI != null) { Q.boxesManual[Number(el.dataset.boxnI)].count = el.value === '' ? '' : Number(el.value); save(); rerenderStep(); return autoLookups(0); }
   if (el.dataset.action === 'svc') { Q.shipService = el.value; save(); return rerenderStep(); }
-  if (el.dataset.action === 'earlier-approved') { Q.earlierApproved = el.checked; save(); return rerenderStep(); }
   if (el.dataset.action === 'issued') { Q.issuedAt = el.checked ? new Date().toISOString() : ''; save(); return rerenderStep(); }
   const path = el.dataset.path; if (!path) return;
   if (el.tagName !== 'SELECT' && !['checkbox', 'radio', 'date'].includes(el.type)) {
@@ -1701,8 +1686,6 @@ function answerYesNo(key, yes) {
     Q[key] = yes;
     if (key === 'feeOn' && !yes) { Q.feeDefault = ''; Q.feeSetBy = ''; }
     if (key === 'flowdownsOn' && !yes) Q.flowdowns = '';
-    if (key === 'earlierPrice' && !yes) { Q.earlierPriceDate = ''; Q.earlierApproved = false; for (const l of Q.lines) { delete l.earlierUnit; delete l.earlierBy; delete l.earlierFrom; } }
-    if (key === 'earlierPrice' && yes) prefillEarlier();
     if (key === 'prototype' && !yes) Q.prototypeProduct = '';
     if (key === 'leadTimeOn' && !yes) Q.leadTimeText = '';
     if (key === 'nonCatalog' && !yes) Q.nonCatalogReason = '';
