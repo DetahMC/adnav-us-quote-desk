@@ -6,7 +6,7 @@ import { calculate, money, paymentDays, isService, warrantyFamily } from './pric
 import { evidenceFor } from './evidence.js';
 import { packOrder, quotePacking, boxesText } from './packaging.js';
 import { zipState, validZip } from './zipstate.js';
-import { stateName } from './model.js';
+import { stateName, partyName } from './model.js';
 import { dutyFreeClauses, customerFlowdowns } from './dutyfree.js';
 export { dutyFreeClauses, customerFlowdowns };
 
@@ -124,10 +124,9 @@ export function evaluate(q0) {
   }
   { const gaps = calc.lines.filter((l) => l.family === 'other').map((l) => l.part); if (gaps.length) questions.push({ field: 'lines', text: `No warranty line in the templates or Policy v2 for ${[...new Set(gaps)].join(', ')}. The ${doc} states none for them, and the review email asks BD Operations to add one.` }); }
   if (!est && said('budgetary').length && !answered.docType) questions.push({ field: 'docType', text: 'The request mentions budgetary or planning pricing. A budgetary estimate is its own document; never put budgetary pricing in a quotation.' });
-  if (!q.customer) blockers.push({ field: 'customer', text: 'Bill to: company or contact (their legal name, as on their purchase orders)' });
-  const shipPoc = String((q.shipContact && q.shipContact.name) || (q.contactSame !== false && q.contact && q.contact.name) || '').trim();
-  if (!shipPoc) blockers.push({ field: 'shipContact', text: 'Shipping contact (the person receiving the goods)' });
-  if (q.contactSame === false && !String((q.contact && q.contact.name) || '').trim()) blockers.push({ field: 'contact', text: 'Billing contact' });
+  // Each of Ship to and Bill to needs a company, a contact, or both (Sean, 3 Dec 2026).
+  if (!partyName(q, 'ship')) blockers.push({ field: 'shipTo', text: 'Ship to: a company or a contact (or both)' });
+  if (!partyName(q, 'bill')) blockers.push({ field: 'billTo', text: 'Bill to: a company or a contact (or both)' });
   const email = String((q.contact && q.contact.email) || '').trim();
   if (email && !/^[^\s@,;]+@[^\s@,;]+\.[A-Za-z]{2,}$/.test(email)) blockers.push({ field: 'contact', text: `Contact email "${email}" does not look right` });
   else if (!email) questions.push({ field: 'contact', text: `${q.contactSame === false ? 'Billing contact' : 'Contact'} email. The ${doc} is emailed to it; without it you fill in the To line yourself.` });

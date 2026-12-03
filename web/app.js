@@ -5,7 +5,7 @@
 import { calculate, loadPriceList, allParts, nearParts, normalizePart, productName, isAccessory, money, longDate, PAYMENT_TERMS, APPROVERS_PRICE, REQUEST_APPROVAL, FEE_SETTERS, FINANCE_APPROVERS, pct } from './core/pricing.js';
 import { parseSalesforceItems, US_STATES } from './core/salesforce.js';
 import { looksGarbled, ocrLinesToItems } from './core/ocr-items.js';
-import { newQuote, fromSalesforce, fromEmail, deriveNames, todayISO, stateName, quoteRef, destination } from './core/model.js';
+import { newQuote, fromSalesforce, fromEmail, deriveNames, partyName, customerName, todayISO, stateName, quoteRef, destination } from './core/model.js';
 import { parseRequestEmail } from './core/intake.js';
 import { zipState } from './core/zipstate.js';
 import { evaluate, contentHash, DEAL_TYPES, dealEvidence, REVIEW_TO, DELIVERY, isDestinationTerm, COST_OF_MONEY_BY } from './core/rules.js';
@@ -602,12 +602,22 @@ function homeError(msg) { const d = document.createElement('div'); d.className =
 /** Fill everything a new quote can take from settings and from earlier quotes. */
 // "Billing address is the shipping address" copies the address only: the Bill To company is the
 // customer's legal name (Q-030362: Board of Regents of the University of Oklahoma), kept as read.
-function billFromShip() { return { ...clone(Q.shipTo), company: (Q.billTo && Q.billTo.company) || Q.customer, phone: (Q.billTo && Q.billTo.phone) || '' }; }
+function billFromShip() { return clone(Q.shipTo); }
+// "Billing information is the same as shipping": same company, same person, same address.
+function sameBilling(q) {
+  const t = (v) => String(v || '').trim().toLowerCase();
+  const b = q.billTo || {}, s = q.shipTo || {};
+  const sameAddr = t((b.street || []).join(' ')) === t((s.street || []).join(' ')) && t(b.zip).slice(0, 5) === t(s.zip).slice(0, 5);
+  const sameCo = !t(b.company) || t(b.company) === t(s.company);
+  const sameWho = q.contactSame !== false && (!t(q.contact && q.contact.name) || t(q.contact.name) === t(q.shipContact && q.shipContact.name));
+  return sameAddr && sameCo && sameWho;
+}
 function initQuote(q) {
   q.ownerId = ''; // always chosen by the salesperson: no default
   q.rates = { ...q.rates, ...CFG.rates };
   q.dealType = ''; // always the salesperson's own choice (see dealCard)
-  q.billSame = JSON.stringify(q.billTo.street) === JSON.stringify(q.shipTo.street) && q.billTo.zip === q.shipTo.zip;
+  if (!String(q.billTo.company || '').trim() && q.customer) q.billTo.company = q.customer;
+
   const known = customerMemory(q.customer);
   if (known) {
     // A division remembered from before 30 Nov repeats the customer folder name ("X" inside "X"); the filing guide
@@ -619,7 +629,9 @@ function initQuote(q) {
   // A shipping contact read from the Salesforce Ship To block stays; otherwise it is the quote's contact.
   if (!(q.shipContact && q.shipContact.name) || q.shipContact.name === q.contact.name) q.shipContact = { ...q.contact, phone: q.contact.phone || (q.shipContact && q.shipContact.phone) || '' };
   else if (q.contact.name) q.contactSame = false;
+  q.billSame = sameBilling(q); q.contactSame = q.billSame;
   for (const l of q.lines) if (l.part && !l.desc) l.desc = catalogDesc(l.part);
+  if (!String(q.customer || '').trim()) q.customer = customerName(q); // a person with no company: the quote is for them
   deriveNames(q);
   return q;
 }
@@ -672,6 +684,9 @@ async function openQuote(q, step) {
   if (!Q.rates) Q.rates = { ...CFG.rates };
   if (!Q.deskRef) Q.deskRef = newQuote().deskRef;
   if (!Q.shipContact) Q.shipContact = { ...Q.contact }; // quotes saved before ship-to and bill-to had their own contacts
+  if (!String(Q.billTo.company || '').trim() && Q.customer) Q.billTo.company = Q.customer; // before 3 Dec the Bill to company box was the customer name
+  if (Q.billSame !== false && !sameBilling(Q)) Q.billSame = false; // before 3 Dec contact and address had separate switches
+  Q.contactSame = Q.billSame !== false;
   moveEarlierPrices(Q);
   STEP = STEPS.some((s) => s.id === step) ? step : (Q.step || 'customer');
   sync();
@@ -1051,6 +1066,9 @@ function addrCheckHtml() {
   if (lk.address.matched) return note('ok', `Address found: ${esc(lk.address.matched)}${lk.address.county ? ', ' + esc(lk.address.county) : ''}.`);
   return (lk.notes || []).filter((n) => /could not find this street/.test(n)).map((n) => note('warn', esc(n))).join('');
 }
+// Ship to and Bill to each need a company, a contact, or both (Sean, 3 Dec 2026).
+function partyOk(which) { return !!partyName(Q, which); }
+function partyNote(which) { return partyOk(which) ? '' : `<p class="c12 small muted" style="margin:0">A company, a contact, or both.</p>`; }
 function stepCustomer() {
   const owners = (CFG.owners || []).filter((o) => o.active !== false);
   const o = owners.find((x) => x.id === Q.ownerId);
@@ -1059,7 +1077,7 @@ function stepCustomer() {
   const filled = { 'Ship-to ZIP code': () => /^\d{5}/.test(Q.shipTo.zip || ''), 'Ship-to address': () => (Q.shipTo.street || []).some(Boolean) && Q.shipTo.city, 'Customer name': () => Q.customer, 'Quote number': () => Q.sfQuote, 'Line items': () => (Q.lines || []).some((l) => l.part) };
   const imp = (Q.importNotes || []).filter((n) => { const m = /^Not (?:found in the PDF|in the email): (.+?)\. Please fill it in\.$/.exec(n); return !(m && filled[m[1]] && filled[m[1]]()); });
   const sameAddr = Q.billSame !== false;
-  const sameContact = Q.contactSame !== false;
+  const sameContact = Q.billSame !== false; // one switch: billing information is the same as shipping
   return `
   ${Q.source === 'salesforce' ? note('info', `Read from <b>${esc(Q.sourceFileName)}</b>. ${imp.length ? 'Check the details and fill in anything marked.' : 'Check the details.'}${imp.length ? '<ul>' + imp.map((n) => `<li>${esc(n)}</li>`).join('') + '</ul>' : ''}`) : ''}
   ${docCard()}
@@ -1078,31 +1096,32 @@ function stepCustomer() {
       <div class="c12"><button class="btn" data-action="save-owner">Save to ${esc(o.name)}'s details</button></div></div></div>` : ''}
   </div>`)}
   ${card('Ship to', `<div class="grid">
-    ${field('shipTo.company', 'Company or contact', { cls: 'c12', need: true })}
+    ${partyNote('ship')}
+    ${field('shipTo.company', 'Company', { cls: 'c6', need: !partyOk('ship'), list: 'customers', auto: 'off' })}
+    ${field('shipContact.name', 'Contact', { cls: 'c6', need: !partyOk('ship'), hint: 'The person receiving the goods' })}
+    ${field('shipContact.title', 'Job title', { cls: 'c4', optional: true })}
+    ${field('shipContact.email', 'Email', { cls: 'c4', optional: true, type: 'email' })}
+    ${field('shipContact.phone', 'Phone or cell', { cls: 'c4', optional: true, type: 'tel' })}
     ${field('shipTo.street', 'Street address', { cls: 'c12', area: true, rows: 2, need: true, ph: 'Start typing: number and street. Suite or building on the next line.' })}
     <div class="c12 addr-sugg" id="sugg-shipTo"></div>
     ${field('shipTo.city', 'City', { cls: 'c5', need: true })}
     ${field('shipTo.state', 'State', { cls: 'c4', options: stateOpts, need: true })}
     ${field('shipTo.zip', 'ZIP code', { cls: 'c3', need: true, mode: 'numeric' })}
     <div class="c12" id="addr-check">${addrCheckHtml()}</div>
-    ${field('shipContact.name', 'Shipping contact', { cls: 'c6', need: true, hint: 'The person receiving the goods' })}
-    ${field('shipContact.title', 'Job title', { cls: 'c6', optional: true })}
-    ${field('shipContact.email', 'Email', { cls: 'c6', type: 'email', hint: sameContact ? `Needed to email the ${noun()} to them` : '' })}
-    ${field('shipContact.phone', 'Phone or cell', { cls: 'c6', optional: true, type: 'tel' })}
   </div>`)}
   ${card('Bill to', `<div class="grid">
-    ${field('customer', 'Company or contact', { cls: 'c12', need: true, list: 'customers', auto: 'off', hint: 'Legal name, as on their purchase orders' })}
-    <label class="check c12"><input type="checkbox" data-action="contact-same" ${sameContact ? 'checked' : ''}> Billing contact is the shipping contact${sameContact && Q.shipContact.name ? ` (${esc(Q.shipContact.name)})` : ''}</label>
-    ${sameContact ? '' : `${field('contact.name', 'Billing contact', { cls: 'c6', need: true, hint: `The ${noun()} is addressed and emailed to them` })}
-    ${field('contact.title', 'Job title', { cls: 'c6', optional: true })}
-    ${field('contact.email', 'Email', { cls: 'c6', type: 'email', hint: `Needed to email the ${noun()} to them` })}
-    ${field('contact.phone', 'Phone or cell', { cls: 'c6', optional: true, type: 'tel' })}`}
-    <label class="check c12"><input type="checkbox" data-action="bill-same" ${sameAddr ? 'checked' : ''}> Billing address is the shipping address</label>
-    ${sameAddr ? '' : `${field('billTo.street', 'Street address', { cls: 'c12', area: true, rows: 2, need: true, ph: 'Start typing: number and street.' })}
+    <label class="check c12"><input type="checkbox" data-action="bill-same" ${sameAddr ? 'checked' : ''}> Billing information is the same as shipping</label>
+    ${sameAddr ? '' : `${partyNote('bill')}
+    ${field('billTo.company', 'Company', { cls: 'c6', need: !partyOk('bill'), list: 'customers', auto: 'off', hint: 'Legal name, as on their purchase orders' })}
+    ${field('contact.name', 'Contact', { cls: 'c6', need: !partyOk('bill'), ph: 'A person, or a team such as Accounts Payable', hint: `The ${noun()} is addressed to them` })}
+    ${field('contact.title', 'Job title', { cls: 'c4', optional: true })}
+    ${field('contact.email', 'Email', { cls: 'c4', optional: true, type: 'email' })}
+    ${field('contact.phone', 'Phone or cell', { cls: 'c4', optional: true, type: 'tel' })}
+    ${field('billTo.street', 'Street address', { cls: 'c12', area: true, rows: 2, need: true, ph: 'Start typing: number and street. Suite or building on the next line.' })}
     <div class="c12 addr-sugg" id="sugg-billTo"></div>
     ${field('billTo.city', 'City', { cls: 'c5', need: true })}
     ${field('billTo.state', 'State', { cls: 'c4', options: stateOpts, need: true })}
-    ${field('billTo.zip', 'ZIP code', { cls: 'c3', need: true })}`}
+    ${field('billTo.zip', 'ZIP code', { cls: 'c3', need: true, mode: 'numeric' })}`}
   </div><datalist id="customers">${Object.values(CFG.customers || {}).map((c) => `<option value="${esc(c.customer)}">`).join('')}</datalist>`)}
   ${card('Their request', `${yesNo('nonCatalog', !!Q.nonCatalog, 'Is any of it more than a catalog order?', 'Most answer No. Development, integration, services, a data deliverable, a new certification, a formal RFP, a white paper or a multi-year agreement. <b>If YES, it is not built in the Quote Desk.</b>', field('nonCatalogReason', 'What is it?', { cls: 'c12', need: true }))}
     <div class="grid">
@@ -1727,13 +1746,13 @@ function onInput(e) {
     const i = Number(path.split('.')[1]); const d = catalogDesc(Q.lines[i].part);
     if (d && !Q.lines[i].desc) { Q.lines[i].desc = d; const di = document.getElementById(`ld${i}`); if (di) di.value = d; }
   }
-  if (path === 'customer') {
+  if (path === 'billTo.company' || path === 'shipTo.company') {
     const mem = customerMemory(el.value);
     if (mem && Q.source !== 'salesforce' && !Q.shipTo.zip) {
-      Object.assign(Q, clone({ contact: mem.contact, shipContact: mem.shipContact || mem.contact, billTo: mem.billTo, shipTo: mem.shipTo, customerFolder: mem.customerFolder, division: mem.division }));
+      Object.assign(Q, clone({ customer: mem.customer, contact: mem.contact, shipContact: mem.shipContact || mem.contact, billTo: mem.billTo, shipTo: mem.shipTo, customerFolder: mem.customerFolder, division: mem.division }));
+      if (!String(Q.billTo.company || '').trim()) Q.billTo.company = mem.customer;
       Q.taxExempt = mem.taxExempt || ''; Q.taxExemptNote = mem.taxExemptNote || '';
-      Q.billSame = JSON.stringify(Q.billTo) === JSON.stringify(Q.shipTo);
-      Q.contactSame = JSON.stringify(Q.contact) === JSON.stringify(Q.shipContact);
+      Q.billSame = sameBilling(Q); Q.contactSame = Q.billSame;
       toast(`Filled in ${mem.customer}'s details from the last quote.`);
       rerenderStep(); autoLookups(300); return;
     }
@@ -1749,8 +1768,14 @@ function onChange(e) {
   if (el.dataset.action === 'set-restore' && el.files[0]) return restoreSettings(el.files[0]);
   if (el.dataset.action === 'set-quotes-restore' && el.files[0]) return restoreQuotes(el.files[0]);
   if (!Q) return;
-  if (el.dataset.action === 'contact-same') { Q.contactSame = el.checked; Q.contact = el.checked ? clone(Q.shipContact) : { name: '', title: '', email: '', phone: '' }; save(); return rerenderStep(); }
-  if (el.dataset.action === 'bill-same') { Q.billSame = el.checked; Q.billTo = el.checked ? billFromShip() : { company: Q.customer, street: [], city: '', state: '', zip: '', country: 'United States', phone: '' }; save(); return rerenderStep(); }
+  // One switch (Sean, 3 Dec 2026): on copies the whole Ship to (company, contact, address); off starts a blank Bill to.
+  if (el.dataset.action === 'bill-same') {
+    Q.billSame = el.checked; Q.contactSame = el.checked;
+    Q.billTo = el.checked ? billFromShip() : { company: '', street: [], city: '', state: '', zip: '', country: 'United States', phone: '' };
+    Q.contact = el.checked ? clone(Q.shipContact) : { name: '', title: '', email: '', phone: '' };
+    const c = customerName(Q); if (c && c !== Q.customer) { Q.customer = c; autoNames(); }
+    save(); return rerenderStep();
+  }
   if (el.dataset.action === 'set-terms') { Q.terms = el.value; (Q.answered ||= {}).terms = true; save(); return rerenderStep(); }
   if (el.dataset.boxI != null) { Q.boxesManual[Number(el.dataset.boxI)].box = el.value; save(); rerenderStep(); return autoLookups(0); }
   if (el.dataset.boxnI != null) { Q.boxesManual[Number(el.dataset.boxnI)].count = el.value === '' ? '' : Number(el.value); save(); rerenderStep(); return autoLookups(0); }
@@ -1761,9 +1786,7 @@ function onChange(e) {
     // Text fields were applied on input. On leaving a field, remember what can be reused and look things up.
     if (/^lines\.\d+\.desc$/.test(path)) learnDescriptions(Q);
     if (/^(customer|contact\.|shipContact\.|shipTo\.|billTo\.)/.test(path)) rememberCustomer();
-    // Bill to starts as the ship-to company: most customers buy and receive at the same company.
-    if (path === 'shipTo.company' && el.value.trim() && !String(Q.customer || '').trim()) { Q.customer = el.value.trim(); save(); rememberCustomer(); return rerenderStep(); }
-    if (/^(customer|program|dpas|flowdowns)$/.test(path)) { save(); if (STEP === 'customer' || STEP === 'questions') return rerenderStep(); }
+    if (/^(customer|program|dpas|flowdowns|billTo\.company|shipTo\.company|contact\.name|shipContact\.name)$/.test(path)) { save(); if (STEP === 'customer' || STEP === 'questions') return rerenderStep(); }
     if (/^(shipTo\.|lines\.)/.test(path)) autoLookups(0);
     if (path === 'taxManual.rate') { save(); return rerenderStep(); }
     if (/^extraQtys\.\d+\.(qty|manual)$/.test(path)) { if (/manual$/.test(path) && el.value === '') { const x = Q.extraQtys[Number(path.split('.')[1])]; if (x) x.shipping = null; } sync(); save(); rerenderStep(); return runExtraFreight(); }
@@ -1782,7 +1805,11 @@ function apply(path, v) {
   if (path === 'request') Q.requestEdited = true;
   if (/^(customerFolder|division|requestFolder)$/.test(path)) Q.namesEdited = true;
   if (Q.billSame !== false && path.startsWith('shipTo.')) Q.billTo = billFromShip();
-  if (Q.contactSame !== false && path.startsWith('shipContact.')) Q.contact = clone(Q.shipContact);
+  if (Q.billSame !== false && path.startsWith('shipContact.')) Q.contact = clone(Q.shipContact);
+  // The customer (folders, review email) is the bill-to company, else the ship-to company, else the contact.
+  if (/^(billTo|shipTo)\.company$/.test(path) || (/^(contact|shipContact)\.name$/.test(path) && !String(Q.billTo.company || Q.shipTo.company || '').trim())) {
+    const c = customerName(Q); if (c !== Q.customer) { Q.customer = c; autoNames(); }
+  }
   if (/^(customer|sfQuote|customerRef|lines\.0\.part|lines\.\d+\.qty|shipTo\.city)$/.test(path)) autoNames();
 }
 function autoNames() {

@@ -7,7 +7,7 @@
 // changed, only kept or removed where the template says so. Formatting, header,
 // footer and the bank letter (Attachment A) come straight from the template.
 import { money, longDate, pct } from './pricing.js';
-import { addressLines, destination, stateName, quoteRef } from './model.js';
+import { addressLines, destination, stateName, quoteRef, billContact } from './model.js';
 import { DELIVERY, customerFlowdowns } from './rules.js';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -209,20 +209,27 @@ function fillAddresses(addrTbl, q) {
   const cust = q.customer;
   const [billTc, shipTc] = kids(kids(addrTbl, 'tr')[1], 'tc');
   const billAddr = addressLines(q.billTo, { includeCompany: false });
-  const contactLine = [q.contact.phone, q.contact.email].filter(Boolean).join('  |  ');
+  // Each side shows a company, a contact, or both (Sean, 3 Dec 2026): "CACI" over "Accounts Payable".
+  const bc = billContact(q);
+  const billName = String(bc.name || '').trim();
+  const billCo = String((q.billTo && q.billTo.company) || '').trim() || (billName ? '' : cust);
+  const contactLine = [bc.phone, bc.email].filter(Boolean).join('  |  ');
   resolveRed(billTc, (t) => ({
-    '[Buyer name]': q.contact.name || undefined,
-    '[Customer legal name]': q.billTo.company || cust,
+    '[Buyer name]': billName || undefined,
+    '[Customer legal name]': billCo || undefined,
     '[Billing address]': billAddr.join('\n') || undefined,
     '[Phone and email]': contactLine || undefined,
   })[t]);
   // A different person at the ship-to address gets an "Attn:" line and their own phone and email.
+  // With no ship-to company, the person's name takes the company line.
   const sc = q.shipContact || {};
-  const otherPerson = sc.name && sc.name.trim() !== String(q.contact.name || '').trim();
-  const shipAddr = [...(otherPerson ? [`Attn: ${sc.name.trim()}`] : []), ...addressLines(q.shipTo, { includeCompany: false })];
+  const scName = String(sc.name || '').trim();
+  const shipCo = String((q.shipTo && q.shipTo.company) || '').trim();
+  const otherPerson = scName && scName !== billName;
+  const shipAddr = [...(otherPerson && shipCo ? [`Attn: ${scName}`] : []), ...addressLines(q.shipTo, { includeCompany: false })];
   const shipPhone = otherPerson ? [sc.phone || q.shipTo.phone, sc.email].filter(Boolean).join('  |  ') : q.shipTo.phone;
   resolveRed(shipTc, (t) => ({
-    '[Customer legal name]': q.shipTo.company || cust,
+    '[Customer legal name]': shipCo || scName || cust,
     '[Delivery address]': shipAddr.join('\n') || undefined,
     '[Phone]': shipPhone || undefined,
   })[t]);
