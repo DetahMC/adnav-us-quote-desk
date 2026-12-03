@@ -210,7 +210,8 @@ test('Approved quote: 07 holds what went to the customer, bank letter named per 
   assert.equal(out.names.bankLetter, 'Attachment A - AdNav Leidos Q-030347 Bank Letter JPMorgan.pdf');
   const z = await JSZip.loadAsync(out.zipBytes);
   const s7 = 'SharePoint/Leidos/Leidos Long Beach/Q-030347 GC-POE-CABLE-20M 1 unit/07 Gate 4 Record and Submission/';
-  for (const n of [out.names.quotePdf, out.names.bankLetter, out.names.sentEmail, out.names.gate4]) assert.ok(z.file(s7 + n), n);
+  for (const n of [out.names.quotePdf, out.names.bankLetter, out.names.gate4]) assert.ok(z.file(s7 + n), n);
+  assert.ok(!z.file(s7 + out.names.sentEmail), 'the drafted email is not filed as what was sent');
   assert.match(out.gate4, /\[x\] BD Operations approval in writing before the quotation goes to the customer\. Approved by Dominic Day on 26 November 2026/);
   const cust = emlAttachments(out.emlFiles[1].bytes);
   assert.ok(cust.attachments[out.names.bankLetter], 'customer email carries the bank letter');
