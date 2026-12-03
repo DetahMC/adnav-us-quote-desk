@@ -24,7 +24,7 @@ const RULES = [
   { kind: 'terms', hard: false, label: 'Terms mentioned', re: /\bterms(?:\s+and|\s*&)\s+conditions\b|\bT\s*&\s*Cs?\b|\bpurchase order terms\b|\bgeneral provisions\b/gi },
   // Optional sections and pricing answers.
   { kind: 'signature', hard: false, label: 'Signed acceptance asked for', re: /\bsign(?:ed)?\s+and\s+return\b|\bcountersign\w*\b|\bacceptance\s+block\b|\bsignature\s+block\b|\bsign\s+the\s+attached\b|\bsigned acceptance\b/gi },
-  { kind: 'budgetary', hard: false, label: 'Budgetary estimate or planning pricing asked for', re: /\bbudgetary\b|\brough order of magnitude\b|\bROM (?:price|pricing|quote|estimate)\b|\bfor planning purposes\b/gi },
+  { kind: 'budgetary', hard: false, label: 'Budgetary estimate or planning pricing asked for', re: /\bbudgetary\b|\brough order of magnitude\b|\bROM (?:price|pricing|quote|estimate)\b|\bfor planning purposes\b|\bballpark\b|\bbudget (?:pricing|prices?|quotes?|numbers?|figures?|estimates?)\b|\bnumbers for planning\b|\bnothing firm\b/gi },
   { kind: 'prototype', hard: false, label: 'Prototype or development units', re: /\bprototypes?\b|\bengineering (?:units?|samples?)\b|\bdevelopment units?\b/gi },
   { kind: 'taxExempt', hard: false, label: 'Sales tax exemption', re: /\btax[- ]exempt\w*\b|\bresale certificate\b|\bexemption certificate\b|\bexempt from (?:sales )?tax\b/gi },
   { kind: 'delivery', hard: false, label: 'Delivered to their site (DAP)', value: 'DAP', re: /\bDAP\b|\bdeliver(?:ed)? (?:duty paid|at place)\b/gi },
@@ -50,6 +50,9 @@ export function scanText(pages, source) {
         r.re.lastIndex = 0;
         let m;
         while ((m = r.re.exec(line))) {
+          // The Salesforce quote form's own "Terms and Conditions:" heading, and its line saying our standard
+          // terms apply, are not the customer's terms.
+          if (r.kind === 'terms' && !r.hard && (/^\s*terms\s*(?:and|&)\s*conditions\s*:?\s*$/i.test(line) || /\bAdvanced Navigation['’]?s? Standard Terms\b/i.test(line))) continue;
           const key = r.kind + '|' + r.label;
           if ((count[key] || 0) >= 3) break;
           if (out.some((e) => e.kind === r.kind && e.label === r.label && e.found.toLowerCase() === m[0].toLowerCase())) continue;

@@ -199,7 +199,7 @@ export function evaluate(q0) {
 
   const fullReasons = isFullPath(q, calc);
   const path = fullReasons.length ? 'full' : 'quick';
-  if (path === 'full') blockers.unshift({ field: 'nonCatalog', text: `Not a quick-turn ${doc} (${fullReasons.join('; ')}). These are not built in the Quote Desk: send the customer's request to ${REVIEW_TO} today, and BD Operations runs it with you (Policy v2 section 16).` });
+  if (path === 'full') blockers.unshift({ field: q.nonCatalog ? 'nonCatalog' : 'lines', text: `Not a quick-turn ${doc} (${fullReasons.join('; ')}). These are not built in the Quote Desk: send the customer's request to ${REVIEW_TO} today, and BD Operations runs it with you (Policy v2 section 16).` });
   // One approval gate on the site: BD Operations (usasales@adnav.us) approves every
   // quotation and estimate in writing, with a Gate 4 sign-off inside it. What BD
   // Operations must check or get signed off is listed for them in the review email
