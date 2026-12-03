@@ -80,8 +80,10 @@ test('[Policy §1-2] One unit price per item, the same at every quantity, for ev
 test('[Policy §2] A discount or an earlier lower price needs Mike Cohen, through BD Operations', () => {
   const ev = evaluate(quote({ lines: [{ part: 'BOREAS-D90-MX5-BLK', qty: 1, specialPrice: '80000', approver: 'Mike Cohen' }] }));
   assert.ok(ev.checks.some((a) => /Mike Cohen/.test(a.who) && /Special price/.test(a.what)));
-  const e2 = evaluate(quote({ earlierPrice: true, earlierPriceDate: '2026-11-20' }));
-  assert.ok(e2.checks.some((a) => /Mike Cohen/.test(a.who) && /earlier price/i.test(a.what)), 'no one-month rule: every earlier price goes to Mike Cohen');
+  // An earlier price is entered as a special price with its date (Calculator v11 "How to use"); one not approved yet goes to him too.
+  const e2 = evaluate(quote({ lines: [{ part: 'BOREAS-D90-MX5-BLK', qty: 1, specialPrice: '80000', approver: 'Not yet', earlierDate: '2026-11-20' }] }));
+  assert.ok(e2.checks.some((a) => /Mike Cohen/.test(a.who) && /earlier price/i.test(a.what) && /asked for/.test(a.what)), 'no one-month rule: every earlier price goes to Mike Cohen');
+  assert.ok(e2.ready || !e2.blockers.some((b) => /^line-/.test(b.field)), 'waiting for his approval does not block the quote');
 });
 test('[Policy §2, §11] A special price needs Mike Cohen\'s name and nobody else\'s', () => {
   assert.ok(!calculate(quote({ lines: [{ part: 'BOREAS-D90-MX5-BLK', qty: 1, specialPrice: '80000' }] })).lines[0].ok);
@@ -317,11 +319,12 @@ test('[Policy §15] Defense or commercial is the salesperson\'s choice; defense 
   assert.ok(evaluate(quote({ dealType: '' })).blockers.some((b) => b.field === 'dealType'));
   assert.ok(evaluate(quote({ dealType: 'commercial', dpas: 'DO-A7' })).blockers.some((b) => b.field === 'dealType' && /defense contract wording/.test(b.text)));
 });
-test('[Policy §15] Opportunity name in the format [TAG] customer or program, product and quantity, for the Salesforce step', async () => {
+test('[Policy §9, Filing Guide step 10] Salesforce step: type the final numbers into the existing quote; no opportunity to create or rename', async () => {
   const { out } = await build('defense');
   const html = await (await JSZip.loadAsync(out.zipBytes)).file('START HERE.html').async('string');
-  assert.match(html, /\[(FIRES|UAS|CUAS|LAND|NGC2|MARITIME|MINING|ENERGY|RAIL|MARINE|AERO|COMM|TAG)\][^<]*Acme Robotics/);
-  assert.match(html, /Salesforce/);
+  assert.match(html, /Update Salesforce by hand/);
+  assert.match(html, /Sales or use tax: add it as a line/);
+  assert.doesNotMatch(html, /Opportunity name/);
 });
 
 // ---------------------------------------------------------------- Filing Guide

@@ -99,6 +99,11 @@ function dealWording(ev) {
   const hard = d.filter((e) => e.hard); const soft = d.filter((e) => !e.hard);
   return [hard.length ? `Defense contract wording in the request: ${hard.slice(0, 6).map(evidenceText).join('; ')}.` : 'No defense contract wording in the request.', soft.length ? `Defense hints: ${soft.slice(0, 4).map(evidenceText).join('; ')}.` : ''].filter(Boolean).join(' ');
 }
+// Item 6 (Calculator v11 "How to use"): an earlier price the customer holds is entered as a special price with its date.
+function heldText(c, noun) {
+  const held = c.lines.filter((l) => l.earlierDate && (l.special !== null || l.requested !== null));
+  return held.length ? held.map((l) => `${l.part}: ${money(l.special ?? l.requested)}, dated ${longDate(l.earlierDate)} (today ${money(l.start)}; ${l.special !== null ? 'approved by ' + (l.approver || 'not named') + ', on the ' + noun : 'please take it to Mike Cohen for approval. The ' + noun + " uses today's price until he approves"})`).join('; ') : 'none';
+}
 export function reviewEmail(q, ev, ctx) {
   const c = ev.calc;
   const est = isEstimate(q);
@@ -106,6 +111,7 @@ export function reviewEmail(q, ev, ctx) {
   const noun = est ? 'budgetary estimate' : 'quotation';
   const subject = `${Noun} review: ${q.customer} | ${q.request || quoteRef(q)} | ${q.sfQuote || quoteRef(q) + ' (no Salesforce quote yet)'} | ${money(c.total)}`;
   const unusual = [];
+  if (c.lines.some((l) => l.requested !== null)) unusual.push('Special price asked for, not approved yet: ' + c.lines.filter((l) => l.requested !== null).map((l) => `${l.part} (${money(l.requested)}, today ${money(l.start)})`).join(', ') + `. Please take ${c.lines.filter((l) => l.requested !== null).length > 1 ? 'them' : 'it'} to Mike Cohen; the ${noun} uses today's price until he approves`);
   if (c.specialApplied) unusual.push('Special price on ' + c.lines.filter((l) => l.special !== null).map((l) => `${l.part} (${money(l.special)}, approved by ${l.approver || 'not named'})`).join(', '));
   if (c.anyFee) unusual.push(`Fee inside the unit price (set by ${q.feeSetBy || 'not named'})`);
   if (/^Net \d+/.test(q.paymentTerms || '')) unusual.push(`Net payment terms: ${q.paymentTerms}, approved by ${q.paymentApprover || 'not named'} in Finance`);
@@ -140,7 +146,7 @@ export function reviewEmail(q, ev, ctx) {
     `3. Their documents: ${[docs.length ? docs.join(', ') + ' (attached, and in folder 03)' : 'none added', est && q.terms === 'customer' ? `their terms (an estimate does not answer them: please ask Leah Hess and Alli Martin to start the terms check before they ask for a quotation)` : termsLine, q.flowdowns && !est ? `flowdowns: ${q.flowdowns.replace(/\.$/, '')}` : 'no flowdowns'].join('; ')}.${(ev.termsCheck || []).length ? ' Please run the terms check (Leah Hess and Alli Martin) before this goes out.' : ''}`,
     `4. Items:\n${linesText(c)}\n  Ship to: ${addressLines(q.shipTo).join(', ')}. Delivery: ${deliveryHeader(q)}. Payment: ${paymentText(q.paymentTerms)}.`,
     `5. Files: draft ${noun} and price calculator attached. SharePoint request folder: ${ctx.sharepointPath}`,
-    `6. Earlier or negotiated price: ${q.earlierPrice ? 'yes, dated ' + longDate(q.earlierPriceDate) + '. ' + (c.lines.filter((l) => l.earlier !== null).map((l) => `${l.part}: ${money(l.earlier)} (today ${money(l.start)}; ${!l.earlierLower ? 'not lower, so today\'s price stands' : l.fromEarlier ? 'approved by Mike Cohen, on the ' + noun : 'lower: please take it to Mike Cohen for approval. The ' + noun + ' uses today\'s price until he approves'})`).join('; ') || 'no item price entered') : 'none'}.`,
+    `6. Earlier or negotiated price: ${heldText(c, noun)}.`,
     `7. Anything unusual: ${unusual.length ? unusual.join('. ') + '.' : 'nothing unusual'}`,
     '',
     'Pricing',

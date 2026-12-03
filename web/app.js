@@ -2,7 +2,7 @@
 // All business logic lives in web/core; this file asks only the questions a
 // person can answer, runs the automatic lookups (sales tax, freight,
 // packing) and hands the finished files out.
-import { calculate, loadPriceList, allParts, nearParts, normalizePart, productName, isAccessory, money, longDate, PAYMENT_TERMS, APPROVERS_PRICE, FEE_SETTERS, FINANCE_APPROVERS, pct } from './core/pricing.js';
+import { calculate, loadPriceList, allParts, nearParts, normalizePart, productName, isAccessory, money, longDate, PAYMENT_TERMS, APPROVERS_PRICE, REQUEST_APPROVAL, FEE_SETTERS, FINANCE_APPROVERS, pct } from './core/pricing.js';
 import { parseSalesforceItems, US_STATES } from './core/salesforce.js';
 import { looksGarbled, ocrLinesToItems } from './core/ocr-items.js';
 import { newQuote, fromSalesforce, fromEmail, deriveNames, todayISO, stateName, quoteRef, destination } from './core/model.js';
@@ -42,7 +42,6 @@ const stepIndex = (id) => STEPS.findIndex((s) => s.id === id);
 function stepOf(field) {
   const f = String(field || '');
   if (/^nonCatalog/.test(f)) return 'customer';
-  if (/^(earlierPrice|earlierUnit)/.test(f)) return 'items';
   if (/^(deliveryTerm|deliveryDoc|residential|taxExempt|shipTax|shipOptional|shipCost|costOfMoney|paymentApprover|bethFreight)/.test(f)) return 'delivery';
   if (/^(docType|dealType|customer$|customerRef|customerFolder|sfQuote|quoteDate|shipTo|billTo|contact|shipContact|owner|accountManager|request|responseDue|program|dpas)/.test(f)) return 'customer';
   if (/^(lines|line-|extraQtys)/.test(f)) return 'items';
@@ -626,12 +625,33 @@ function learnDescriptions(q) {
 }
 
 // ------------------------------------------------------------------ quote state
+// Quotes saved before 3 Dec 2026 had a separate "earlier price" card. Its prices move onto the product lines as special
+// prices with their date (Calculator v11: an earlier price is entered as a special price): approved ones with Mike
+// Cohen's name, lower ones still waiting as "Not yet". One at or above today's price never changed the quote, so it is dropped.
+function moveEarlierPrices(q) {
+  if (!('earlierPrice' in q)) return;
+  const today = calculate(q).lines;
+  let k = -1;
+  for (const l of q.lines) {
+    if (!String(l.part || '').trim()) continue;
+    k++;
+    const was = q.earlierPrice && l.earlierUnit !== '' && l.earlierUnit != null && !isNaN(Number(l.earlierUnit)) ? Number(l.earlierUnit) : null;
+    const start = today[k] ? today[k].start : null;
+    if (was !== null && start !== null && was < start && String(l.specialPrice ?? '').trim() === '') {
+      l.specialPrice = was; l.earlierDate = q.earlierPriceDate || '';
+      l.approver = q.earlierApproved === true || l.earlierBy === 'Mike Cohen' ? 'Mike Cohen' : REQUEST_APPROVAL;
+    }
+    delete l.earlierUnit; delete l.earlierBy; delete l.earlierFrom;
+  }
+  delete q.earlierPrice; delete q.earlierPriceDate; delete q.earlierApproved;
+}
 async function openQuote(q, step) {
   if (!Q || Q.id !== q.id || !Object.keys(FILES).length) FILES = await store.getFiles(q.id);
   if (!Q || Q.id !== q.id) Q = q; // keep in-memory lookups when moving between steps
   if (!Q.rates) Q.rates = { ...CFG.rates };
   if (!Q.deskRef) Q.deskRef = newQuote().deskRef;
   if (!Q.shipContact) Q.shipContact = { ...Q.contact }; // quotes saved before ship-to and bill-to had their own contacts
+  moveEarlierPrices(Q);
   STEP = STEPS.some((s) => s.id === step) ? step : (Q.step || 'customer');
   sync();
   {
@@ -990,41 +1010,6 @@ function field(path, label, opts = {}) {
   return `<div class="f ${opts.cls || 'c6'}"><label for="${id}">${esc(label)}${opts.optional ? ' <span class="opt">optional</span>' : ''}</label>${inner}${opts.hint ? `<span class="hint">${opts.hint}</span>` : ''}</div>`;
 }
 const stateOpts = [['', 'Choose a state'], ...Object.entries(US_STATES).map(([k, v]) => [k, v])];
-// Sean, 2 Dec: the earlier price goes in right here, item by item, pre-filled from the Salesforce quote where it has a
-// price. Only prices below today's are discounts; one tick records Mike Cohen's approval and puts them on the quote.
-function earlierPriceRows(ev) {
-  const rows = Q.lines.map((l, i) => [l, i]).filter(([l]) => String(l.part || '').trim());
-  if (!rows.length) return '<div class="c12 small muted">Add the products first; each one then gets a box for its earlier price here.</div>';
-  const calcFor = (i) => { let k = -1; for (let j = 0; j <= i; j++) if (String(Q.lines[j].part || '').trim()) k++; return ev.calc.lines.find((x) => x.index === k); };
-  const lower = ev.calc.lines.filter((c) => c.earlierLower && num0(Q.lines.filter((l) => String(l.part || '').trim())[c.index]?.specialPrice) === null);
-  const list = rows.map(([l, i]) => {
-    const c = calcFor(i); const today = c && c.start !== null ? c.start : null;
-    const typedSpecial = String(l.specialPrice ?? '').trim() !== '';
-    const state = typedSpecial ? '<span class="small muted">A special price is already set on the product line.</span>'
-      : !c || c.earlier === null ? '<span class="small muted">Blank: today\'s price.</span>'
-      : !c.earlierLower ? '<span class="small ok-text">Not below today\'s price: today\'s price stands, no approval needed.</span>'
-      : c.fromEarlier ? `<span class="small ok-text">On the ${noun()} at ${money(c.earlier)}.</span>`
-      : `<span class="small warn-text">${money(today - c.earlier)} below today: needs Mike Cohen.</span>`;
-    return `<div class="earlier-row grid tight">
-      <div class="c4 earlier-part"><b class="mono">${esc(l.part)}</b><span class="small muted">Today ${today !== null ? money(today) : '–'}</span></div>
-      ${field(`lines.${i}.earlierUnit`, 'Their earlier unit price (USD)', { cls: 'c4', type: 'number', step: '0.01', optional: true, hint: l.earlierFrom ? esc(l.earlierFrom) : '' })}
-      <div class="c4 earlier-state">${state}</div></div>`;
-  }).join('');
-  const approve = lower.length ? `<div class="c12 earlier-approve">${note(Q.earlierApproved ? 'ok' : 'warn', Q.earlierApproved
-    ? `Mike Cohen's approval is recorded: ${lower.length > 1 ? 'these prices are' : 'this price is'} on the ${noun()}.`
-    : `${lower.length} price${lower.length > 1 ? 's are' : ' is'} below today's. The review email asks BD Operations to take ${lower.length > 1 ? 'them' : 'it'} to Mike Cohen. Until he approves, the ${noun()} uses today's price.`)}
-    <label class="check"><input type="checkbox" data-action="earlier-approved" ${Q.earlierApproved ? 'checked' : ''}> Mike Cohen approved ${lower.length > 1 ? 'these prices' : 'this price'} in writing</label></div>` : '';
-  return `<div class="c12 earlier-list">${list}</div>${approve}`;
-}
-const num0 = (v) => (v === '' || v == null || isNaN(Number(v)) ? null : Number(v));
-/** Yes to "earlier price": pre-fill each item from the Salesforce quote's price (after its discount), where it had one. */
-function prefillEarlier() {
-  for (const l of Q.lines) {
-    if (num0(l.earlierUnit) !== null || num0(l.sfUnit) === null) continue;
-    l.earlierUnit = Math.round(l.sfUnit * (1 - (num0(l.sfDisc) || 0) / 100) * 100) / 100;
-    l.earlierFrom = 'From the Salesforce quote: check it is the price they hold';
-  }
-}
 function yesNo(key, on, question, help, inner) {
   return `<div class="q ${on ? 'open' : ''}"><div class="q-row"><div class="q-text"><b>${question}</b>${help ? `<span>${help}</span>` : ''}</div>
     <div class="seg" role="group" aria-label="${esc(question)}"><button class="${!on ? 'on' : ''}" data-action="yn" data-k="${key}" data-v="no" aria-pressed="${!on}">No</button><button class="${on ? 'on' : ''}" data-action="yn" data-k="${key}" data-v="yes" aria-pressed="${on}">Yes</button></div></div>
@@ -1123,6 +1108,7 @@ function lineNote(l) {
   }
   const bits = [];
   if (l.special !== null) bits.push(`<span class="${l.ok ? 'ok' : 'bad'}">Special price ${money(l.special)}${l.approver ? ', approved by ' + esc(l.approver) : ''}.</span>`);
+  if (l.requested !== null) bits.push(`<span class="warn">Special price ${money(l.requested)} not approved yet: the ${noun()} uses today's price. The review email asks BD Operations to take it to Mike Cohen.</span>`);
   if (l.feePct) bits.push(`<span class="ok">${!l.lineFeeSet && l.feePct === l.stdFee ? 'Standard fee' : 'Fee'} of ${l.feePct}% built into the unit price.</span>`);
   if (l.note) bits.push(`<span class="warn">Price list note: ${esc(l.note)}</span>`);
   if (l.sfUnit !== null && l.unit !== null && Math.abs(l.sfUnit - l.unit) > 0.005) bits.push(`<span class="warn">Salesforce had ${money(l.sfUnit)}${l.sfDisc ? ` (${l.sfDisc}% off)` : ''}. The quote uses the policy price; correct Salesforce afterwards.</span>`);
@@ -1176,7 +1162,8 @@ function stepItems(ev) {
       <div data-note="${i}">${cl ? lineNote(cl) : ''}</div>
       ${open ? `<div class="grid exc">
         ${field(`lines.${i}.specialPrice`, 'Approved special unit price (USD)', { cls: 'c4', type: 'number', step: '0.01', optional: true })}
-        ${field(`lines.${i}.approver`, 'Approved by', { cls: 'c4', options: [['', 'Choose'], ...APPROVERS_PRICE.map((a) => [a, a])] })}
+        ${field(`lines.${i}.approver`, 'Approved by', { cls: 'c4', options: [['', 'Choose'], ...APPROVERS_PRICE.map((a) => [a, a]), [REQUEST_APPROVAL, 'Not yet: ask Mike Cohen']] })}
+        ${field(`lines.${i}.earlierDate`, 'Date of their earlier price', { cls: 'c4', type: 'date', optional: true, hint: 'Only when they already hold this price from us.' })}
       </div>` : `<button class="btn link small" data-action="show-exc" data-i="${i}">Special price on this line</button>`}
     </div>`;
   }).join('');
@@ -1184,7 +1171,6 @@ function stepItems(ev) {
   return `
   ${(Q.unmatched || []).length ? note('warn', `Their email also asks for ${Q.unmatched.map((u) => `<b>"${esc(u)}"</b>`).join(', ')}, which the desk could not match to a part. Add the right part below, or <button class="btn link" data-action="unmatched-ok">dismiss this</button>.`) : ''}
   ${card('Products', `<div class="lines">${rows}</div><button class="btn" data-action="add-line">${ICON.plus} Add a product</button>`, { lead: 'One unit price per item, the same at any quantity (Policy v2 section 2), from the US Quote Price Calculator v11: import costs and the standard fee are already inside it.', aside: `<b class="subtotal">Equipment ${money(ev.calc.subtotal)}</b>` })}
-  ${card('Earlier price', yesNo('earlierPrice', !!Q.earlierPrice, 'Do they hold an earlier price from us for these items?', 'Most answer No. A price lower than today\'s unit price is a discount: only Mike Cohen approves it, through BD Operations.', field('earlierPriceDate', 'Date of that earlier price', { cls: 'c4', type: 'date', need: true }) + earlierPriceRows(ev)))}
   ${card('Packing', packHtml, { id: 'pack-card', lead: 'The boxes are used to work out the FedEx charge.' })}
   ${isEst() ? extraQtysCard(ev) : ''}`;
 }
@@ -1414,11 +1400,11 @@ function finishTasks(ev) {
   const approved = isApproved(Q, ev, h);
   return [
     { id: 'folders', stage: 'approval', title: 'Put the files in SharePoint', done: d.folders === h && d.foldersZip === h, summary: sharepointPath(Q) },
-    { id: 'review', stage: 'approval', title: 'Send it to BD Operations for review', done: Q.submittedHash === h, summary: 'Review email downloaded for this version' },
-    { id: 'approvals', stage: 'approval', title: 'Record BD Operations\' approval', done: approved, summary: (() => { const r = (Q.approvals || []).find((a) => a.hash === h); return r ? `Approved by ${r.by} on ${longDate(r.date)}` : 'Waiting for BD Operations'; })() },
-    { id: 'customer', stage: 'send', title: `Email the ${noun()} to the customer`, done: d.customer === h, summary: `To ${Q.contact.email || 'the customer'}` },
-    { id: 'folder07', stage: 'send', title: 'Save what you sent in folder 07', done: d.folder07 === h, summary: '07 Gate 4 Record and Submission' },
-    { id: 'wrap', stage: 'send', title: 'Finish up', done: !!Q.issuedAt, summary: Q.issuedAt ? `Sent on ${longDate(Q.issuedAt.slice(0, 10))}` : '' },
+    { id: 'review', stage: 'approval', title: 'Ask BD Operations to approve it', done: Q.submittedHash === h, summary: 'Review email downloaded for this version' },
+    { id: 'approvals', stage: 'approval', title: 'Record the approval', done: approved, summary: (() => { const r = (Q.approvals || []).find((a) => a.hash === h); return r ? `Approved by ${r.by} on ${longDate(r.date)}` : 'Waiting for BD Operations'; })() },
+    { id: 'customer', stage: 'send', title: 'Send it to the customer', done: d.customer === h, summary: `To ${Q.contact.email || 'the customer'}` },
+    { id: 'folder07', stage: 'send', title: 'Save it in folder 07', done: d.folder07 === h, summary: '07 Gate 4 Record and Submission' },
+    { id: 'wrap', stage: 'send', title: 'Update Salesforce', done: !!Q.issuedAt, summary: Q.issuedAt ? `Updated on ${longDate(Q.issuedAt.slice(0, 10))}` : '' },
   ];
 }
 function taskList(ev, stage, bodies) {
@@ -1443,23 +1429,25 @@ function stepApproval(ev) {
   const recs = (Q.approvals || []).filter((a) => a.hash === h);
   const stale = (Q.approvals || []).filter((a) => a.hash !== h).length;
   const bodies = {
-    folders: () => `
-      <div class="q-row plain"><div class="q-text"><b>Does ${esc(Q.customerFolder || Q.customer)} already have a folder in Bids (deal files)?</b><span>Look in Bids (deal files). If there is no folder for them, choose No and the download includes it.</span></div>
+    folders: () => {
+      const got = (Q.done || {}).foldersZip === h;
+      return `
+      <div class="q-row plain"><div class="q-text"><b>Does ${esc(Q.customerFolder || Q.customer)} already have a folder in SharePoint?</b><span>Look in Bids (deal files).</span></div>
         <div class="seg"><button class="${f.newCustomer === false ? 'on' : ''}" data-action="filing" data-k="newCustomer" data-v="false">Yes</button><button class="${f.newCustomer === true ? 'on' : ''}" data-action="filing" data-k="newCustomer" data-v="true">No</button></div></div>
-      <div class="q-row plain"><div class="q-text"><b>Is this a new version of a ${noun()} already filed?</b><span>For example, the customer changed the quantity.</span></div>
-        <div class="seg"><button class="${!f.revision ? 'on' : ''}" data-action="filing" data-k="revision" data-v="false">No</button><button class="${f.revision ? 'on' : ''}" data-action="filing" data-k="revision" data-v="true">Yes</button></div></div>
-      <ol class="do">
-        <li class="${(Q.done || {}).foldersZip === h ? 'did' : ''}"><b>Download the folders.</b> Every folder below is already made, named and filled.<div class="row-btns"><button class="btn ${(Q.done || {}).foldersZip === h ? '' : 'primary'}" data-action="download-zip" data-task="foldersZip" ${f.newCustomer == null && !f.revision ? 'disabled title="Answer the folder question first"' : ''}>${ICON.download} ${(Q.done || {}).foldersZip === h ? 'Download again' : 'Download the folders (.zip)'}</button></div></li>
-        <li><b>Unzip it and drag the folders into SharePoint</b> at <span class="mono">${esc(sharepointPath(Q))}</span>. Every folder and file is already in place in the download.</li>
-        <li><b>Confirm they are there.</b><div class="row-btns"><button class="btn ${(Q.done || {}).foldersZip === h ? 'primary' : ''}" data-action="placed" ${(Q.done || {}).foldersZip === h ? '' : 'disabled title="Download the folders first"'}>${ICON.check} They are in SharePoint</button></div></li></ol>
-      <details class="breakdown"><summary>See what lands in each folder</summary>
-      <div id="filing-steps"><div class="loading-line"><span class="spinner sm"></span> Preparing the steps…</div></div></details>
-      <details class="breakdown"><summary>Change the folder names</summary><div class="grid">${field('customerFolder', 'Customer folder', { cls: 'c4', hint: 'Legal name as on their POs' })}${field('division', 'Division or site folder', { cls: 'c4' })}${field('requestFolder', 'Request folder', { cls: 'c4', hint: 'Request number and title' })}</div></details>`,
-    review: () => `<p>One email to ${esc(REVIEW_TO)} with everything BD Operations needs: the ${noun()}, the price calculator${SERVER.pdf ? ', the PDF' : ''} and a summary covering every item Policy v2 section 9 lists. Attach the customer's original email, open it in Outlook and press Send.</p>
+      <div class="row-btns"><button class="btn ${got ? '' : 'primary'}" data-action="download-zip" data-task="foldersZip" ${f.newCustomer == null && !f.revision ? 'disabled title="Answer the question above first"' : ''}>${ICON.download} ${got ? 'Download again' : 'Download the folders'}</button>
+        <button class="btn ${got ? 'primary' : ''}" data-action="placed" ${got ? '' : 'disabled title="Download the folders first"'}>${ICON.check} They're in SharePoint</button></div>
+      ${f.newCustomer == null && !f.revision ? '' : `<p class="small">${whereToDrag(f)}</p>`}
+      <details class="breakdown"><summary>More options</summary>
+        <div class="q-row plain"><div class="q-text"><b>Is this a new version of a ${noun()} already filed?</b><span>For example, the customer changed the quantity.</span></div>
+          <div class="seg"><button class="${!f.revision ? 'on' : ''}" data-action="filing" data-k="revision" data-v="false">No</button><button class="${f.revision ? 'on' : ''}" data-action="filing" data-k="revision" data-v="true">Yes</button></div></div>
+        <div class="grid">${field('customerFolder', 'Customer folder', { cls: 'c4', hint: 'Legal name as on their POs' })}${field('division', 'Division or site folder', { cls: 'c4' })}${field('requestFolder', 'Request folder', { cls: 'c4', hint: 'Request number and title' })}</div>
+        <div id="filing-steps"><div class="loading-line"><span class="spinner sm"></span> Preparing…</div></div></details>`;
+    },
+    review: () => `<p>Download the review email, attach the customer's original email, and send it.</p>
       <div class="row-btns"><button class="btn primary" data-action="dl" data-what="review">${ICON.mail} Download the review email</button></div>
       ${Q.submittedHash && Q.submittedHash !== h ? note('warn', `The ${noun()} changed after you sent it for review. Send this version instead.`) : ''}`,
     approvals: () => `${Q.terms && Q.terms !== 'standard' ? note('warn', '<b>Not our standard terms.</b> BD Operations must approve this quotation before it goes to the customer, without exception.') : ''}${stale ? note('warn', `${stale} earlier approval${stale > 1 ? 's were' : ' was'} for a version that has since changed, so ${stale > 1 ? 'they no longer count' : 'it no longer counts'}.`) : ''}
-      <p class="small muted">Sending the review email is not approval. The ${noun()} waits here until BD Operations replies in writing that it is approved; then record who approved it. ${(ev.checks || []).length ? `BD Operations also gets or confirms: ${esc(ev.checks.map((a) => a.what).join('; '))}.` : ''}</p><ul class="approvals">${ev.approvals.map((a, i) => {
+      <p>When BD Operations replies that it's approved, enter who and when.</p><ul class="approvals">${ev.approvals.map((a, i) => {
         const key = approvalKey(a, i);
         const rec = recs.find((x) => x.key === key);
         const who = a.who.split(/, | or | and |\(|\)/).map((x) => x.trim()).filter((x) => /^[A-Z][a-z]+ [A-Z]/.test(x));
@@ -1470,6 +1458,13 @@ function stepApproval(ev) {
       }).join('')}</ul>`,
   };
   return taskList(ev, 'approval', bodies);
+}
+// One sentence on where the download goes in SharePoint (the full steps sit under More options).
+function whereToDrag(f) {
+  const [, , cust, div, req] = sharepointPath(Q).split(' > ').map((x) => `<b>${esc(x)}</b>`);
+  if (f.revision) return `Put the new files into the existing ${req} folder. In 06, put "NOT CURRENT - " in front of the old drafts' names.`;
+  if (f.newCustomer) return `Unzip it and drag the ${cust} folder into <b>Bids (deal files)</b>.`;
+  return `Unzip it and drag the ${req} folder into ${cust} &gt; ${div}. No ${div} folder yet? Drag that whole folder into ${cust}.`;
 }
 // One place for everything from the customer: their documents (filed in 03, checked for terms and
 // defense wording, attached to the review email) and any other emails worth keeping (filed in 09).
@@ -1526,24 +1521,23 @@ function stepSend(ev) {
     const missing = ev.approvals.filter((a, i) => !recs.some((r) => r.key === approvalKey(a, i)));
     return card('Waiting for approval', `${note('warn', `The ${noun()} goes to the customer only after BD Operations' written approval is recorded.`)}<ul class="todo">${missing.map((a) => `<li><span class="dot warn"></span><span class="grow">${esc(a.what)}<br><span class="small muted">${esc(a.who)}</span></span></li>`).join('')}</ul><a class="btn" href="#/q/${Q.id}/approval">Record approvals</a>`);
   }
-  const diffs = ev.calc.lines.filter((l) => l.sfUnit !== null && l.unit !== null && Math.abs(l.sfUnit - l.unit) > 0.005);
+  const sfRow = (name, qty, amt, was) => `<tr><td>${name}</td><td class="num">${qty}</td><td class="num">${money(amt)}${was ? `<small class="warn"> (Salesforce has ${money(was)})</small>` : ''}</td></tr>`;
   const bodies = {
-    customer: () => `<p>Addressed to ${esc(Q.contact.email || 'the customer (add their email on the Customer step)')}, with the ${noun()} PDF${isEst() ? ' attached. A budgetary estimate goes without the bank letter' : ' and the bank letter (Attachment A) attached'}. Open it in Outlook, read it, press Send. Or download the ${noun()} PDF and send it your own way: either one completes this step.</p>
-      <div class="row-btns"><button class="btn primary" data-action="dl" data-what="customer">${ICON.mail} Download the customer email</button><button class="btn" data-action="dl" data-what="pdf">${ICON.download} ${isEst() ? 'Estimate' : 'Quotation'} PDF</button>${isEst() ? '' : `<button class="btn" data-action="dl" data-what="bank">${ICON.download} Bank letter</button>`}</div>
-      ${!SERVER.pdf ? note('warn', `This copy of the site cannot make PDFs, so the email has no PDF attached. Open the Word ${noun()}, choose File > Save as > PDF, and attach it.`) : ''}`,
-    folder07: () => `<p>The same day, upload these into <b>07 Gate 4 Record and Submission</b> in the request folder: the PDF${isEst() ? '' : ', the bank letter'}, the email and the Gate 4 record with the approval. Then drag the sent email from Outlook in too. Not filed is a violation of Policy v2.</p>
-      <div class="path">${ICON.folder}<span>${esc(sharepointPath(Q))} &gt; 07 Gate 4 Record and Submission</span></div>
-      <div class="row-btns"><button class="btn primary" data-action="dl" data-what="folder07">${ICON.download} Download the 07 files (.zip)</button></div>`,
-    wrap: () => `<ul class="todo">
-      <li><span class="dot warn"></span><span class="grow">The same day, update the Salesforce quote${Q.sfQuote ? ' ' + esc(Q.sfQuote) : ''} and the opportunity by hand to the final numbers: quantities, unit prices, shipping ${money(ev.calc.shippingQuoted)}, sales tax ${money(ev.calc.tax)} and total ${money(ev.calc.total)}. No tool does this for you (Policy v2 section 9).${diffs.length ? ` Salesforce has different prices: ${diffs.map((l) => `${esc(l.part)} to ${money(l.unit)} (it has ${money(l.sfUnit)})`).join('; ')}.` : ''}<br><button class="btn small" data-action="copy-sf">${ICON.file} Copy the lines for Salesforce</button></span></li>
-      <li><span class="dot ${Q.missionTag ? 'ok' : 'warn'}"></span><span class="grow">Name the Salesforce opportunity with its mission tag, so it shows on the U.S. Pursuits Dashboard. Not sure which tag fits? Ask BD Operations.
-        <span class="opp"><select data-path="missionTag" aria-label="Mission tag"><option value="">Pick the tag</option>${MISSION_TAGS.filter(([grp]) => !Q.dealType || grp.toLowerCase() === Q.dealType).map(([grp, tags]) => `<optgroup label="${grp}">${tags.map((t) => `<option ${Q.missionTag === t ? 'selected' : ''}>${t}</option>`).join('')}</optgroup>`).join('')}</select>
-        ${Q.missionTag ? `<code>${esc(oppName())}</code> <button class="btn small" data-action="copy-opp">Copy</button>` : ''}</span></span></li>
-      ${Q.tax.status === 'exempt' ? `<li><span class="dot warn"></span><span class="grow">File the exemption certificate in 03 and send a copy to Elizabeth Gomez and Troy Spier.</span></li>` : ''}
-      </ul>
-      <label class="check"><input type="checkbox" data-action="issued" ${Q.issuedAt ? 'checked' : ''}> I sent the ${noun()} to the customer, filed it in 07 and updated Salesforce${Q.issuedAt ? ` on ${esc(longDate(Q.issuedAt.slice(0, 10)))}` : ''}</label>`,
+    customer: () => `<p>Download the ${noun()}${isEst() ? '' : ' and the bank letter'} and send ${isEst() ? 'it' : 'them'} to ${esc(Q.contact.email || 'the customer')} in your own email.</p>
+      <div class="row-btns"><button class="btn primary" data-action="dl" data-what="pdf">${ICON.download} ${isEst() ? 'Estimate' : 'Quotation'} PDF</button>${isEst() ? '' : `<button class="btn" data-action="dl" data-what="bank">${ICON.download} Bank letter</button>`}<button class="btn link small" data-action="dl" data-what="customer">Want a draft email? (optional)</button></div>
+      ${!SERVER.pdf ? note('warn', `This copy of the site cannot make PDFs. Open the Word ${noun()} and choose File > Save as > PDF.`) : ''}`,
+    folder07: () => `<p>Required the same day (Policy v2 section 9). Download the 07 files, then drag in from Outlook the email you sent and BD Operations' approval email.</p>
+      <div class="row-btns"><button class="btn primary" data-action="dl" data-what="folder07">${ICON.download} Download the 07 files</button></div>
+      <p class="small muted">${esc(sharepointPath(Q).split(' > ').slice(2).join(' > '))} &gt; 07 Gate 4 Record and Submission</p>
+      ${Q.tax.status === 'exempt' ? `<p class="small">Also save their tax exemption certificate in 03 and send a copy to Elizabeth Gomez and Troy Spier.</p>` : ''}`,
+    wrap: () => `<p>In Salesforce quote ${esc(Q.sfQuote || 'for this opportunity')}, type in these numbers:</p>
+      <table class="sf-nums"><thead><tr><th>Line</th><th class="num">Qty</th><th class="num">Unit price</th></tr></thead><tbody>
+      ${ev.calc.lines.filter((l) => l.part).map((l) => sfRow(esc(l.part), l.qty, l.unit, l.sfUnit !== null && l.unit !== null && Math.abs(l.sfUnit - l.unit) > 0.005 ? l.sfUnit : null)).join('')}
+      ${ev.calc.shippingQuoted ? sfRow('Shipping', 1, ev.calc.shippingQuoted) : ''}${ev.calc.tax ? sfRow('Sales tax', 1, ev.calc.tax) : ''}${ev.calc.costOfMoney ? sfRow('Cost of money', 1, ev.calc.costOfMoney) : ''}
+      </tbody><tfoot><tr><td>Total</td><td></td><td class="num">${money(ev.calc.total)}</td></tr></tfoot></table>
+      <label class="check"><input type="checkbox" data-action="issued" ${Q.issuedAt ? 'checked' : ''}> Salesforce is updated${Q.issuedAt ? ` (${esc(longDate(Q.issuedAt.slice(0, 10)))})` : ''}</label>`,
   };
-  return `${Q.issuedAt ? note('ok', `<b>Done.</b> The ${noun()} is sent and filed.`) : ''}${taskList(ev, 'send', bodies)}`;
+  return `${Q.issuedAt ? note('ok', `<b>All done.</b> Sent, filed and in Salesforce.`) : ''}${taskList(ev, 'send', bodies)}`;
 }
 
 // Defense or commercial: the first choice, and always the salesperson's own.
@@ -1595,12 +1589,6 @@ function dealCard() {
 
 // Policy section 15: "[TAG] customer or program, product and quantity".
 const MISSION_TAGS = [['Defense', ['FIRES', 'UAS', 'CUAS', 'LAND', 'NGC2', 'MARITIME']], ['Commercial', ['MINING', 'ENERGY', 'RAIL', 'MARINE', 'AERO', 'COMM']]];
-function oppName() {
-  const ls = (Q.lines || []).filter((l) => l.part);
-  const main = ls.find((l) => !isAccessory(l.part)) || ls[0];
-  const prod = main ? `${productName(main.part) || (main.desc || '').trim() || main.part} ${main.qty} ${Number(main.qty) === 1 ? 'unit' : 'units'}` : '';
-  return `[${Q.missionTag || 'TAG'}] ${Q.program || Q.customer}${prod ? ', ' + prod : ''}`;
-}
 
 // ---- side panel
 // On steps 1 to 4 the list shows only what is open on this step, so it always matches the
@@ -1697,7 +1685,7 @@ function coerce(path, el) {
   return el.value;
 }
 // Changes that alter which questions are shown re-render the step.
-const STRUCTURAL = /^(deliveryTerm|paymentTerms|costOfMoneyBy|ownerId|shipTo\.state|rates\.validityDays|lines\.\d+\.approver|lines\.\d+\.earlierUnit|missionTag)$/;
+const STRUCTURAL = /^(deliveryTerm|paymentTerms|costOfMoneyBy|ownerId|shipTo\.state|rates\.validityDays|lines\.\d+\.approver|missionTag)$/;
 function onInput(e) {
   const el = e.target;
   if (el.dataset.action === 'pk-find') { const t = el.value.trim().toUpperCase(); document.querySelectorAll('.pack-row').forEach((r) => r.classList.toggle('hidden', !!t && !r.dataset.part.toUpperCase().includes(t))); return; }
@@ -1746,7 +1734,6 @@ function onChange(e) {
   if (el.dataset.boxI != null) { Q.boxesManual[Number(el.dataset.boxI)].box = el.value; save(); rerenderStep(); return autoLookups(0); }
   if (el.dataset.boxnI != null) { Q.boxesManual[Number(el.dataset.boxnI)].count = el.value === '' ? '' : Number(el.value); save(); rerenderStep(); return autoLookups(0); }
   if (el.dataset.action === 'svc') { Q.shipService = el.value; save(); return rerenderStep(); }
-  if (el.dataset.action === 'earlier-approved') { Q.earlierApproved = el.checked; save(); return rerenderStep(); }
   if (el.dataset.action === 'issued') { Q.issuedAt = el.checked ? new Date().toISOString() : ''; save(); return rerenderStep(); }
   const path = el.dataset.path; if (!path) return;
   if (el.tagName !== 'SELECT' && !['checkbox', 'radio', 'date'].includes(el.type)) {
@@ -1811,17 +1798,6 @@ async function onClick(e) {
   if (!Q) return;
   switch (a) {
     case 'yn': return answerYesNo(b.dataset.k, b.dataset.v === 'yes');
-    case 'copy-sf': {
-      const ev = evaluate(Q);
-      const rows = [['Product code', 'Quantity', 'Sales price (USD)'], ...ev.calc.lines.filter((l) => l.part).map((l) => [l.part, l.qty, l.unit === null ? '' : l.unit.toFixed(2)])];
-      if (ev.calc.shippingQuoted) rows.push(['Shipping', 1, Number(ev.calc.shippingQuoted).toFixed(2)]);
-      if (ev.calc.tax) rows.push(['Sales or use tax', 1, Number(ev.calc.tax).toFixed(2)]);
-      if (ev.calc.costOfMoney) rows.push(['Cost of money', 1, Number(ev.calc.costOfMoney).toFixed(2)]);
-      rows.push(['Total', '', Number(ev.calc.total).toFixed(2)]);
-      const txt = rows.map((r) => r.join('\t')).join('\n');
-      try { await navigator.clipboard.writeText(txt); toast('Copied. Paste into Salesforce or a spreadsheet.'); } catch { download(new TextEncoder().encode(txt), `${quoteRef(Q)} lines for Salesforce.txt`, 'text/plain'); }
-      break;
-    }
     case 'add-line': Q.lines.push({ part: '', desc: '', qty: 1, specialPrice: '', approver: '', fee: '', accessory: null }); save(); rerenderStep(); document.getElementById(`lp${Q.lines.length - 1}`)?.focus(); break;
     case 'del-line': Q.lines.splice(Number(b.dataset.i), 1); autoNames(); save(); rerenderStep(); autoLookups(300); break;
     case 'delivery-more': Q._moreTerms = !Q._moreTerms || ['FOBO', 'DAP', 'FOBD'].includes(Q.deliveryTerm); rerenderStep(); break;
@@ -1836,7 +1812,6 @@ async function onClick(e) {
     case 'add-qty': (Q.extraQtys ||= []).push({ qty: '', manual: '', shipping: null }); save(); rerenderStep(); document.getElementById(`f_extraQtys_${Q.extraQtys.length - 1}_qty`)?.focus(); break;
     case 'del-qty': Q.extraQtys.splice(Number(b.dataset.i), 1); save(); rerenderStep(); break;
     case 'tag': Q.missionTag = Q.missionTag === b.dataset.v ? '' : b.dataset.v; save(); rerenderStep(); break;
-    case 'copy-opp': { const t = oppName(); try { await navigator.clipboard.writeText(t); toast('Copied the opportunity name.'); } catch { toast(t); } break; }
     case 'unmatched-ok': Q.unmatched = []; save(); rerenderStep(); break;
     case 'del-exc': Q.exceptions.splice(Number(b.dataset.i), 1); save(); rerenderStep(); break;
     case 'del-doc': delete FILES[b.dataset.k]; if (Q.evidence) delete Q.evidence[b.dataset.k]; save(); await store.delFile(Q.id, b.dataset.k); rerenderStep(); break;
@@ -1881,8 +1856,6 @@ function answerYesNo(key, yes) {
     Q[key] = yes;
     if (key === 'feeOn' && !yes) { Q.feeDefault = ''; Q.feeSetBy = ''; }
     if (key === 'flowdownsOn' && !yes) Q.flowdowns = '';
-    if (key === 'earlierPrice' && !yes) { Q.earlierPriceDate = ''; Q.earlierApproved = false; for (const l of Q.lines) { delete l.earlierUnit; delete l.earlierBy; delete l.earlierFrom; } }
-    if (key === 'earlierPrice' && yes) prefillEarlier();
     if (key === 'prototype' && !yes) Q.prototypeProduct = '';
     if (key === 'leadTimeOn' && !yes) Q.leadTimeText = '';
     if (key === 'nonCatalog' && !yes) Q.nonCatalogReason = '';
@@ -2007,7 +1980,6 @@ async function downloadOne(out, what) {
     const z = new window.JSZip(); const f = z.folder('07 Gate 4 Record and Submission');
     if (out.quotePdf) f.file(out.names.quotePdf, out.quotePdf);
     if (TEMPLATES.bank) f.file(out.names.bankLetter, TEMPLATES.bank);
-    f.file(out.names.sentEmail, out.emlFiles[1].bytes);
     f.file(out.names.gate4, out.gate4.replace(/\n/g, '\r\n'));
     download(await z.generateAsync({ type: 'uint8array' }), `${safe(Q.customer)} ${safe(quoteRef(Q))} - 07 sent copies.zip`, 'application/zip'); markDone('folder07'); return;
   }

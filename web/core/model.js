@@ -44,8 +44,6 @@ export function newQuote(settings = {}) {
     paymentTerms: 'Prepay',      // Policy v2 section 10: prepayment is the default
     paymentApprover: '',         // the person in Finance who approved net terms (any length)
     costOfMoneyBy: '',           // Troy Spier or Mike Cohen, only when they direct a cost of money charge
-    earlierPrice: false,
-    earlierPriceDate: '',
     feeDefault: '',
     feeSetBy: '',
     lines: [],

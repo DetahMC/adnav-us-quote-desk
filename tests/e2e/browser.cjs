@@ -59,13 +59,16 @@ const { chromium } = require('playwright'); const settleTax = require('./tax-hel
   if (await page.$('.step-nav button[disabled]')) errors.push('Continue to send still locked after every approval task was done');
   await go('send'); await page.waitForTimeout(2000); await page.screenshot({ path: `${out}/send.png`, fullPage: true });
   console.log('SEND', (await page.$eval('#step', (e) => e.innerText)).replace(/\s+/g, ' ').slice(0, 600));
-  // One task at a time: the customer email task closes once its email is downloaded.
-  await dl('[data-action="dl"][data-what="bank"]', 'bank'); await dl('[data-action="dl"][data-what="customer"]', 'customer'); await page.waitForTimeout(500);
-  await dl('[data-action="dl"][data-what="folder07"]', '07'); await page.waitForTimeout(500);
-  // Finish up: name the Salesforce opportunity with its mission tag (policy section 15).
-  await page.selectOption('[data-path="missionTag"]', 'UAS'); await page.waitForTimeout(500);
-  const opp = await page.$eval('.opp code', (e) => e.innerText); console.log('OPPORTUNITY', opp);
-  if (!/^\[UAS\] Leidos/.test(opp)) errors.push('opportunity name: ' + opp);
+  // Sean, 3 Dec: the customer email is optional; downloading the PDF completes the task.
+  if (!(await page.$('[data-action="dl"][data-what="customer"].link'))) errors.push('draft customer email is not the small optional link');
+  await dl('[data-action="dl"][data-what="bank"]', 'bank'); await dl('[data-action="dl"][data-what="pdf"]', 'pdf-send'); await page.waitForTimeout(800);
+  { const z = await dl('[data-action="dl"][data-what="folder07"]', '07'); const JSZip = require('jszip'); const zz = await JSZip.loadAsync(fs.readFileSync(z)); const names = Object.keys(zz.files); console.log('07 ZIP', names.join(' | '));
+    if (names.some((n) => /\.eml$/.test(n))) errors.push('07 zip still files the drafted email as sent'); }
+  await page.waitForTimeout(500);
+  // Update Salesforce: the numbers to type in, with the new price beside what Salesforce had.
+  { const t = (await page.$eval('table.sf-nums', (e) => e.innerText)).replace(/\s+/g, ' '); console.log('SALESFORCE', t);
+    if (!/GC-POE-CABLE-20M 1 \$179\.45 \(Salesforce has \$160\.00\)/.test(t) || !/Shipping 1 \$33\.23/.test(t) || !/Sales tax 1 \$14\.89/.test(t) || !/Total \$227\.57/.test(t)) errors.push('Salesforce numbers wrong: ' + t);
+    if (await page.$('[data-action="copy-sf"], [data-path="missionTag"]')) errors.push('old copy/opportunity items still on the Send step'); }
   await page.screenshot({ path: `${out}/8-finish.png`, fullPage: true });
   await page.click('[data-action="issued"]'); await page.waitForTimeout(500);
   await page.reload(); await page.waitForTimeout(3000);

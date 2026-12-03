@@ -124,7 +124,6 @@ export function filingInstructions(q, ev, names, version, extra) {
   if (extra.sent) {
     files.push(['07 Gate 4 Record and Submission', names.quotePdf, `Copy of the ${docNoun(q)} exactly as sent`]);
     if (extra.bankLetter) files.push(['07 Gate 4 Record and Submission', names.bankLetter, 'Attachment A as sent']);
-    files.push(['07 Gate 4 Record and Submission', names.sentEmail, 'The email to the customer (save the sent copy from Outlook here too)']);
   }
   if (q.tax && q.tax.status === 'exempt') steps.push(`Save ${q.customer}'s sales tax exemption certificate in 03 Customer Request (Gate 3 trigger), and send a copy to Elizabeth Gomez and Troy Spier (Policy v2 section 6).`);
   return { path: sharepointPath(q), steps, files, version };
@@ -150,7 +149,6 @@ export function startHereHtml(q, ev, filing, emails) {
   const c = ev.calc;
   const est = isEstimate(q);
   const noun = docNoun(q);
-  const tags = MISSION_TAGS[q.dealType] || [...MISSION_TAGS.defense, ...MISSION_TAGS.commercial];
   return `<!doctype html><html><head><meta charset="utf-8"><title>Start here: ${escH(q.customer)} ${escH(quoteRef(q))}</title>
 <style>body{font:15px/1.5 "Segoe UI",system-ui,sans-serif;color:#13202b;max-width:820px;margin:32px auto;padding:0 16px}h1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:28px 0 8px;border-top:1px solid #d6e0e6;padding-top:16px}.sub{color:#4b5b66}code{background:#eef3f6;padding:1px 5px;border-radius:4px}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #e3e9ed;padding:6px 8px;text-align:left;vertical-align:top}.warn{background:#fff6e0;border-left:4px solid #e0a100;padding:8px 12px}.ok{background:#e8f6ee;border-left:4px solid #2e8b57;padding:8px 12px}</style></head><body>
 <h1>${escH(q.customer)}: ${escH(q.request || quoteRef(q))}</h1>
@@ -166,10 +164,9 @@ ${ev.ready ? `<p class="ok">Nothing left on the "Still to finish" list. This pac
 <p>Open <code>Emails/${escH(emails[0])}</code>. It opens in Outlook as a new message to ${REVIEW_TO} with the package attached. <b>Attach the customer's original email</b> (the Desk cannot), check it and press Send. Nothing goes to the customer until BD Operations replies in writing that it is approved. If there is no answer within an hour, call.</p>
 ${emails.slice(1).filter((e) => !/customer/i.test(e)).map((e) => `<p>Also send <code>Emails/${escH(e)}</code>.</p>`).join('')}
 <h2>4. After approval, the same day</h2>
-<ol><li>Save the approval email in 07 and fill in the Gate 4 record.</li><li>Save the approved Word ${noun} as a PDF (File &gt; Save as &gt; PDF).${est ? ' A budgetary estimate goes without the bank letter.' : ' The bank letter is already in it as Attachment A.'}</li><li>Open <code>Emails/${escH(emails.find((e) => /customer/i.test(e)) || '')}</code>, attach the PDF and send it to the customer.</li><li>Save the PDF, every attachment and the sent email in 07 Gate 4 Record and Submission. Not filed is a violation of the policy.</li></ol>
+<ol><li>Save the approval email in 07 and fill in the Gate 4 record.</li><li>Save the approved Word ${noun} as a PDF (File &gt; Save as &gt; PDF).${est ? ' A budgetary estimate goes without the bank letter.' : ' The bank letter is already in it as Attachment A.'}</li><li>Send the PDF${est ? '' : ' and the bank letter'} to the customer in your own email. A draft is in <code>Emails/${escH(emails.find((e) => /customer/i.test(e)) || '')}</code> if you want it.</li><li>Save the PDF, every attachment and the sent email in 07 Gate 4 Record and Submission. Not filed is a violation of the policy.</li></ol>
 <h2>5. Update Salesforce by hand, the same day</h2>
 <ol><li>Each line: set the quantity, and the unit price to the unit price on the ${noun}. If Salesforce applies a quantity price break, raise its price to the ${noun}'s unit price.</li><li>Shipping: add it as a line at ${q.deliveryTerm === 'FCA' ? '$0 (FCA, no shipping line)' : money(c.shippingQuoted)}.</li><li>Sales or use tax: add it as a line at ${money(c.tax)}.</li><li>Total: the Salesforce quote and the opportunity must both read ${money(c.total)}.</li><li>Reference: the Salesforce quote number is the Reference on the ${noun}${q.sfQuote ? ` (${escH(q.sfQuote)})` : ': create one and reissue with it'}.</li><li>If the ${noun} is revised and sent again, update Salesforce again.</li></ol>
-<p>Opportunity name (Policy v2 section 15): <code>${escH(opportunityName(q, c))}</code>. The tag is one of ${escH(tags.join(', '))}; set the lane field to match. Not sure which? Ask BD Operations.</p>
 <h2>Approvals this ${noun} needs</h2><ul>${ev.approvals.map((a) => `<li>${escH(a.what)}: ${escH(a.who)}</li>`).join('')}</ul>${(ev.checks || []).length ? `<p>BD Operations also gets or confirms:</p><ul>${ev.checks.map((a) => `<li>${escH(a.what)}: ${escH(a.who)}</li>`).join('')}</ul>` : ''}
 </body></html>`;
 }
@@ -269,7 +266,6 @@ export async function buildPackage(q, env, attachments = {}) {
     // Copies of exactly what goes to the customer (filing guide step 8).
     f['07'].file(names.quotePdf, quotePdf);
     if (bankLetter) f['07'].file(names.bankLetter, bankLetter);
-    f['07'].file(names.sentEmail, emlFiles[1].bytes);
   }
   if ((ev.termsCheck || []).length) f['05'].file(names.terms, termsCheckEml(q, attachments, ctx));
   const em = z.folder('Emails');

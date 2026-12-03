@@ -9,6 +9,8 @@
 // Cell references in comments point at the v11 workbook.
 
 export const APPROVERS_PRICE = ['Mike Cohen']; // Policy v2 sections 2 and 11: any discount or special price
+// "Approved by" when Mike Cohen has not approved the special price yet: BD Operations asks him through the review email.
+export const REQUEST_APPROVAL = 'Not yet';
 export const FINANCE_APPROVERS = ['Troy Spier', 'Elizabeth Gomez']; // Policy v2 section 18: Finance
 export const FEE_SETTERS = ['Mike Cohen', 'Carlos Aguirre', 'Ted Evans', 'Troy Spier (delegated by Mike Cohen and Chuck Matheny)'];
 
@@ -165,13 +167,13 @@ export function calculate(q) {
     const lineFee = num(l.fee);
     const priced = typeof before === 'number';
     const standardUnit = priced ? round2(before * (1 + Math.max(stdFee, defaultFee ?? 0) / 100)) : null;
-    // An earlier price the customer holds (Policy v2 section 2): below today's unit price it is a discount, so it
-    // replaces today's price only once Mike Cohen has approved it; until then, and at or above today's price, today's price stands.
-    const earlier = q.earlierPrice ? num(l.earlierUnit) : null;
-    const earlierLower = earlier !== null && standardUnit !== null && earlier < standardUnit;
-    const fromEarlier = num(l.specialPrice) === null && earlierLower && (q.earlierApproved === true || l.earlierBy === 'Mike Cohen');
-    const special = fromEarlier ? earlier : num(l.specialPrice); // a price Mike Cohen approved: the final unit price, no fee
-    const approver = fromEarlier ? 'Mike Cohen' : l.approver;
+    // A special price (Policy v2 section 2, Calculator v11 "How to use"): any price below today's unit price, including an
+    // earlier price the customer holds, is a discount that only Mike Cohen approves. Approved: it is the final unit price.
+    // Asked for but not approved yet: today's price stands and the review email asks BD Operations to take it to him.
+    const typed = num(l.specialPrice);
+    const requested = typed !== null && l.approver === REQUEST_APPROVAL ? typed : null;
+    const special = requested === null ? typed : null;
+    const approver = requested === null ? l.approver : '';
     // J25: fee applied (percent).
     const feePct = !priced ? null : special !== null ? 0 : lineFee !== null ? lineFee : Math.max(stdFee, defaultFee ?? 0);
     const unit = !priced ? null : special !== null ? round2(special) : round2(before * (1 + feePct / 100)); // K25
@@ -182,16 +184,17 @@ export function calculate(q) {
     else if (!priced) check = 'No transfer price for this part: ask Troy Spier';
     else if (qty === null) check = 'Enter quantity';
     else if (qty <= 0 || !Number.isInteger(qty)) check = 'Quantity must be a whole number above zero';
-    else if (special !== null && approver !== 'Mike Cohen') check = "Special price: needs Mike Cohen's approval, through BD Operations (usasales@adnav.us)";
+    else if (special !== null && approver !== 'Mike Cohen') check = "Special price: only Mike Cohen approves it. Choose him under Approved by if he has, or Not yet so the review email asks BD Operations to take it to him";
     else if (special !== null && special > standardUnit) check = 'Special price is above the standard unit price: check';
     else if (special === null && lineFee !== null && lineFee < stdFee && !q.feeSetBy) check = 'Fee is below the standard fee for this part: Mike Cohen, Carlos Aguirre or Ted Evans must be named in Fee set by';
     else if (special === null && lineFee !== null && lineFee < stdFee) check = `OK. Fee below the standard fee, set by ${q.feeSetBy}`;
     else if (entry.note) check = 'OK. See the note for this part on the Price List tab';
     else if (special === null && lineFee === null && stdFee > 0 && feePct === stdFee) check = 'OK. Standard fee applied';
+    else if (requested !== null) check = `OK. Special price $${requested.toFixed(2)} asked for: today's price until Mike Cohen approves`;
     else check = 'OK';
     return {
       index: i, part, desc: l.desc || productName(part), qty, entry, listPrice, transfer, dutyUnit, before, stdFee, start: standardUnit, special,
-      approver: approver || '', fromEarlier, earlier, earlierLower, earlierWaiting: earlierLower && !fromEarlier && num(l.specialPrice) === null, feePct, lineFeeSet: lineFee !== null, unit, ext, check, note: entry ? entry.note || '' : '',
+      approver: approver || '', requested, earlierDate: typed !== null && l.earlierDate ? l.earlierDate : '', feePct, lineFeeSet: lineFee !== null, unit, ext, check, note: entry ? entry.note || '' : '',
       ok: check.startsWith('OK'), family: warrantyFamily(part), sfUnit: num(l.sfUnit), sfDisc: num(l.sfDisc),
     };
   });
@@ -288,7 +291,6 @@ export function calculate(q) {
     paymentDays: days, costOfMoney, costOfMoneyRateSet: !!comRate, total,
     anyFee, standardFeeLines: lines.filter((l) => l.special === null && l.lineFeeSet === false && l.stdFee > 0 && l.feePct === l.stdFee).length, specialApplied, over1M: total > 1000000,
     validUntil: q.quoteDate ? addDays(q.quoteDate, rates.validityDays) : '',
-    earlierPriceAgeDays: (q.earlierPrice && q.earlierPriceDate && q.quoteDate) ? diffDays(q.quoteDate, q.earlierPriceDate) : null,
   };
 }
 
