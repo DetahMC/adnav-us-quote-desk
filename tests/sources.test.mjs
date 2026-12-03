@@ -319,11 +319,12 @@ test('[Policy §15] Defense or commercial is the salesperson\'s choice; defense 
   assert.ok(evaluate(quote({ dealType: '' })).blockers.some((b) => b.field === 'dealType'));
   assert.ok(evaluate(quote({ dealType: 'commercial', dpas: 'DO-A7' })).blockers.some((b) => b.field === 'dealType' && /defense contract wording/.test(b.text)));
 });
-test('[Policy §15] Opportunity name in the format [TAG] customer or program, product and quantity, for the Salesforce step', async () => {
+test('[Policy §9, Filing Guide step 10] Salesforce step: type the final numbers into the existing quote; no opportunity to create or rename', async () => {
   const { out } = await build('defense');
   const html = await (await JSZip.loadAsync(out.zipBytes)).file('START HERE.html').async('string');
-  assert.match(html, /\[(FIRES|UAS|CUAS|LAND|NGC2|MARITIME|MINING|ENERGY|RAIL|MARINE|AERO|COMM|TAG)\][^<]*Acme Robotics/);
-  assert.match(html, /Salesforce/);
+  assert.match(html, /Update Salesforce by hand/);
+  assert.match(html, /Sales or use tax: add it as a line/);
+  assert.doesNotMatch(html, /Opportunity name/);
 });
 
 // ---------------------------------------------------------------- Filing Guide

@@ -184,6 +184,13 @@ input.need, select.need, textarea.need { border-color: #e2b45a; background-color
 input[type=checkbox], input[type=radio] { width: 18px; height: 18px; min-height: 0; padding: 0; margin: 0; accent-color: var(--accent); flex: none; }
 input[type=search] { min-height: 38px; }
 .check { display: flex; align-items: center; gap: 10px; font-size: 14.5px; cursor: pointer; padding: 6px 0; }
+/* Step 7: the numbers to type into Salesforce */
+table.sf-nums { border-collapse: collapse; width: 100%; max-width: 520px; margin: 4px 0 14px; font-size: 14px; }
+table.sf-nums th, table.sf-nums td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--line, #d9dee7); }
+table.sf-nums th { font-weight: 600; color: var(--muted, #5b6575); font-size: 12.5px; }
+table.sf-nums .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+table.sf-nums tfoot td { font-weight: 700; border-bottom: 0; }
+table.sf-nums small.warn { display: block; color: var(--warn, #a15c00); font-weight: 500; }
 
 /* segmented yes/no */
 .seg { display: inline-flex; flex: none; padding: 3px; background: var(--line-2); border-radius: var(--pill); gap: 2px; }
