@@ -245,7 +245,7 @@ test('Filing: the download is exactly the folder to drag, for each answer (Sean,
   assert.equal(out.names.quoteDocx, 'AdNav_Leidos_Q030347_Quote_2026-11-25.docx');
   assert.deepEqual((await top(out)).sort(), ['06 Proposal or Quote', '07 Gate 4 Record and Submission']);
   assert.match(out.filing.steps.join(' '), /nothing is overwritten/);
-  assert.doesNotMatch(out.filing.steps.join(' '), /NOT CURRENT/);
+  assert.match(out.filing.steps.join(' '), /"NOT CURRENT - " at the front of the earlier drafts/);
   // The All files package keeps the full structure.
   z = await JSZip.loadAsync(out.zipBytes);
   assert.ok(z.file('START HERE.html'));
@@ -432,4 +432,23 @@ test('Folder ZIP paths stay short enough for Windows, even with long names', asy
   assert.ok(worst <= 190 && out.zipName.length <= 30, `deepest path is ${worst} characters: ${paths.sort((a, b) => b.length - a.length)[0]}`);
   assert.ok(paths.some((p) => /\/03 Customer Request \(Gate 3 trigger\)\/.+\.txt$/.test(p)), 'long customer file kept with its extension');
   for (const p of paths.filter((x) => !x.endsWith('/'))) assert.ok((await z.file(p).async('uint8array')).length > 0, 'empty file in the ZIP: ' + p);
+});
+
+// Sean, 4 Dec 2026: "Applied Physical Sciences" held another "Applied Physical Sciences" folder.
+// Filing Guide v2 worked example: customer folder, then the division or site folder named with the site.
+test('The division folder never repeats the customer folder name, even when names are shortened', async () => {
+  const { deriveNames } = await import('../web/core/model.js');
+  const { folderNames } = await import('../web/core/package.js');
+  for (const customer of ['Applied Physical Sciences', 'Applied Physical Sciences Corporation, a General Dynamics Company']) {
+    const q = base();
+    Object.assign(q, { customer, customerFolder: '', division: '', requestFolder: '' });
+    q.shipTo = { ...q.shipTo, city: 'Groton' };
+    deriveNames(q);
+    const n = folderNames(q);
+    assert.notEqual(n.div, n.cust, `${customer}: ${n.cust} > ${n.div}`);
+    assert.match(n.div, /Groton$/);
+    const out = await buildPackage({ ...q, filing: { where: 'newCustomer' } }, env);
+    const paths = Object.keys((await JSZip.loadAsync(out.dragZip)).files);
+    assert.ok(Math.max(...paths.map((p) => p.length)) <= 195, 'path too long: ' + paths.sort((a, b) => b.length - a.length)[0]);
+  }
 });

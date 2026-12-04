@@ -1508,7 +1508,7 @@ function stepApproval(ev) {
       const tag = '<span class="ft-tag">the download</span>';
       const req = `<b>${esc(n.req)}</b>`;
       const tree = !where ? '' : where === 'revision'
-        ? `${node(0, 'Bids (deal files)')}${node(1, esc(n.cust))}${sameName ? '' : node(2, esc(n.div))}${node(sameName ? 2 : 3, esc(n.req), ' <span class="muted small">&larr; already there: open it</span>')}<div class="ft-node" style="--lvl:${sameName ? 3 : 4}"><span class="muted small">Drag the new files into the numbered folders with the same names. The new files carry the quote's date in their names, so nothing is overwritten.</span></div>`
+        ? `${node(0, 'Bids (deal files)')}${node(1, esc(n.cust))}${sameName ? '' : node(2, esc(n.div))}${node(sameName ? 2 : 3, esc(n.req), ' <span class="muted small">&larr; already there: open it</span>')}<div class="ft-node" style="--lvl:${sameName ? 3 : 4}"><span class="muted small">Drag the new files into the numbered folders with the same names. The new files carry the quote's date in their names, so nothing is overwritten. In 06, put "NOT CURRENT - " in front of the old drafts' names.</span></div>`
         : where === 'newCustomer'
           ? `${node(0, 'Bids (deal files)', ' ' + drop)}${node(1, `<b>${esc(n.cust)}</b>`, tag, 'pick')}${node(2, esc(n.div))}${node(3, esc(n.req))}`
           : where === 'newSite'

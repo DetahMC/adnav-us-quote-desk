@@ -35,7 +35,18 @@ const tag = (s) => safe(s).replace(/[\s-]+/g, '');
 // SharePoint empty files. Folder and file names are capped so the deepest path stays short.
 export const capName = (s, n = 26) => { const t = safe(s); if (t.length <= n) return t; const cut = t.slice(0, n); return (cut.lastIndexOf(' ') > n * 0.6 ? cut.slice(0, cut.lastIndexOf(' ')) : cut).replace(/[\s,.;:-]+$/, ''); };
 const capFile = (name, n = 36) => { const t = safe(name); const m = t.match(/^(.*?)(\.[A-Za-z0-9]{1,5})?$/); return capName(m[1], n) + (m[2] || ''); };
-export const folderNames = (q) => ({ cust: capName(q.customerFolder || q.customer) || 'Customer', div: capName(q.division || q.customer) || 'Division', req: capName(q.requestFolder, 34) || capName(quoteRef(q), 34) || 'Request' });
+// Filing Guide v2 worked example: customer "L3Harris ForceX" > division "L3Harris ForceX Nashville" > request.
+// Shortening never makes the division repeat the customer folder: the site keeps its name.
+export const folderNames = (q) => {
+  const cust = capName(q.customerFolder || q.customer) || 'Customer';
+  const full = safe(q.division || q.customer);
+  let div = capName(full, 36) || 'Division';
+  if (div === cust && full !== cust) {
+    const site = full.startsWith(safe(q.customerFolder || q.customer)) ? full.slice(safe(q.customerFolder || q.customer).length).trim() : '';
+    if (site) div = `${capName(cust, Math.max(8, 35 - site.length))} ${capName(site, 20)}`.trim();
+  }
+  return { cust, div, req: capName(q.requestFolder, 34) || capName(quoteRef(q), 34) || 'Request' };
+};
 
 // Filing Guide v2 step 6: AdNav_<customer>_<request>_Quote.docx; an estimate is never called a quote.
 export const docWord = (q) => (isEstimate(q) ? 'Estimate' : 'Quote');
@@ -120,6 +131,7 @@ export function filingInstructions(q, ev, names, version, extra) {
   if (where === 'revision') {
     steps.push(`Open ${custF} > ${divF} > ${reqF}. This request is already filed, so you only add the new files.`);
     steps.push('Unzip the download. Drag the files from each of its numbered folders into the numbered folder with the same name. The new files carry the date in their names, so nothing is overwritten.');
+    steps.push('In 06 Proposal or Quote, put "NOT CURRENT - " at the front of the earlier drafts\' names (Filing Guide v2 worked example). Do not delete them.');
   } else if (where === 'newCustomer') {
     steps.push(`Unzip the download and drag the "${custF}" folder into Bids (deal files). It holds "${divF}", the request "${reqF}" and the nine numbered folders, already filled.`);
   } else if (where === 'newSite') {
