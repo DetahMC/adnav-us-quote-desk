@@ -40,19 +40,32 @@ export const folderNames = (q) => ({ cust: capName(q.customerFolder || q.custome
 // Filing Guide v2 step 6: AdNav_<customer>_<request>_Quote.docx; an estimate is never called a quote.
 export const docWord = (q) => (isEstimate(q) ? 'Estimate' : 'Quote');
 export const docNoun = (q) => (isEstimate(q) ? 'budgetary estimate' : 'quotation');
+// Where the download goes in Bids (deal files), from the one question on the File and approve step.
+// 'newCustomer': no customer folder yet; 'newSite': customer folder but no division/site folder;
+// 'site': both exist; 'revision': this request is already filed. Older quotes stored two yes/no answers.
+export function filingWhere(q) {
+  const f = q.filing || {};
+  if (f.where) return f.where;
+  if (f.revision) return 'revision';
+  if (f.newCustomer === true) return 'newCustomer';
+  if (f.newCustomer === false) return 'site';
+  return '';
+}
 export function fileNames(q) {
+  // A new version of a filed request gets dated names, so nothing in SharePoint is overwritten.
+  const d = filingWhere(q) === 'revision' ? `_${q.quoteDate || ''}`.replace(/_$/, '') : '';
   const cust = tag(q.customerFolder || q.customer).slice(0, 16) || 'Customer';
   const ref = tag(q.customerRef || q.sfQuote || q.deskRef).slice(0, 14) || 'Request';
   const base = `AdNav_${cust}_${ref}`;
   return {
-    quoteDocx: `${base}_${docWord(q)}.docx`,
-    quotePdf: `${base}_${docWord(q)}.pdf`,
-    calc: `BACKGROUND_${base}_PriceCalc.xlsx`,
-    salesforce: `BACKGROUND_${base}_Salesforce.pdf`,
-    gate4: `${base}_Gate4_Record.txt`,
+    quoteDocx: `${base}_${docWord(q)}${d}.docx`,
+    quotePdf: `${base}_${docWord(q)}${d}.pdf`,
+    calc: `BACKGROUND_${base}_PriceCalc${d}.xlsx`,
+    salesforce: `BACKGROUND_${base}_Salesforce${d}.pdf`,
+    gate4: `${base}_Gate4_Record${d}.txt`,
     bankLetter: `Attachment A - AdNav ${capName(q.customerFolder || q.customer, 30) || 'Customer'} ${safe(quoteRef(q))} Bank Letter JPMorgan.pdf`,
     sentEmail: `${base}_Sent_to_customer.eml`,
-    terms: `${base}_Terms_Check_Request.eml`,
+    terms: `${base}_Terms_Check_Request${d}.eml`,
   };
 }
 
@@ -103,17 +116,18 @@ export function filingInstructions(q, ev, names, version, extra) {
   const f = q.filing || {};
   const steps = [];
   steps.push(`Open ${SHAREPOINT_HOME} and click Bids (deal files) in the left menu.`);
-  if (f.revision) {
+  const where = filingWhere(q);
+  if (where === 'revision') {
     steps.push(`Open ${custF} > ${divF} > ${reqF}. This request is already filed, so you only add the new files.`);
-    steps.push(`In 06 Proposal or Quote, rename the earlier draft files (the .docx, .pdf and price calculator) by putting "NOT CURRENT - " at the front of each name. Do not delete them.`);
-    steps.push('Upload each file below into the numbered folder shown. Everything is also in the ZIP under the same folder names.');
-  } else if (f.newCustomer) {
-    steps.push(`${custF} has no folder in Bids yet. Drag the folder "${custF}" from the ZIP into Bids (deal files). It already holds the division "${divF}", the request "${reqF}", all nine numbered folders and every file in place. Filing is then done.`);
+    steps.push('Unzip the download. Drag the files from each of its numbered folders into the numbered folder with the same name. The new files carry the date in their names, so nothing is overwritten.');
+  } else if (where === 'newCustomer') {
+    steps.push(`Unzip the download and drag the "${custF}" folder into Bids (deal files). It holds "${divF}", the request "${reqF}" and the nine numbered folders, already filled.`);
+  } else if (where === 'newSite') {
+    steps.push(`Open "${custF}". Unzip the download and drag the "${divF}" folder into it. It holds the request "${reqF}" and the nine numbered folders, already filled.`);
   } else {
-    steps.push(`Open the customer folder "${custF}".`);
-    steps.push(`If the division folder "${divF}" is there, open it and drag "${custF}/${divF}/${reqF}" from the ZIP into it. If there is no "${divF}" folder yet, drag "${custF}/${divF}" into "${custF}" instead.`);
-    steps.push(`If the customer folder is not named exactly "${custF}" in SharePoint, use the existing folder and tell BD Operations the name you used.`);
+    steps.push(`Open "${custF}" > "${divF}". Unzip the download and drag the "${reqF}" folder into it. It holds the nine numbered folders, already filled.`);
   }
+  if (where !== 'newCustomer') steps.push(`If the customer folder in SharePoint is not named exactly "${custF}", use the existing folder and tell BD Operations the name you used.`);
   steps.push('Never open, rename or type in a _TEMPLATE folder or file.');
   const files = [
     ['06 Proposal or Quote', names.quoteDocx, `The ${docNoun(q)} (Word)`],
@@ -205,23 +219,23 @@ export async function buildPackage(q, env, attachments = {}) {
 
   // Word document: Bid Template v2 for a quotation, Budgetary Estimate Template v1 for an estimate.
   const est = isEstimate(q);
-  const dz = await JSZip.loadAsync(est ? env.estimateTemplate : env.bidTemplate);
-  const doc = new DOMParser().parseFromString(await dz.file('word/document.xml').async('string'), 'application/xml');
-  const hdr = new DOMParser().parseFromString(await dz.file('word/header1.xml').async('string'), 'application/xml');
+  const dragZ = await JSZip.loadAsync(est ? env.estimateTemplate : env.bidTemplate);
+  const doc = new DOMParser().parseFromString(await dragZ.file('word/document.xml').async('string'), 'application/xml');
+  const hdr = new DOMParser().parseFromString(await dragZ.file('word/header1.xml').async('string'), 'application/xml');
   const scenarios = estimateScenarios(q);
   const { leftovers } = fillTemplate(doc, hdr, q, ev, { bankLetterName: names.bankLetter, scenarios });
   // No red or green proofing squiggles when the quote is opened in Word: product
   // names, part numbers and CAGE codes are not dictionary words.
-  const sx = dz.file('word/settings.xml');
+  const sx = dragZ.file('word/settings.xml');
   if (sx) {
     let st = await sx.async('string');
     if (!/<w:hideSpellingErrors\/>/.test(st)) st = st.replace(/(<w:settings\b[^>]*>)/, '$1<w:hideSpellingErrors/><w:hideGrammaticalErrors/>');
-    dz.file('word/settings.xml', st);
+    dragZ.file('word/settings.xml', st);
   }
-  dz.file('word/document.xml', new XMLSerializer().serializeToString(doc));
-  dz.file('word/header1.xml', new XMLSerializer().serializeToString(hdr));
+  dragZ.file('word/document.xml', new XMLSerializer().serializeToString(doc));
+  dragZ.file('word/header1.xml', new XMLSerializer().serializeToString(hdr));
   // Word recalculates page numbers in the footer on open.
-  const quoteDocx = await dz.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
+  const quoteDocx = await dragZ.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
   const quoteText = documentText(doc);
 
   const calcXlsx = await buildCalculatorXlsx(env.calcTemplate, q, ev, env);
@@ -252,17 +266,18 @@ export async function buildPackage(q, env, attachments = {}) {
   const gate4 = gate4Record(q, ev, version, names);
   const filing = filingInstructions(q, ev, names, version, { pdf: !!quotePdf, salesforce: !!attachments.salesforcePdf, customerDocs: attachments.customerDocs, correspondence: attachments.correspondence, sent: approved && !!quotePdf, bankLetter: !!bankLetter });
 
-  // ZIP
+  // ZIP: everything (the side panel's All files), and the one folder to drag into SharePoint.
   const z = new JSZip();
   const { cust: custF, div: divF, req: reqF } = folderNames(q);
-  const root = z.folder(custF).folder(divF).folder(reqF);
+  const fillRequest = (root, revision = false) => {
   const f = Object.fromEntries(NUMBERED_FOLDERS.map((n) => [n.slice(0, 2), root.folder(n)]));
   f['06'].file(names.quoteDocx, quoteDocx);
   f['06'].file(names.calc, calcXlsx);
   if (quotePdf) f['06'].file(names.quotePdf, quotePdf);
   if (attachments.salesforcePdf) f['06'].file(names.salesforce, attachments.salesforcePdf.bytes);
-  for (const d of attachments.customerDocs || []) f['03'].file(capFile(d.name), d.bytes);
-  for (const d of attachments.correspondence || []) f['09'].file(capFile(d.name), d.bytes);
+  // A new version: what the customer sent is already filed from the first version.
+  if (!revision) for (const d of attachments.customerDocs || []) f['03'].file(capFile(d.name), d.bytes);
+  if (!revision) for (const d of attachments.correspondence || []) f['09'].file(capFile(d.name), d.bytes);
   f['07'].file(names.gate4, gate4.replace(/\n/g, '\r\n'));
   if (approved && quotePdf) {
     // Copies of exactly what goes to the customer (filing guide step 8).
@@ -270,11 +285,22 @@ export async function buildPackage(q, env, attachments = {}) {
     if (bankLetter) f['07'].file(names.bankLetter, bankLetter);
   }
   if ((ev.termsCheck || []).length) f['05'].file(names.terms, termsCheckEml(q, attachments, ctx));
+  };
+  fillRequest(z.folder(custF).folder(divF).folder(reqF));
+  const where = filingWhere(q);
+  const dragDir = new JSZip();
+  if (where === 'revision') {
+    fillRequest(dragDir, true);
+    // Only the folders that get new files: the request already has the nine folders.
+    for (const n of NUMBERED_FOLDERS) if (!Object.keys(dragDir.files).some((k) => k.startsWith(n + '/') && k !== n + '/')) dragDir.remove(n);
+  } else fillRequest(where === 'newCustomer' ? dragDir.folder(custF).folder(divF).folder(reqF) : where === 'newSite' ? dragDir.folder(divF).folder(reqF) : dragDir.folder(reqF));
+  const dragZip = await dragDir.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
+  const dragTop = where === 'newCustomer' ? custF : where === 'newSite' ? divF : reqF;
   const em = z.folder('Emails');
   for (const e of emlFiles) em.file(e.name, e.bytes);
   z.file('START HERE.html', startHereHtml(q, ev, filing, emlFiles.map((e) => e.name)));
   const zipBytes = await z.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
   const zipName = `${capName(quoteRef(q), 24)} files.zip`;
 
-  return { ev, scenarios, version, names, quoteDocx, quoteText, calcXlsx, quotePdf, pdfError, emails, emlFiles, gate4, filing, pack, zipBytes, zipName, leftovers, approved };
+  return { ev, scenarios, version, names, quoteDocx, quoteText, calcXlsx, quotePdf, pdfError, emails, emlFiles, gate4, filing, pack, zipBytes, zipName, dragZip, dragTop, leftovers, approved };
 }

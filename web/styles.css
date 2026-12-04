@@ -461,6 +461,16 @@ dialog#preview::backdrop { background: rgba(15, 27, 45, .55); }
 .deal.on .deal-ico { background: var(--accent); color: #fff; }
 .deal b { font-size: 16px; }
 .deal span:last-child { color: var(--ink-2); font-size: 14px; margin-top: 2px; }
+.where-q { margin: 0 0 10px; }
+/* File and approve: where the download goes in SharePoint */
+.wheres { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.where { text-align: left; display: flex; flex-direction: column; gap: 3px; padding: 12px 14px; border: 1.5px solid var(--line); border-radius: 12px; background: var(--card); font: inherit; color: var(--ink); cursor: pointer; }
+.where:hover { border-color: #b9c6dc; }
+.where.on { border-color: var(--accent); box-shadow: 0 0 0 4px rgba(62, 123, 246, .12); background: #f7faff; }
+.where span { color: var(--ink-2); font-size: 13.5px; }
+.pick-tree { margin: 14px 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+.ft-node.pick { background: #e9f0fe; border-radius: 8px; padding-top: 6px; padding-bottom: 6px; }
+@media (max-width: 640px) { .wheres { grid-template-columns: 1fr; } }
 .tagrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 14px; }
 .tagrow .small { margin-right: 4px; }
 .tag { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 5px 12px; font: inherit; font-size: 13px; font-weight: 700; letter-spacing: .04em; color: var(--ink-2); cursor: pointer; }

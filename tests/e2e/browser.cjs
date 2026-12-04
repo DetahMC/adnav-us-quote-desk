@@ -50,8 +50,18 @@ const { chromium } = require('playwright'); const settleTax = require('./tax-hel
   { const nav = await page.$eval('.step-nav', (e) => e.innerText.replace(/\s+/g, ' ')); const dis = await page.$('.step-nav button[disabled]'); console.log('GATE', nav); if (!dis) errors.push('Continue to send was not locked before filing'); }
   await go('send'); await page.waitForTimeout(800); { const h = await page.evaluate(() => location.hash); if (!/\/approval$/.test(h)) errors.push('Send step opened before filing: ' + h); } await go('approval'); await page.waitForTimeout(2000);
   await page.click('[data-action="task-open"][data-id="review"]'); await page.waitForTimeout(300); if (await page.$('[data-action="dl"][data-what="review"]')) errors.push('Review email offered before the folders were placed'); await page.click('[data-action="task-open"][data-id="folders"]'); await page.waitForTimeout(300);
-  if (!(await page.$('[data-action="download-zip"][disabled]'))) errors.push('folders download open before the folder question was answered'); await page.click('[data-action="filing"][data-k="newCustomer"][data-v="true"]'); await page.waitForTimeout(500);
-  await dl('[data-action="download-zip"].primary', 'zip'); await page.click('[data-action="placed"]'); await page.waitForTimeout(500); await dl('[data-action="dl"][data-what="review"]', 'review');
+  if (await page.$('[data-action="download-zip"][data-task]')) errors.push('folders download offered before the folder question was answered'); await page.click('[data-action="filing"][data-k="where"][data-v="newCustomer"]'); await page.waitForTimeout(500);
+  // Sean, 4 Dec: each answer downloads exactly the one folder to drag, and shows where it goes.
+  { const JSZip = require('jszip'); const want = { site: 'Q-030347 GC-POE-CABLE-20M 1 unit', newSite: 'Leidos Long Beach', revision: '06 Proposal or Quote', newCustomer: 'Leidos' };
+    for (const v of ['site', 'newSite', 'revision', 'newCustomer']) {
+      await page.click(`[data-action="filing"][data-k="where"][data-v="${v}"]`); await page.waitForTimeout(600);
+      await (await page.$('.task.open')).screenshot({ path: `${out}/filing-${v}.png` });
+      const p = await dl('[data-action="download-zip"][data-task]', 'drag-' + v); const z = await JSZip.loadAsync(fs.readFileSync(p)); const tops = [...new Set(Object.keys(z.files).map((k) => k.split('/')[0]))];
+      console.log('DRAG', v, tops.join(' | '), '|', (await page.$eval('.task.open ol.do', (e) => e.innerText)).replace(/\s+/g, ' ').slice(0, 160));
+      if (!tops.includes(want[v]) || tops.some((t) => /Emails|START HERE/.test(t)) || (v !== 'revision' && tops.length !== 1)) errors.push(`drag download for ${v}: ${tops.join(', ')}`);
+      if (Math.max(...Object.keys(z.files).map((k) => k.length)) > 190) errors.push('path too long in drag download for ' + v);
+    } }
+  await dl('[data-action="download-zip"][data-task]', 'zip'); await page.click('[data-action="placed"]'); await page.waitForTimeout(500); await dl('[data-action="dl"][data-what="review"]', 'review');
   const keys = await page.$$eval('[data-appr-by]', (els) => els.map((e) => e.dataset.apprBy));
   for (const k of keys) { { const el = await page.$(`[data-appr-by="${k}"]`); if (await el.evaluate((e) => e.tagName === 'SELECT')) await el.selectOption({ index: 1 }); } await page.click(`[data-action="approve"][data-key="${k}"]`); await page.waitForTimeout(500); }
   await page.screenshot({ path: `${out}/approved.png`, fullPage: true });
