@@ -218,14 +218,37 @@ test('Approved quote: 07 holds what went to the customer, bank letter named per 
   assert.ok(cust.attachments[out.names.quotePdf], 'customer email carries the PDF');
 });
 
-test('Filing: new customer, existing customer and revision of a filed request', async () => {
+test('Filing: the download is exactly the folder to drag, for each answer (Sean, 4 Dec 2026)', async () => {
   const q = base();
-  q.filing = { newCustomer: true };
+  const top = async (out) => [...new Set(Object.keys((await JSZip.loadAsync(out.dragZip)).files).map((k) => k.split('/')[0]))];
+  q.filing = { where: 'newCustomer' };
   let out = await buildPackage(q, env);
-  assert.match(out.filing.steps.join(' '), /Leidos has no folder in Bids yet\. Drag the folder "Leidos"/);
-  q.filing = { revision: true };
+  assert.match(out.filing.steps.join(' '), /drag the "Leidos" folder into Bids \(deal files\)/);
+  assert.deepEqual(await top(out), ['Leidos']);
+  let z = await JSZip.loadAsync(out.dragZip);
+  assert.ok(z.file('Leidos/Leidos Long Beach/Q-030347 GC-POE-CABLE-20M 1 unit/06 Proposal or Quote/AdNav_Leidos_Q030347_Quote.docx'));
+  assert.ok(!Object.keys(z.files).some((k) => /Emails|START HERE/.test(k)), 'no emails or START HERE in the folder to drag');
+  q.filing = { where: 'newSite' };
   out = await buildPackage(q, env);
-  assert.match(out.filing.steps.join(' '), /"NOT CURRENT - " at the front/);
+  assert.deepEqual(await top(out), ['Leidos Long Beach']);
+  assert.match(out.filing.steps.join(' '), /Open "Leidos"\. Unzip the download and drag the "Leidos Long Beach" folder into it/);
+  q.filing = { where: 'site' };
+  out = await buildPackage(q, env);
+  assert.deepEqual(await top(out), ['Q-030347 GC-POE-CABLE-20M 1 unit']);
+  // Quotes saved before the change answered "already has a folder?" yes/no.
+  q.filing = { newCustomer: false };
+  out = await buildPackage(q, env);
+  assert.deepEqual(await top(out), ['Q-030347 GC-POE-CABLE-20M 1 unit']);
+  // A new version: dated names, only the folders with new files, nothing that would overwrite.
+  q.filing = { where: 'revision' };
+  out = await buildPackage(q, env);
+  assert.equal(out.names.quoteDocx, 'AdNav_Leidos_Q030347_Quote_2026-11-25.docx');
+  assert.deepEqual((await top(out)).sort(), ['06 Proposal or Quote', '07 Gate 4 Record and Submission']);
+  assert.match(out.filing.steps.join(' '), /nothing is overwritten/);
+  assert.doesNotMatch(out.filing.steps.join(' '), /NOT CURRENT/);
+  // The All files package keeps the full structure.
+  z = await JSZip.loadAsync(out.zipBytes);
+  assert.ok(z.file('START HERE.html'));
   q.filing = {};
   q.tax = { status: 'exempt', note: 'Resale certificate' };
   out = await buildPackage(q, env);

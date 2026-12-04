@@ -10,7 +10,7 @@ import { parseRequestEmail } from './core/intake.js';
 import { zipStates, zipStateMismatch, zipStatesText } from './core/zipstate.js';
 import { evaluate, contentHash, DEAL_TYPES, dealEvidence, REVIEW_TO, DELIVERY, isDestinationTerm, COST_OF_MONEY_BY } from './core/rules.js';
 import { scanText, scanFileName } from './core/evidence.js';
-import { buildPackage, sharepointPath, approvalKey, isApproved, safe, NUMBERED_FOLDERS } from './core/package.js';
+import { buildPackage, sharepointPath, approvalKey, isApproved, safe, NUMBERED_FOLDERS, filingWhere, folderNames as folderNamesOf, SHAREPOINT_HOME } from './core/package.js';
 window.NUMBERED_FOLDERS = NUMBERED_FOLDERS;
 import { loadPackaging, packOrder, quotePacking, boxesText, setPackagingOverrides, packagingInfo, guideGroupFor } from './core/packaging.js';
 import { deriveTax, collects } from './core/tax.js';
@@ -1498,15 +1498,32 @@ function stepApproval(ev) {
   const bodies = {
     folders: () => {
       const got = (Q.done || {}).foldersZip === h;
+      const where = filingWhere(Q);
+      const n = folderNamesOf(Q);
+      const sameName = n.cust === n.div;
+      const opt = (v, t, sub) => `<button type="button" class="where ${where === v ? 'on' : ''}" data-action="filing" data-k="where" data-v="${v}" aria-pressed="${where === v}"><b>${esc(t)}</b><span>${esc(sub)}</span></button>`;
+      const F = ICON.folder;
+      const node = (lvl, name, extra = '', cls = '') => `<div class="ft-node ${cls}" style="--lvl:${lvl}">${F}<span>${name}</span>${extra}</div>`;
+      const drop = '<span class="muted small">&larr; drop it in here</span>';
+      const tag = '<span class="ft-tag">the download</span>';
+      const req = `<b>${esc(n.req)}</b>`;
+      const tree = !where ? '' : where === 'revision'
+        ? `${node(0, 'Bids (deal files)')}${node(1, esc(n.cust))}${sameName ? '' : node(2, esc(n.div))}${node(sameName ? 2 : 3, esc(n.req), ' <span class="muted small">&larr; already there: open it</span>')}<div class="ft-node" style="--lvl:${sameName ? 3 : 4}"><span class="muted small">Drag the new files into the numbered folders with the same names. The new files carry the quote's date in their names, so nothing is overwritten.</span></div>`
+        : where === 'newCustomer'
+          ? `${node(0, 'Bids (deal files)', ' ' + drop)}${node(1, `<b>${esc(n.cust)}</b>`, tag, 'pick')}${node(2, esc(n.div))}${node(3, esc(n.req))}`
+          : where === 'newSite'
+            ? `${node(0, 'Bids (deal files)')}${node(1, esc(n.cust), ' ' + drop)}${node(2, `<b>${esc(n.div)}</b>`, tag, 'pick')}${node(3, esc(n.req))}`
+            : `${node(0, 'Bids (deal files)')}${node(1, esc(n.cust))}${sameName ? '' : node(2, esc(n.div), ' ' + drop)}${node(sameName ? 2 : 3, req, tag, 'pick')}`;
+      const target = where === 'newCustomer' ? 'Bids (deal files)' : where === 'newSite' ? n.cust : sameName ? n.cust : `${n.cust} > ${n.div}`;
       return `
-      <div class="q-row plain"><div class="q-text"><b>Does ${esc(Q.customerFolder || Q.customer)} already have a folder in SharePoint?</b><span>Look in Bids (deal files).</span></div>
-        <div class="seg"><button class="${f.newCustomer === false ? 'on' : ''}" data-action="filing" data-k="newCustomer" data-v="false">Yes</button><button class="${f.newCustomer === true ? 'on' : ''}" data-action="filing" data-k="newCustomer" data-v="true">No</button></div></div>
-      <div class="row-btns"><button class="btn ${got ? '' : 'primary'}" data-action="download-zip" data-task="foldersZip" ${f.newCustomer == null && !f.revision ? 'disabled title="Answer the question above first"' : ''}>${ICON.download} ${got ? 'Download again' : 'Download the folders'}</button>
-        <button class="btn ${got ? 'primary' : ''}" data-action="placed" ${got ? '' : 'disabled title="Download the folders first"'}>${ICON.check} They're in SharePoint</button></div>
-      ${f.newCustomer == null && !f.revision ? '' : `<p class="small">${whereToDrag(f)}</p>`}
+      <p class="where-q"><b>Where does this ${noun()} go in SharePoint?</b></p>
+      <div class="wheres">${opt('newCustomer', `${n.cust} is new`, 'No folder for them in Bids yet')}${sameName ? '' : opt('newSite', `${n.cust} is there, ${n.div} isn't`, 'Customer folder only')}${opt('site', sameName ? `${n.cust} is there` : `${n.div} is there`, sameName ? 'Their folder already exists' : 'Customer and site folders both exist')}${opt('revision', `A new version of a filed ${noun()}`, 'This request folder already exists')}</div>
+      ${where ? `<div class="ftree pick-tree">${tree}${where === 'revision' ? '' : `<div class="ft-node" style="--lvl:${where === 'newCustomer' ? 4 : where === 'newSite' ? 4 : sameName ? 3 : 4}"><span class="muted small">The nine numbered folders are inside, already filled.</span></div>`}</div>
+      <ol class="do">
+        <li class="${got ? 'did' : ''}"><b>Download it and unzip it.</b> You get ${where === 'revision' ? 'just the new files' : 'one folder, nothing else'}.<div class="row-btns"><button class="btn ${got ? '' : 'primary'}" data-action="download-zip" data-task="foldersZip">${ICON.download} ${got ? 'Download again' : where === 'revision' ? 'Download the new files' : `Download "${esc(where === 'newCustomer' ? n.cust : where === 'newSite' ? n.div : n.req)}"`}</button></div></li>
+        <li><b>${where === 'revision' ? `Open ${esc(n.req)} in SharePoint and drag the files in.` : `Drag that folder into ${esc(target)}.`}</b><div class="row-btns"><a class="btn" href="${SHAREPOINT_HOME}" target="_blank" rel="noopener">Open SharePoint</a></div><span class="small muted">Bids (deal files) is in the left menu.</span></li>
+        <li><button class="btn ${got ? 'primary' : ''}" data-action="placed" ${got ? '' : 'disabled title="Download it first"'}>${ICON.check} It's in SharePoint</button></li></ol>` : ''}
       <details class="breakdown"><summary>More options</summary>
-        <div class="q-row plain"><div class="q-text"><b>Is this a new version of a ${noun()} already filed?</b><span>For example, the customer changed the quantity.</span></div>
-          <div class="seg"><button class="${!f.revision ? 'on' : ''}" data-action="filing" data-k="revision" data-v="false">No</button><button class="${f.revision ? 'on' : ''}" data-action="filing" data-k="revision" data-v="true">Yes</button></div></div>
         <div class="grid">${field('customerFolder', 'Customer folder', { cls: 'c4', hint: 'Legal name as on their POs' })}${field('division', 'Division or site folder', { cls: 'c4' })}${field('requestFolder', 'Request folder', { cls: 'c4', hint: 'Request number and title' })}</div>
         <div id="filing-steps"><div class="loading-line"><span class="spinner sm"></span> Preparing…</div></div></details>`;
     },
@@ -1525,13 +1542,6 @@ function stepApproval(ev) {
       }).join('')}</ul>`,
   };
   return taskList(ev, 'approval', bodies);
-}
-// One sentence on where the download goes in SharePoint (the full steps sit under More options).
-function whereToDrag(f) {
-  const [, , cust, div, req] = sharepointPath(Q).split(' > ').map((x) => `<b>${esc(x)}</b>`);
-  if (f.revision) return `Put the new files into the existing ${req} folder. In 06, put "NOT CURRENT - " in front of the old drafts' names.`;
-  if (f.newCustomer) return `Unzip it and drag the ${cust} folder into <b>Bids (deal files)</b>.`;
-  return `Unzip it and drag the ${req} folder into ${cust} &gt; ${div}. No ${div} folder yet? Drag that whole folder into ${cust}.`;
 }
 // One place for everything from the customer: their documents (filed in 03, checked for terms and
 // defense wording, attached to the review email) and any other emails worth keeping (filed in 09).
@@ -1566,7 +1576,7 @@ async function renderFilingSteps() {
     };
     const parts = fs.path.split(' > ');
     now.innerHTML = `<div class="ftree">
-      ${parts.map((p, i) => `<div class="ft-node lvl${Math.min(i, 4)}" style="--lvl:${i}">${ICON.folder}<b>${esc(p)}</b>${i === 2 ? `<span class="ft-tag">${(Q.filing || {}).newCustomer ? 'new: the download makes it' : 'customer folder'}</span>` : i === 4 ? '<span class="ft-tag">this request</span>' : ''}</div>`).join('')}
+      ${parts.map((p, i) => `<div class="ft-node lvl${Math.min(i, 4)}" style="--lvl:${i}">${ICON.folder}<b>${esc(p)}</b>${i === 2 ? `<span class="ft-tag">${filingWhere(Q) === 'newCustomer' ? 'new: the download makes it' : 'customer folder'}</span>` : i === 4 ? '<span class="ft-tag">this request</span>' : ''}</div>`).join('')}
       <ul class="ft-folders">${Object.keys(FOLDER_USE).map((k) => {
         const name = (window.NUMBERED_FOLDERS || []).find((n) => n.startsWith(k)) || k;
         const files = byFolder[k] || []; const g = gateNote(k);
@@ -1900,7 +1910,7 @@ async function onClick(e) {
     case 'tax-auto': Q.taxManual = null; save(); rerenderStep(); autoLookups(0); break;
     case 'tax-retry': runTax(true); break;
     case 'exempt': Q.taxExempt = b.dataset.v; Q.taxExemptSource = ''; save(); rememberCustomer(); rerenderStep(); break;
-    case 'filing': Q.filing = { ...(Q.filing || {}), [b.dataset.k]: b.dataset.v === 'true' }; save(); rerenderStep(); break;
+    case 'filing': Q.filing = b.dataset.k === 'where' ? { where: b.dataset.v } : { ...(Q.filing || {}), [b.dataset.k]: b.dataset.v === 'true' }; if ((Q.done || {}).foldersZip) delete Q.done.foldersZip; save(); rerenderStep(); break;
     case 'save-owner': return saveOwnerProfile();
     case 'add-owner': return addOwner();
     case 'use-part': { const ln = Q.lines.find((x) => x.part === b.dataset.from); if (ln) { ln.part = b.dataset.part; ln.desc = catalogDesc(ln.part) || ''; delete ln.suggest; } autoNames(); sync(); save(); rerenderStep(); autoLookups(0); break; }
@@ -1911,8 +1921,8 @@ async function onClick(e) {
     case 'box-del': Q.boxesManual.splice(Number(b.dataset.i), 1); save(); rerenderStep(); autoLookups(0); break;
     case 'approve': return recordApproval(b.dataset.key);
     case 'unapprove': Q.approvals = (Q.approvals || []).filter((x) => x.key !== b.dataset.key); save(); rerenderStep(); break;
-    case 'download-zip': if (!evaluate(Q).ready) { toast(`Finish the ${noun()} first: the Preview step lists what is open.`); break; } await withBuild(b, (out) => download(out.zipBytes, out.zipName, 'application/zip'));
-      if (b.dataset.task) { (Q.done ||= {})[b.dataset.task] = contentHash(Q); save(); rerenderStep(); toast('Downloaded. Unzip it, drag the folders into SharePoint, then confirm.', 6000); }
+    case 'download-zip': if (!evaluate(Q).ready) { toast(`Finish the ${noun()} first: the Preview step lists what is open.`); break; } await withBuild(b, (out) => (b.dataset.task ? download(out.dragZip, out.zipName, 'application/zip') : download(out.zipBytes, out.zipName, 'application/zip')));
+      if (b.dataset.task) { (Q.done ||= {})[b.dataset.task] = contentHash(Q); save(); rerenderStep(); toast('Downloaded. Unzip it, drag it into SharePoint, then confirm.', 6000); }
       break;
     case 'placed': if ((Q.done || {}).foldersZip !== contentHash(Q)) { toast('Download the folders first.'); break; } markDone('folders'); break;
     case 'use-street': { const st = Q.shipTo.street || []; const i = Math.max(0, st.findIndex((x) => /^\d/.test(String(x || '').trim()))); st[i] = b.dataset.street; Q.shipTo.street = st; if (b.dataset.city) Q.shipTo.city = b.dataset.city; if (b.dataset.zip) Q.shipTo.zip = b.dataset.zip; if (Q.billSame !== false) Q.billTo = billFromShip(); save(); sync(); refresh(); runTax(true); break; }

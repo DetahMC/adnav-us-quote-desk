@@ -66,7 +66,7 @@ const { chromium } = require('playwright'); const settleTax = require('./tax-hel
   await dl('[data-action="dl"][data-what="docx"]', 'docx'); await dl('[data-action="dl"][data-what="pdf"]', 'pdf');
   await go('approval'); await page.waitForTimeout(2500);
   await page.screenshot({ path: `${out}/6a-folders.png`, fullPage: true });
-  if (!(await page.$('[data-action="download-zip"][disabled]'))) errors.push('folders download open before the folder question was answered'); await page.click('[data-action="filing"][data-k="newCustomer"][data-v="true"]'); await page.waitForTimeout(500);
+  if (await page.$('[data-action="download-zip"][data-task]')) errors.push('folders download offered before the folder question was answered'); await page.click('[data-action="filing"][data-k="where"][data-v="newCustomer"]'); await page.waitForTimeout(500);
   await dl('[data-action="download-zip"].primary', 'zip'); await page.click('[data-action="placed"]'); await page.waitForTimeout(500); await dl('[data-action="dl"][data-what="review"]', 'review');
   const keys = await page.$$eval('[data-appr-by]', (els) => els.map((e) => e.dataset.apprBy));
   for (const k of keys) { { const el = await page.$(`[data-appr-by="${k}"]`); if (await el.evaluate((e) => e.tagName === 'SELECT')) await el.selectOption({ index: 1 }); } await page.click(`[data-action="approve"][data-key="${k}"]`); await page.waitForTimeout(500); }
