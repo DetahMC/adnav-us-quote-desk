@@ -34,20 +34,45 @@ const tag = (s) => safe(s).replace(/[\s-]+/g, '');
 // Windows can't unzip a path over 260 characters (error 0x80010135), and Explorer then hands
 // SharePoint empty files. Folder and file names are capped so the deepest path stays short.
 export const capName = (s, n = 26) => { const t = safe(s); if (t.length <= n) return t; const cut = t.slice(0, n); return (cut.lastIndexOf(' ') > n * 0.6 ? cut.slice(0, cut.lastIndexOf(' ')) : cut).replace(/[\s,.;:-]+$/, ''); };
-const capFile = (name, n = 36) => { const t = safe(name); const m = t.match(/^(.*?)(\.[A-Za-z0-9]{1,5})?$/); return capName(m[1], n) + (m[2] || ''); };
+const capFile = (name, n = 32) => { const t = safe(name); const m = t.match(/^(.*?)(\.[A-Za-z0-9]{1,5})?$/); return capName(m[1], n) + (m[2] || ''); };
 // Filing Guide v2 worked example: customer "L3Harris ForceX" > division "L3Harris ForceX Nashville" > request.
 // Shortening never makes the division repeat the customer folder: the site keeps its name.
 export const folderNames = (q) => {
-  // Built from the shortened customer folder itself, so the site folder always reads "<customer folder> <city>"
-  // and shortening can never cut the city off (Sean, 4 Dec 2026: "Applied Physical Sciences Corp" with a
-  // Pawcatuck ship-to came out as "Applied Physical Sciences" > "Applied Physical Sciences Corp").
-  const cust = capName(q.customerFolder || q.customer, 30) || 'Customer';
-  const town = q.shipTo && q.shipTo.city ? capName(String(q.shipTo.city).toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase()), 16) : '';
+  // Filing Guide v2 step 2: the customer folder is the customer's full legal name, never shortened (4 Dec 2026).
+  // Path length is saved in the request folder, the file names and the ZIP name instead; pathCheck() warns if
+  // a path would still be too long for Windows to unzip.
+  // The site folder is built from that same customer folder plus the ship-to city, so the two can never
+  // differ (Sean, 4 Dec 2026: "Applied Physical Sciences Corp" with a Pawcatuck ship-to came out as
+  // "Applied Physical Sciences" > "Applied Physical Sciences Corp").
+  const cust = safe(q.customerFolder || q.customer) || 'Customer';
+  const town = q.shipTo && q.shipTo.city ? safe(String(q.shipTo.city).toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase())) : '';
   // Sean, 4 Dec 2026: the site folder is the customer folder plus the ship-to city, period. A stored or typed
   // division name is used only when there is no ship-to city.
-  const div = town ? `${cust} ${town}` : capName(q.division || q.customer, 48) || 'Division';
+  const div = town ? `${cust} ${town}` : safe(q.division || q.customer) || 'Division';
   return { cust, div, req: capName(q.requestFolder, 36) || capName(quoteRef(q), 36) || 'Request' };
 };
+
+export const zipNameOf = (q) => `${capName(quoteRef(q), 16)}.zip`;
+// Windows' own unzip (Extract All) stops at 260 characters, counted from the drive: C:\Users\<name>\Downloads\
+// <ZIP name>\ comes in front of every path inside the download. Above PATH_WARN the File step says so plainly
+// and the salesperson can shorten the customer folder name or unzip into a short folder.
+export const PATH_WARN = 255; // Windows' limit is 259 characters; the estimate already assumes a long user name
+const DOWNLOADS = 'C:\\Users\\firstname.lastname\\Downloads\\';
+export function pathCheck(q, approved = false) {
+  q = deriveNames({ ...q, shipTo: { ...(q.shipTo || {}) } }); // the same names the download gets
+  const n = folderNames(q);
+  const names = fileNames(q);
+  // Each numbered folder with the longest name it can hold (a customer file is cut to 32 characters plus its extension).
+  const F = Object.fromEntries(NUMBERED_FOLDERS.map((x) => [x.slice(0, 2), x]));
+  const doc = 'x'.repeat(32 + 5);
+  // The copies of what went to the customer (quotation PDF, bank letter) are in 07 only once it is approved;
+  // before that they are saved later with the separate, shallow "07" download on the Send step.
+  const pairs = [['03', doc], ['09', doc], ['06', names.quoteDocx], ['06', names.calc], ['06', names.salesforce], ['07', names.gate4], ['05', names.terms]];
+  if (approved) pairs.push(['07', names.quotePdf], ['07', names.bankLetter]);
+  const inside = [n.cust, n.div, n.req].join('/').length + Math.max(...pairs.map(([k, f]) => 1 + F[k].length + 1 + f.length));
+  const total = DOWNLOADS.length + zipNameOf(q).replace(/\.zip$/, '').length + 1 + inside;
+  return { inside, total, long: total > PATH_WARN };
+}
 
 // Filing Guide v2 step 6: AdNav_<customer>_<request>_Quote.docx; an estimate is never called a quote.
 export const docWord = (q) => (isEstimate(q) ? 'Estimate' : 'Quote');
@@ -76,7 +101,7 @@ export function fileNames(q) {
     calc: `BACKGROUND_${base}_PriceCalc${d}.xlsx`,
     salesforce: `BACKGROUND_${base}_Salesforce${d}.pdf`,
     gate4: `${base}_Gate4_Record${d}.txt`,
-    bankLetter: `Attachment A - AdNav ${capName(q.customerFolder || q.customer, 30) || 'Customer'} ${safe(quoteRef(q))} Bank Letter JPMorgan.pdf`,
+    bankLetter: `Attachment A - AdNav ${capName(q.customerFolder || q.customer, 24) || 'Customer'} ${safe(quoteRef(q))} Bank Letter JPMorgan.pdf`,
     sentEmail: `${base}_Sent_to_customer.eml`,
     terms: `${base}_Terms_Check_Request${d}.eml`,
   };
@@ -313,7 +338,7 @@ export async function buildPackage(q, env, attachments = {}) {
   for (const e of emlFiles) em.file(e.name, e.bytes);
   z.file('START HERE.html', startHereHtml(q, ev, filing, emlFiles.map((e) => e.name)));
   const zipBytes = await z.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
-  const zipName = `${capName(quoteRef(q), 24)} files.zip`;
+  const zipName = zipNameOf(q);
 
   return { ev, scenarios, version, names, quoteDocx, quoteText, calcXlsx, quotePdf, pdfError, emails, emlFiles, gate4, filing, pack, zipBytes, zipName, dragZip, dragTop, leftovers, approved };
 }

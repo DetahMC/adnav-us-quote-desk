@@ -7,7 +7,7 @@ import { env, read } from './env.mjs';
 import { pdfItems } from './pdfitems.mjs';
 import { parseSalesforceItems } from '../web/core/salesforce.js';
 import { fromSalesforce } from '../web/core/model.js';
-import { buildPackage, NUMBERED_FOLDERS } from '../web/core/package.js';
+import { buildPackage, NUMBERED_FOLDERS, pathCheck, PATH_WARN, safe } from '../web/core/package.js';
 import { money } from '../web/core/pricing.js';
 import { evaluate } from '../web/core/rules.js';
 
@@ -420,8 +420,9 @@ test('Special price on the product line: today\'s price until Mike Cohen approve
 });
 
 // Sean, 4 Dec 2026: Windows refused to unzip (0x80010135, path too long) and SharePoint got empty files.
-// Explorer unzips into C:\Users\<name>\AppData\Local\Temp\Temp1_<zip name>\ (about 60 characters
-// with the zip name), and Windows stops at 260. Every path inside the ZIP stays at 190 or less.
+// Windows stops at 260 characters. Filing Guide v2 step 2 needs the full legal name on the customer folder,
+// so the request folder, file names and ZIP name are short instead, and the File step warns (pathCheck)
+// when a path could still be too long. The estimate is never shorter than a real path in the ZIP.
 test('Folder ZIP paths stay short enough for Windows, even with long names', async () => {
   const q = base();
   Object.assign(q, { customer: 'Applied Physical Sciences Corporation, a General Dynamics Company', customerFolder: '', division: '', requestFolder: '', customerRef: 'RFQ-2026-000123-AMENDMENT-0002' });
@@ -431,7 +432,9 @@ test('Folder ZIP paths stay short enough for Windows, even with long names', asy
   const paths = Object.keys(z.files);
   assert.ok(!paths.some((p) => p.startsWith('SharePoint/')), 'no extra SharePoint wrapper folder');
   const worst = Math.max(...paths.map((p) => p.length));
-  assert.ok(worst <= 190 && out.zipName.length <= 30, `deepest path is ${worst} characters: ${paths.sort((a, b) => b.length - a.length)[0]}`);
+  assert.ok(worst <= pathCheck(q).inside && out.zipName.length <= 20, `deepest path is ${worst} characters: ${paths.sort((a, b) => b.length - a.length)[0]}`);
+  assert.ok(paths.some((p) => p.startsWith('Applied Physical Sciences Corporation, a General Dynamics Company/')), 'full legal name on the customer folder');
+  assert.ok(pathCheck(q).long, 'a name this long gets the plain warning');
   assert.ok(paths.some((p) => /\/03 Customer Request \(Gate 3 trigger\)\/.+\.txt$/.test(p)), 'long customer file kept with its extension');
   for (const p of paths.filter((x) => !x.endsWith('/'))) assert.ok((await z.file(p).async('uint8array')).length > 0, 'empty file in the ZIP: ' + p);
 });
@@ -451,7 +454,7 @@ test('The division folder never repeats the customer folder name, even when name
     assert.match(n.div, /Groton$/);
     const out = await buildPackage({ ...q, filing: { where: 'newCustomer' } }, env);
     const paths = Object.keys((await JSZip.loadAsync(out.dragZip)).files);
-    assert.ok(Math.max(...paths.map((p) => p.length)) <= 195, 'path too long: ' + paths.sort((a, b) => b.length - a.length)[0]);
+    assert.ok(Math.max(...paths.map((p) => p.length)) <= pathCheck(q).inside, 'estimate too short: ' + paths.sort((a, b) => b.length - a.length)[0]);
   }
 });
 
@@ -484,6 +487,8 @@ test('Filing matrix: site folder is always "<customer folder> <city>", ZIPs open
     const f = folderNames(q);
     const town = title(city);
     assert.ok(f.div.startsWith(f.cust + ' '), `${customer} / ${city} / ${stored}: "${f.cust}" > "${f.div}"`);
+    assert.equal(f.cust, safe(q.customerFolder || customer), 'Filing Guide v2 step 2: the full legal name, never shortened');
+    assert.equal(f.div, `${f.cust} ${safe(town)}`);
     assert.ok(f.div.includes(town.slice(0, 12)), `${customer} / ${city}: city missing from "${f.div}"`);
     assert.notEqual(f.div, f.cust);
     for (const where of ['newCustomer', 'site', 'revision']) {
@@ -496,10 +501,33 @@ test('Filing matrix: site folder is always "<customer folder> <city>", ZIPs open
       if (where === 'site') assert.deepEqual(top, [f.div]);
       if (where === 'newCustomer') assert.ok(paths.some((p) => p.startsWith(`${f.cust}/${f.div}/${f.req}/06 Proposal or Quote/`)));
       const worst = Math.max(...paths.map((p) => p.length));
-      assert.ok(worst <= 215, `${customer} / ${city}: ${worst} characters`); globalThis.__worst = Math.max(globalThis.__worst || 0, worst);
+      const pc = pathCheck(q, out.approved);
+      assert.ok(worst <= pc.inside, `${customer} / ${city}: ${worst} characters, estimate ${pc.inside}`);
+      if (!pc.long) assert.ok(pc.total <= PATH_WARN, 'no warning means the path fits'); globalThis.__worst = Math.max(globalThis.__worst || 0, worst);
       for (const p of paths.filter((x) => !x.endsWith('/'))) assert.ok((await z.file(p).async('uint8array')).length > 0, 'empty: ' + p);
     }
     n++;
   }
   assert.equal(n, customers.length * cities.length * 3); console.log("WORST PATH", globalThis.__worst);
+});
+
+// Coordinator, 4 Dec 2026: the customer folder carries the full legal name (Filing Guide v2 step 2), and only a
+// path that could still be too long for Windows gets a plain warning. Sean's own Pawcatuck quote gets none.
+test('Full legal customer name on the folders; a warning only when the path is really too long', async () => {
+  const { deriveNames } = await import('../web/core/model.js');
+  const { folderNames } = await import('../web/core/package.js');
+  const make = (customer, city, sfQuote) => { const q = base(); Object.assign(q, { customer, sfQuote, customerFolder: '', division: '', requestFolder: '', namesEdited: false }); q.shipTo = { ...q.shipTo, city }; return deriveNames(q); };
+  const aps = make('Applied Physical Sciences Corp', 'PAWCATUCK', 'Q-030414');
+  assert.deepEqual([folderNames(aps).cust, folderNames(aps).div], ['Applied Physical Sciences Corp', 'Applied Physical Sciences Corp Pawcatuck']);
+  assert.equal(pathCheck(aps).long, false, `Q-030414 estimate ${pathCheck(aps).total}`);
+  assert.equal(pathCheck(make('Leidos', 'Long Beach', 'Q-030347')).long, false);
+  const mystic = make('Mystic River Autonomous Marine Systems Research and Development Laboratories LLC', 'PAWCATUCK', 'Q-030999');
+  const f = folderNames(mystic);
+  assert.equal(f.cust, 'Mystic River Autonomous Marine Systems Research and Development Laboratories LLC');
+  assert.equal(f.div, f.cust + ' Pawcatuck');
+  assert.ok(pathCheck(mystic).long);
+  const out = await buildPackage({ ...mystic, filing: { where: 'newCustomer' } }, env);
+  const paths = Object.keys((await JSZip.loadAsync(out.dragZip)).files);
+  assert.deepEqual([...new Set(paths.map((p) => p.split('/')[0]))], [f.cust]);
+  assert.ok(paths.some((p) => p.startsWith(`${f.cust}/${f.div}/${f.req}/06 Proposal or Quote/`)));
 });

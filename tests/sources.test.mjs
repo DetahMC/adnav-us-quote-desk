@@ -191,7 +191,7 @@ test('[Policy §7] A budgetary estimate is never called a quote: not in the file
   assert.match(out.names.quoteDocx, /_Estimate\.docx$/); assert.match(out.names.quotePdf, /_Estimate\.pdf$/);
   assert.doesNotMatch(text, /\bquote\b/i);
   assert.doesNotMatch(customer.replace(/firm quotation on request/, ''), /\bquot(e|ation)\b/i);
-  assert.match(out.zipName, /files\.zip$/); assert.doesNotMatch(out.zipName, /quot/i);
+  assert.match(out.zipName, /^Q-\d+\.zip$/); assert.doesNotMatch(out.zipName, /quot/i);
 });
 test('[Policy §7, §12.8] Quotation: real Issued and Valid Until dates, 30 days', async () => {
   const { text } = await build('defense');
