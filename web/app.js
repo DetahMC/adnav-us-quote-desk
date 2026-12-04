@@ -1094,9 +1094,15 @@ const pctTxt = (r) => (r * 100).toFixed(3).replace(/0+$/, '').replace(/\.$/, '')
 // ---- step 1: customer
 // A building number such as "L6-1581" (Kennedy Space Center) is never in the Census Bureau's street list, so its
 // miss is expected, not a mistake to fix: say so plainly, and that the ZIP code's rate is used.
-function censusMissNote(n) {
-  if (!buildingStyleNumber(Q.shipTo.street)) return note('warn', esc(n));
-  return note('info', `${esc(((Q.shipTo.street || [])[0] || '').trim())} is a building number that the US Census Bureau's street list does not have (common on bases and space centers). Nothing to fix: sales tax uses the rate for ZIP ${esc(String(Q.shipTo.zip || '').slice(0, 5))}.`);
+// The Census Bureau's street list misses some real addresses: business campuses, new buildings, building numbers
+// on bases (Sean, 4 Dec 2026: 5600 West Sand Lake Road, Orlando, which Google suggests). When the ZIP has one tax
+// rate the street is not needed, so this is a calm note. Only when the rate depends on the street is it a warning.
+function censusMissNote(n, lk) {
+  const street = esc(((Q.shipTo.street || []).find((x) => /^\d/.test(String(x || '').trim())) || (Q.shipTo.street || [])[0] || '').trim());
+  const zip = esc(String(Q.shipTo.zip || '').slice(0, 5));
+  if (buildingStyleNumber(Q.shipTo.street)) return note('info', `${street} is a building number that the US Census Bureau's street list does not have (common on bases and space centers). Nothing to fix: sales tax uses the rate for ZIP ${zip}.`);
+  if (lk && lk.confirmed) return note('info', `${street} is not in the US Census Bureau's street list (it misses some business sites and newer buildings). Nothing to fix: ZIP ${zip} has one sales tax rate, and that is the rate used.`);
+  return note('warn', `${street} is not in the US Census Bureau's street list, and ZIP ${zip} has more than one sales tax rate, so the rate needs the street. Check the street, city and ZIP. If they are right, enter the rate under Sales tax.`);
 }
 function addrCheckHtml() {
   if (zipStateMismatch(Q.shipTo.zip, Q.shipTo.state)) return note('warn', `ZIP ${esc(Q.shipTo.zip)} is ${esc(zipStatesText(zipStates(Q.shipTo.zip)))}, but the state is ${esc(stateName(Q.shipTo.state))}. Check both: tax and shipping depend on them.`);
@@ -1104,7 +1110,7 @@ function addrCheckHtml() {
   if (lk && lk.suggested) { const g = lk.suggested; const label = [titleCase(g.line1), titleCase(g.city), g.zip].filter(Boolean).join(', '); const typed = [(Q.shipTo.street || []).find((x) => /^\d/.test(String(x || '').trim())) || '', Q.shipTo.city, String(Q.shipTo.zip || '').slice(0, 5)].filter(Boolean).join(', '); void typed; return note('warn', `The US Census Bureau has this address as <b>${esc(label)}</b>. <button class="btn link" data-action="use-street" data-street="${esc(titleCase(g.line1))}" data-city="${esc(titleCase(g.city))}" data-zip="${esc(g.zip)}">Use it</button>, or check it with the customer.${lk.confirmed ? '' : ' Sales tax waits until this is settled.'}`); }
   if (!lk || !lk.ok || !lk.address) return '';
   if (lk.address.matched) return note('ok', `Address found: ${esc(lk.address.matched)}${lk.address.county ? ', ' + esc(lk.address.county) : ''}.`);
-  return (lk.notes || []).filter((n) => /could not find this street/.test(n)).map((n) => censusMissNote(n)).join('');
+  return (lk.notes || []).filter((n) => /could not find this street/.test(n)).map((n) => censusMissNote(n, lk)).join('');
 }
 // Ship to and Bill to each need a company, a contact, or both (Sean, 3 Dec 2026).
 function partyOk(which) { return !!partyName(Q, which); }
@@ -1386,7 +1392,7 @@ function taxHtml(ev) {
       ${t.parts && t.parts.length > 1 ? `<div class="parts">${t.parts.map((p) => `<span>${esc(p.name)} <b>${pctTxt(p.rate)}</b></span>`).join('')}</div>` : ''}
       ${t.noTax ? '' : shipCostField(st)}`;
     const notes = (r && r.notes ? r.notes : []).filter((n) => !/Census Bureau lists ZIP/.test(n));
-    body += notes.filter((n) => /busy|could not/i.test(n)).map((n) => (/could not find this street/.test(n) ? censusMissNote(n) : note('warn', esc(n)))).join('');
+    body += notes.filter((n) => /busy|could not/i.test(n)).map((n) => (/could not find this street/.test(n) ? censusMissNote(n, r) : note('warn', esc(n)))).join('');
     const differs = t.zipTable && Math.abs(t.zipTable.rate - t.rate) >= 0.00005;
     body += `<details class="breakdown"><summary>How this rate was found${differs ? ' (differs from leadership\'s ZIP table)' : ''}</summary>
       ${zipTableHtml(t.zipTable, t.rate)}
