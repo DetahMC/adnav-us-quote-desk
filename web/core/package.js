@@ -38,20 +38,15 @@ const capFile = (name, n = 36) => { const t = safe(name); const m = t.match(/^(.
 // Filing Guide v2 worked example: customer "L3Harris ForceX" > division "L3Harris ForceX Nashville" > request.
 // Shortening never makes the division repeat the customer folder: the site keeps its name.
 export const folderNames = (q) => {
-  const cust = capName(q.customerFolder || q.customer) || 'Customer';
-  // Unless the salesperson typed it, the site folder is the customer folder plus the ship-to city. Worked out
-  // here, not stored, so a quote saved with an older name ("Applied Physical Science Corp", 4 Dec) files
-  // correctly without touching its approvals.
-  const town = q.shipTo && q.shipTo.city ? String(q.shipTo.city).toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase()) : '';
+  // Built from the shortened customer folder itself, so the site folder always reads "<customer folder> <city>"
+  // and shortening can never cut the city off (Sean, 4 Dec 2026: "Applied Physical Sciences Corp" with a
+  // Pawcatuck ship-to came out as "Applied Physical Sciences" > "Applied Physical Sciences Corp").
+  const cust = capName(q.customerFolder || q.customer, 30) || 'Customer';
+  const town = q.shipTo && q.shipTo.city ? capName(String(q.shipTo.city).toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase()), 16) : '';
   // Sean, 4 Dec 2026: the site folder is the customer folder plus the ship-to city, period. A stored or typed
   // division name is used only when there is no ship-to city.
-  const full = safe(town ? `${q.customerFolder || q.customer} ${town}` : q.division || q.customer);
-  let div = capName(full, 36) || 'Division';
-  if (div === cust && full !== cust) {
-    const site = full.startsWith(safe(q.customerFolder || q.customer)) ? full.slice(safe(q.customerFolder || q.customer).length).trim() : '';
-    if (site) div = `${capName(cust, Math.max(8, 35 - site.length))} ${capName(site, 20)}`.trim();
-  }
-  return { cust, div, req: capName(q.requestFolder, 34) || capName(quoteRef(q), 34) || 'Request' };
+  const div = town ? `${cust} ${town}` : capName(q.division || q.customer, 48) || 'Division';
+  return { cust, div, req: capName(q.requestFolder, 36) || capName(quoteRef(q), 36) || 'Request' };
 };
 
 // Filing Guide v2 step 6: AdNav_<customer>_<request>_Quote.docx; an estimate is never called a quote.
