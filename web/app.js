@@ -11,7 +11,7 @@ import { parseRequestEmail } from './core/intake.js';
 import { zipStates, zipStateMismatch, zipStatesText } from './core/zipstate.js';
 import { evaluate, contentHash, DEAL_TYPES, dealEvidence, REVIEW_TO, DELIVERY, isDestinationTerm, COST_OF_MONEY_BY } from './core/rules.js';
 import { scanText, scanFileName } from './core/evidence.js';
-import { buildPackage, sharepointPath, approvalKey, isApproved, safe, NUMBERED_FOLDERS, filingWhere, folderNames as folderNamesOf, pathCheck, SHAREPOINT_HOME } from './core/package.js';
+import { buildPackage, sharepointPath, approvalKey, isApproved, safe, NUMBERED_FOLDERS, filingWhere, filedHash, versionNo, folderNames as folderNamesOf, pathCheck, SHAREPOINT_HOME } from './core/package.js';
 window.NUMBERED_FOLDERS = NUMBERED_FOLDERS;
 import { loadPackaging, packOrder, quotePacking, boxesText, setPackagingOverrides, packagingInfo, guideGroupFor } from './core/packaging.js';
 import { deriveTax, collects } from './core/tax.js';
@@ -514,7 +514,7 @@ function quoteRow(q) {
 }
 function safeEval(q) { try { return evaluate(q); } catch { return null; } }
 function stage(q, ev) {
-  if (q.issuedAt) return ['Sent', 'ok'];
+  if (issuedNow(q)) return ['Sent', 'ok'];
   if (ev && isApproved(q, ev, contentHash(q))) return ['Approved: send it', 'ok'];
   if (q.submittedHash && q.submittedHash === contentHash(q)) return ['Waiting on BD Ops', 'info'];
   if (q.submittedHash) return ['Changed: send for review again', 'warn'];
@@ -1044,7 +1044,7 @@ function stepperHtml(ev) {
   const visited = Q.visited || {};
   return `<ol>${STEPS.map((s, i) => {
     const attention = i < 4 && st[s.id] && (visited[s.id] || i < cur);
-    let done = i < 4 ? !st[s.id] && (visited[s.id] || i < cur) : s.id === 'review' ? ev.ready && (visited.review || i < cur) : s.id === 'approval' ? approved : !!Q.issuedAt;
+    let done = i < 4 ? !st[s.id] && (visited[s.id] || i < cur) : s.id === 'review' ? ev.ready && (visited.review || i < cur) : s.id === 'approval' ? approved : issuedNow(Q);
     if (i === cur && i < 4 && st[s.id]) done = false;
     const cls = [i === cur ? 'current' : '', attention ? 'attention' : '', done ? 'done' : ''].join(' ');
     const lock = i > cur && gateFor(s.id, ev);
@@ -1484,7 +1484,7 @@ function finishTasks(ev) {
     { id: 'approvals', stage: 'approval', title: 'Record the approval', done: approved, summary: (() => { const r = (Q.approvals || []).find((a) => a.hash === h); return r ? `Approved by ${r.by} on ${longDate(r.date)}` : 'Waiting for BD Operations'; })() },
     { id: 'customer', stage: 'send', title: 'Send it to the customer', done: d.customer === h, summary: `To ${Q.contact.email || 'the customer'}` },
     { id: 'folder07', stage: 'send', title: 'Save it in folder 07', done: d.folder07 === h, summary: '07 Gate 4 Record and Submission' },
-    { id: 'wrap', stage: 'send', title: 'Update Salesforce', done: !!Q.issuedAt, summary: Q.issuedAt ? `Updated on ${longDate(Q.issuedAt.slice(0, 10))}` : '' },
+    { id: 'wrap', stage: 'send', title: 'Update Salesforce', done: issuedNow(Q), summary: issuedNow(Q) ? `Updated on ${longDate(Q.issuedAt.slice(0, 10))}` : '' },
   ];
 }
 function taskList(ev, stage, bodies) {
@@ -1521,16 +1521,16 @@ function stepApproval(ev) {
       const isRev = where === 'revision';
       const top = where === 'newCustomer' ? n.cust : sameName ? n.req : n.div;
       const tree = !where ? '' : isRev
-        ? `${node(0, 'Bids (deal files)')}${node(1, esc(n.cust))}${sameName ? '' : node(2, esc(n.div))}${node(sameName ? 2 : 3, `<b>${esc(n.req)}</b>`, ' <span class="muted small">&larr; open it</span>')}`
+        ? `${node(0, 'Bids (deal files)')}${node(1, esc(n.cust))}${sameName ? '' : node(2, esc(n.div))}${node(sameName ? 2 : 3, esc(n.req))}${node(sameName ? 3 : 4, '<b>06 Proposal or Quote</b>', ' <span class="muted small">&larr; drop the files in here</span>', 'pick')}`
         : where === 'newCustomer'
           ? `${node(0, 'Bids (deal files)', ' <span class="muted small">&larr; drop it in here</span>')}${node(1, `<b>${esc(n.cust)}</b>`, tag, 'pick')}${node(2, esc(n.div))}${node(3, esc(n.req))}`
           : `${node(0, 'Bids (deal files)')}${node(1, esc(n.cust), ' <span class="muted small">&larr; open it</span>')}${sameName ? '' : node(2, `<b>${esc(n.div)}</b>`, tag, 'pick')}${node(sameName ? 2 : 3, sameName ? `<b>${esc(n.req)}</b>` : esc(n.req), sameName ? tag : '', sameName ? 'pick' : '')}`;
-      const drag = isRev ? `Open <b>${esc(n.req)}</b> and drag the new files into the folders with the same names. In 06, put "NOT CURRENT - " in front of the old drafts' names.`
+      const drag = isRev ? `Open <b>06 Proposal or Quote</b> in <b>${esc(n.req)}</b> and drag the files in. When SharePoint says a file already exists, click <b>Replace</b>. SharePoint keeps the old one in its version history.${(ev.termsCheck || []).length ? ` Drag the <b>05</b> folder into <b>${esc(n.req)}</b>.` : ''}`
         : where === 'newCustomer' ? `Drag the <b>${esc(n.cust)}</b> folder into <b>Bids (deal files)</b>.`
           : sameName ? `Open <b>${esc(n.cust)}</b> and drag the <b>${esc(n.req)}</b> folder in.`
             : `Open <b>${esc(n.cust)}</b>. If <b>${esc(n.div)}</b> is there, open it and drag in the <b>${esc(n.req)}</b> folder from inside the download. If not, drag in the whole <b>${esc(n.div)}</b> folder.`;
       return `
-      ${isRev ? `<p class="where-q"><b>New version of a filed ${noun()}.</b> <button class="btn link small" data-action="filing" data-k="where" data-v="">Not a new version?</button></p>` : `<div class="q-row plain"><div class="q-text"><b>Is there already a folder for ${esc(n.cust)} in Bids (deal files)?</b></div>
+      ${isRev ? `<p class="where-q"><b>New version of a ${noun()} already in SharePoint</b>${Q.filed && Q.filed.date ? ` (filed ${esc(longDate(Q.filed.date))})` : ''}. Only the working files in 06 change. <button class="btn link small" data-action="filing" data-k="where" data-v="">Not a new version?</button></p>` : `<div class="q-row plain"><div class="q-text"><b>Is there already a folder for ${esc(n.cust)} in Bids (deal files)?</b></div>
         <div class="seg">${yn('site', 'Yes')}${yn('newCustomer', 'No')}</div></div>`}
       ${where && !isRev && pathCheck(Q, isApproved(Q, ev, h)).long ? note('warn', `<b>These folder names are long.</b> Windows may refuse to unzip the deepest files (it stops at 260 characters, counted from C:\\). Unzip into a short folder such as C:\\Q, or shorten the customer folder name under More options below.`) : ''}
       ${where ? `<div class="ftree pick-tree">${tree}</div>
@@ -1628,9 +1628,9 @@ function stepSend(ev) {
       ${ev.calc.lines.filter((l) => l.part).map((l) => sfRow(esc(l.part), l.qty, l.unit, l.sfUnit !== null && l.unit !== null && Math.abs(l.sfUnit - l.unit) > 0.005 ? l.sfUnit : null)).join('')}
       ${ev.calc.shippingQuoted ? sfRow('Shipping', 1, ev.calc.shippingQuoted) : ''}${ev.calc.tax ? sfRow('Sales tax', 1, ev.calc.tax) : ''}${ev.calc.costOfMoney ? sfRow('Cost of money', 1, ev.calc.costOfMoney) : ''}
       </tbody><tfoot><tr><td>Total</td><td></td><td class="num">${money(ev.calc.total)}</td></tr></tfoot></table>
-      <label class="check"><input type="checkbox" data-action="issued" ${Q.issuedAt ? 'checked' : ''}> Salesforce is updated${Q.issuedAt ? ` (${esc(longDate(Q.issuedAt.slice(0, 10)))})` : ''}</label>`,
+      <label class="check"><input type="checkbox" data-action="issued" ${issuedNow(Q) ? 'checked' : ''}> Salesforce is updated${issuedNow(Q) ? ` (${esc(longDate(Q.issuedAt.slice(0, 10)))})` : ''}</label>`,
   };
-  return `${Q.issuedAt ? note('ok', `<b>All done.</b> Sent, filed and in Salesforce.`) : ''}${taskList(ev, 'send', bodies)}`;
+  return `${issuedNow(Q) ? note('ok', `<b>All done.</b> Sent, filed and in Salesforce.`) : ''}${taskList(ev, 'send', bodies)}`;
 }
 
 // Defense or commercial: the first choice, and always the salesperson's own.
@@ -1833,7 +1833,7 @@ function onChange(e) {
   if (el.dataset.boxI != null) { Q.boxesManual[Number(el.dataset.boxI)].box = el.value; save(); rerenderStep(); return autoLookups(0); }
   if (el.dataset.boxnI != null) { Q.boxesManual[Number(el.dataset.boxnI)].count = el.value === '' ? '' : Number(el.value); save(); rerenderStep(); return autoLookups(0); }
   if (el.dataset.action === 'svc') { Q.shipService = el.value; save(); return rerenderStep(); }
-  if (el.dataset.action === 'issued') { Q.issuedAt = el.checked ? new Date().toISOString() : ''; save(); return rerenderStep(); }
+  if (el.dataset.action === 'issued') { Q.issuedAt = el.checked ? new Date().toISOString() : ''; Q.issuedHash = el.checked ? contentHash(Q) : ''; save(); return rerenderStep(); }
   const path = el.dataset.path; if (!path) return;
   if (el.tagName !== 'SELECT' && !['checkbox', 'radio', 'date'].includes(el.type)) {
     // Text fields were applied on input. On leaving a field, remember what can be reused and look things up.
@@ -1930,7 +1930,7 @@ async function onClick(e) {
     case 'tax-auto': Q.taxManual = null; save(); rerenderStep(); autoLookups(0); break;
     case 'tax-retry': runTax(true); break;
     case 'exempt': Q.taxExempt = b.dataset.v; Q.taxExemptSource = ''; save(); rememberCustomer(); rerenderStep(); break;
-    case 'filing': Q.filing = b.dataset.k === 'where' ? { where: b.dataset.v } : { ...(Q.filing || {}), [b.dataset.k]: b.dataset.v === 'true' }; if ((Q.done || {}).foldersZip) delete Q.done.foldersZip; save(); rerenderStep(); break;
+    case 'filing': Q.filing = b.dataset.k === 'where' ? { where: b.dataset.v || 'ask', at: contentHash(Q) } : { ...(Q.filing || {}), [b.dataset.k]: b.dataset.v === 'true' }; if ((Q.done || {}).foldersZip) delete Q.done.foldersZip; save(); rerenderStep(); break;
     case 'save-owner': return saveOwnerProfile();
     case 'add-owner': return addOwner();
     case 'use-part': { const ln = Q.lines.find((x) => x.part === b.dataset.from); if (ln) { ln.part = b.dataset.part; ln.desc = catalogDesc(ln.part) || ''; delete ln.suggest; } autoNames(); sync(); save(); rerenderStep(); autoLookups(0); break; }
@@ -1944,7 +1944,12 @@ async function onClick(e) {
     case 'download-zip': if (!evaluate(Q).ready) { toast(`Finish the ${noun()} first: the Preview step lists what is open.`); break; } await withBuild(b, (out) => (b.dataset.task ? download(out.dragZip, out.zipName, 'application/zip') : download(out.zipBytes, out.zipName, 'application/zip')));
       if (b.dataset.task) { (Q.done ||= {})[b.dataset.task] = contentHash(Q); save(); rerenderStep(); toast('Downloaded. Unzip it, drag it into SharePoint, then confirm.', 6000); }
       break;
-    case 'placed': if ((Q.done || {}).foldersZip !== contentHash(Q)) { toast('Download the folders first.'); break; } markDone('folders'); break;
+    case 'placed': if ((Q.done || {}).foldersZip !== contentHash(Q)) { toast('Download the folders first.'); break; }
+      // Remember what is in SharePoint now, so a later change is filed as a new version of it.
+      { const where = filingWhere(Q); const out = await build(); const n = out.names;
+        Q.filed = { hash: contentHash(Q), date: todayISO(), n: versionNo(Q), folders: folderNamesOf(Q), where: where === 'revision' ? (Q.filed || {}).where || 'site' : where, names: [n.quoteDocx, out.quotePdf ? n.quotePdf : '', n.calc, (out.filing.files || []).some((x) => x[1] === n.salesforce) ? n.salesforce : ''].filter(Boolean) };
+        Q.filing = {}; }
+      markDone('folders'); break;
     case 'use-street': { const st = Q.shipTo.street || []; const i = Math.max(0, st.findIndex((x) => /^\d/.test(String(x || '').trim()))); st[i] = b.dataset.street; Q.shipTo.street = st; if (b.dataset.city) Q.shipTo.city = b.dataset.city; if (b.dataset.zip) Q.shipTo.zip = b.dataset.zip; if (Q.billSame !== false) Q.billTo = billFromShip(); save(); sync(); refresh(); runTax(true); break; }
     case 'task-open': Q._open = b.getAttribute('aria-expanded') === 'true' ? 'none' : b.dataset.id; rerenderStep(); break;
     case 'dl': if (['review', 'customer', 'folder07'].includes(b.dataset.what) && !evaluate(Q).ready) { toast(`Finish the ${noun()} first: the Preview step lists what is open.`); break; }
@@ -2051,7 +2056,7 @@ async function serverPdf(docx) {
 const BUILD = { hash: null, out: null, job: null };
 async function build() {
   sync();
-  const h = contentHash(Q) + ':' + JSON.stringify(Q.approvals || []) + JSON.stringify(Q.filing || {}) + ':' + Object.keys(FILES).join(',');
+  const h = contentHash(Q) + ':' + JSON.stringify(Q.approvals || []) + JSON.stringify(Q.filing || {}) + JSON.stringify(Q.filed || {}) + ((Q.done || {}).folders || '') + ':' + Object.keys(FILES).join(',');
   if (BUILD.hash === h && (BUILD.out || BUILD.job)) return BUILD.out || BUILD.job;
   const env = { JSZip: window.JSZip, DOMParser, XMLSerializer, bidTemplate: TEMPLATES.bid, estimateTemplate: TEMPLATES.estimate, calcTemplate: TEMPLATES.calc, bankLetter: TEMPLATES.bank, directory: CFG.directory || {}, toPdf: SERVER.pdf ? serverPdf : null };
   const attachments = { salesforcePdf: FILES.salesforce || null, customerDocs: Object.entries(FILES).filter(([k]) => k.startsWith('doc:')).map(([, f]) => f), correspondence: Object.entries(FILES).filter(([k]) => k.startsWith('mail:')).map(([, f]) => f) };
@@ -2065,6 +2070,13 @@ async function withBuild(btn, fn) {
   try { const out = await build(); await fn(out); if (out.pdfError) toast('The PDF could not be made this time, so it was left out. Use Word: File > Save as > PDF.', 7000); }
   catch (e) { console.error(e); toast(`Something went wrong building the files: ${e.message}. Your quote is saved; press the button again.`, 7000); }
   finally { btn.disabled = false; btn.innerHTML = label; }
+}
+// Salesforce is updated for this version only: a new version of a filed quote is typed in again (Filing Guide v2 step 10).
+function issuedNow(q) {
+  if (!q.issuedAt) return false;
+  const h = contentHash(q);
+  if (q.issuedHash) return q.issuedHash === h;
+  const filed = filedHash(q); return !filed || filed === h;
 }
 function markDone(task) { (Q.done ||= {})[task] = contentHash(Q); Q._open = null; save(); rerenderStep(); }
 function download(bytes, name, mime) {
@@ -2083,8 +2095,8 @@ async function downloadOne(out, what) {
   if (what === 'customer') { const e = out.emlFiles[1]; download(e.bytes, e.name, 'message/rfc822'); markDone('customer'); return; }
   if (what === 'folder07') {
     const z = new window.JSZip(); const f = z.folder('07 Gate 4 Record and Submission');
-    if (out.quotePdf) f.file(out.names.quotePdf, out.quotePdf);
-    if (TEMPLATES.bank) f.file(out.names.bankLetter, TEMPLATES.bank);
+    if (out.quotePdf) f.file(out.names.pdf07, out.quotePdf);
+    if (TEMPLATES.bank) f.file(out.names.bank07, TEMPLATES.bank);
     f.file(out.names.gate4, out.gate4.replace(/\n/g, '\r\n'));
     download(await z.generateAsync({ type: 'uint8array' }), `${safe(Q.customer)} ${safe(quoteRef(Q))} - 07 sent copies.zip`, 'application/zip'); markDone('folder07'); return;
   }

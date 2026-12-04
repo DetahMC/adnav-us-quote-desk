@@ -223,6 +223,42 @@ test('Approved quote: 07 holds what went to the customer, bank letter named per 
   assert.ok(cust.attachments[out.names.quotePdf], 'customer email carries the PDF');
 });
 
+test('Filing: a change after the files are in SharePoint is a new version, with no question (Sean, 4 Dec 2026)', async () => {
+  const { contentHash } = await import('../web/core/rules.js');
+  const { filingWhere, versionNo, fileNames } = await import('../web/core/package.js');
+  const q = { customer: 'Leidos', sfQuote: 'Q-030347', docType: 'quotation', lines: [{ part: 'A', qty: 1 }], filing: {} };
+  assert.equal(filingWhere(q), '');
+  q.filed = { hash: contentHash(q), where: 'site', n: 1, date: '2026-12-04' };
+  assert.equal(filingWhere(q), 'site', 'unchanged: still the first filing');
+  q.lines[0].qty = 2;
+  assert.equal(filingWhere(q), 'revision');
+  assert.equal(versionNo(q), 2);
+  assert.equal(fileNames(q).pdf07.endsWith('_v2.pdf'), true);
+  assert.equal(fileNames(q).quotePdf.endsWith('_Quote.pdf'), true);
+  // "Not a new version?" on this version is kept; an answer from before the change is not.
+  q.filing = { where: 'ask', at: contentHash(q) };
+  assert.equal(filingWhere(q), '');
+  q.filing = { where: 'site', at: 'old' };
+  assert.equal(filingWhere(q), 'revision');
+  // Quotes filed before this change only have done.folders: a change after it is still a new version.
+  const old = { customer: 'X', lines: [{ part: 'A', qty: 1 }], filing: { where: 'site' } };
+  old.done = { folders: contentHash(old) };
+  assert.equal(filingWhere(old), 'site');
+  old.lines[0].qty = 3;
+  assert.equal(filingWhere(old), 'revision');
+  // The third version after a filed revision.
+  q.filing = {}; q.filed = { hash: contentHash(q), where: 'site', n: 2 };
+  q.lines[0].qty = 5;
+  assert.equal(versionNo(q), 3);
+  // A new version goes into the folders as filed, even when the change alters the request name.
+  const { folderNames } = await import('../web/core/package.js');
+  q.filed.folders = { cust: 'Leidos', div: 'Leidos Long Beach', req: 'Q-030347 GC-POE-CABLE-20M 1 unit' };
+  q.requestFolder = 'Q-030347 GC-POE-CABLE-20M 5 units';
+  assert.equal(folderNames(q).req, 'Q-030347 GC-POE-CABLE-20M 1 unit');
+  q.filing = { where: 'ask', at: contentHash(q) };
+  assert.equal(folderNames(q).req, 'Q-030347 GC-POE-CABLE-20M 5 units', 'not a new version: its own folder');
+});
+
 test('Filing: the download is exactly the folder to drag, for each answer (Sean, 4 Dec 2026)', async () => {
   const q = base();
   const top = async (out) => [...new Set(Object.keys((await JSZip.loadAsync(out.dragZip)).files).map((k) => k.split('/')[0]))];
@@ -241,13 +277,18 @@ test('Filing: the download is exactly the folder to drag, for each answer (Sean,
     assert.deepEqual(await top(out), ['Leidos Long Beach']);
     assert.match(out.filing.steps.join(' '), /Open "Leidos"\. If "Leidos Long Beach" is there, open it and drag in the "Q-030347 GC-POE-CABLE-20M 1 unit" folder from inside the download\. If it is not there, drag in the whole "Leidos Long Beach" folder\./);
   }
-  // A new version: dated names, only the folders with new files, nothing that would overwrite.
+  // A new version (Sean, 4 Dec: overwrite in 06): the working files on their own, with the same names, so
+  // SharePoint replaces the old drafts. 07 copies get _v2 so what went to the customer is never replaced.
   q.filing = { where: 'revision' };
   out = await buildPackage(q, env);
-  assert.equal(out.names.quoteDocx, 'AdNav_Leidos_Q030347_Quote_2026-11-25.docx');
-  assert.deepEqual((await top(out)).sort(), ['06 Proposal or Quote', '07 Gate 4 Record and Submission']);
-  assert.match(out.filing.steps.join(' '), /nothing is overwritten/);
-  assert.match(out.filing.steps.join(' '), /"NOT CURRENT - " at the front of the earlier drafts/);
+  assert.equal(out.names.quoteDocx, 'AdNav_Leidos_Q030347_Quote.docx');
+  assert.equal(out.names.pdf07, 'AdNav_Leidos_Q030347_Quote_v2.pdf');
+  assert.equal(out.names.gate4, 'AdNav_Leidos_Q030347_Gate4_Record_v2.txt');
+  { const k = Object.keys((await JSZip.loadAsync(out.dragZip)).files).sort();
+    assert.ok(k.includes('AdNav_Leidos_Q030347_Quote.docx') && k.includes('BACKGROUND_AdNav_Leidos_Q030347_PriceCalc.xlsx'), k.join());
+    assert.ok(k.every((x) => !x.includes('/') || x.startsWith('05 ')), 'only loose 06 files (and a 05 terms check): ' + k.join()); }
+  assert.match(out.filing.steps.join(' '), /06 Proposal or Quote.*click Replace/);
+  assert.doesNotMatch(out.filing.steps.join(' '), /NOT CURRENT/);
   // The All files package keeps the full structure.
   z = await JSZip.loadAsync(out.zipBytes);
   assert.ok(z.file('START HERE.html'));

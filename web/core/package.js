@@ -38,6 +38,10 @@ const capFile = (name, n = 32) => { const t = safe(name); const m = t.match(/^(.
 // Filing Guide v2 worked example: customer "L3Harris ForceX" > division "L3Harris ForceX Nashville" > request.
 // Shortening never makes the division repeat the customer folder: the site keeps its name.
 export const folderNames = (q) => {
+  // Once filed, the folders exist in SharePoint under the names they were filed with. A new version goes into
+  // those same folders, even when the change alters a name (Sean, 4 Dec: 1 unit changed to 2 units).
+  const f = q.filed && q.filed.folders;
+  if (f && f.cust && f.req && (filedHash(q) === contentHash(q) || filingWhere(q) === 'revision')) return { ...f };
   // Filing Guide v2 step 2: the customer folder is the customer's full legal name, never shortened (4 Dec 2026).
   // Path length is saved in the request folder, the file names and the ZIP name instead; pathCheck() warns if
   // a path would still be too long for Windows to unzip.
@@ -68,7 +72,7 @@ export function pathCheck(q, approved = false) {
   // The copies of what went to the customer (quotation PDF, bank letter) are in 07 only once it is approved;
   // before that they are saved later with the separate, shallow "07" download on the Send step.
   const pairs = [['03', doc], ['09', doc], ['06', names.quoteDocx], ['06', names.calc], ['06', names.salesforce], ['07', names.gate4], ['05', names.terms]];
-  if (approved) pairs.push(['07', names.quotePdf], ['07', names.bankLetter]);
+  if (approved) pairs.push(['07', names.pdf07], ['07', names.bank07]);
   const inside = [n.cust, n.div, n.req].join('/').length + Math.max(...pairs.map(([k, f]) => 1 + F[k].length + 1 + f.length));
   const total = DOWNLOADS.length + zipNameOf(q).replace(/\.zip$/, '').length + 1 + inside;
   return { inside, total, long: total > PATH_WARN };
@@ -81,28 +85,45 @@ export const docNoun = (q) => (isEstimate(q) ? 'budgetary estimate' : 'quotation
 // 'newCustomer': no customer folder yet; 'site': the customer folder exists (the download is the site
 // folder holding the request, so it works whether or not the site folder is there yet);
 // 'revision': this request is already filed. ('newSite' from 4 Dec morning reads as 'site'.) Older quotes stored two yes/no answers.
+// Once the files are in SharePoint, the Desk remembers that version (q.filed, or q.done.folders on quotes
+// filed before 4 Dec evening). Any change after that is a new version of a filed request: no question asked.
+// An answer picked on this version (f.at) wins; 'ask' means the salesperson said it is not a new version.
+export const filedHash = (q) => (q.filed && q.filed.hash) || (q.done && q.done.folders) || '';
 export function filingWhere(q) {
   const f = q.filing || {};
-  if (f.where) return f.where;
+  const h = contentHash(q);
+  const filed = filedHash(q);
+  const fresh = !filed || filed === h || f.at === h;
+  if (f.where && fresh) return f.where === 'ask' ? '' : f.where;
+  if (filed && filed !== h) return 'revision';
+  if (q.filed && q.filed.where) return q.filed.where;
+  if (f.where) return f.where === 'ask' ? '' : f.where;
   if (f.revision) return 'revision';
   if (f.newCustomer === true) return 'newCustomer';
   if (f.newCustomer === false) return 'site';
   return '';
 }
+// A new version of a filed request (Sean, 4 Dec): the working files in 06 keep their names, so dragging
+// them in replaces the old drafts (SharePoint keeps the old ones in its version history). What went to the
+// customer is never replaced: the copies for 07, the Gate 4 record and a terms check get "_v2", "_v3"...
+export const versionNo = (q) => (filingWhere(q) === 'revision' ? ((q.filed && q.filed.n) || 1) + 1 : (q.filed && q.filed.n) || 1);
 export function fileNames(q) {
-  // A new version of a filed request gets dated names, so nothing in SharePoint is overwritten.
-  const d = filingWhere(q) === 'revision' ? `_${q.quoteDate || ''}`.replace(/_$/, '') : '';
+  const v = versionNo(q);
+  const d = v > 1 ? `_v${v}` : '';
   const cust = tag(q.customerFolder || q.customer).slice(0, 16) || 'Customer';
   const ref = tag(q.customerRef || q.sfQuote || q.deskRef).slice(0, 14) || 'Request';
   const base = `AdNav_${cust}_${ref}`;
+  const bank = `Attachment A - AdNav ${capName(q.customerFolder || q.customer, 24) || 'Customer'} ${safe(quoteRef(q))} Bank Letter JPMorgan`;
   return {
-    quoteDocx: `${base}_${docWord(q)}${d}.docx`,
-    quotePdf: `${base}_${docWord(q)}${d}.pdf`,
-    calc: `BACKGROUND_${base}_PriceCalc${d}.xlsx`,
-    salesforce: `BACKGROUND_${base}_Salesforce${d}.pdf`,
+    quoteDocx: `${base}_${docWord(q)}.docx`,
+    quotePdf: `${base}_${docWord(q)}.pdf`,
+    calc: `BACKGROUND_${base}_PriceCalc.xlsx`,
+    salesforce: `BACKGROUND_${base}_Salesforce.pdf`,
     gate4: `${base}_Gate4_Record${d}.txt`,
-    bankLetter: `Attachment A - AdNav ${capName(q.customerFolder || q.customer, 24) || 'Customer'} ${safe(quoteRef(q))} Bank Letter JPMorgan.pdf`,
-    sentEmail: `${base}_Sent_to_customer.eml`,
+    bankLetter: `${bank}.pdf`,
+    pdf07: `${base}_${docWord(q)}${d}.pdf`,
+    bank07: `${bank}${d}.pdf`,
+    sentEmail: `${base}_Sent_to_customer${d}.eml`,
     terms: `${base}_Terms_Check_Request${d}.eml`,
   };
 }
@@ -156,9 +177,10 @@ export function filingInstructions(q, ev, names, version, extra) {
   steps.push(`Open ${SHAREPOINT_HOME} and click Bids (deal files) in the left menu.`);
   const where = filingWhere(q);
   if (where === 'revision') {
-    steps.push(`Open ${custF} > ${divF} > ${reqF}. This request is already filed, so you only add the new files.`);
-    steps.push('Unzip the download. Drag the files from each of its numbered folders into the numbered folder with the same name. The new files carry the date in their names, so nothing is overwritten.');
-    steps.push('In 06 Proposal or Quote, put "NOT CURRENT - " at the front of the earlier drafts\' names (Filing Guide v2 worked example). Do not delete them.');
+    steps.push(`Open ${custF} > ${divF} > ${reqF} > 06 Proposal or Quote. This request is already filed, so only the working files change.`);
+    steps.push('Unzip the download and drag its files into 06 Proposal or Quote. When SharePoint says the file already exists, click Replace. SharePoint keeps the old draft in its version history.');
+    if ((ev.termsCheck || []).length) steps.push(`Drag the download's "05 Compliance Matrix and Exceptions" folder into ${reqF}.`);
+    steps.push('Folder 07 is never replaced: the Send step gives this version its own copies there.');
   } else if (where === 'newCustomer') {
     steps.push(`Unzip the download and drag the "${custF}" folder into Bids (deal files). It holds "${divF}", the request "${reqF}" and the nine numbered folders, already filled.`);
   } else {
@@ -178,8 +200,8 @@ export function filingInstructions(q, ev, names, version, extra) {
   files.push(['07 Gate 4 Record and Submission', names.gate4, 'Gate 4 record with the quick-turn waiver of Gates 1 to 3 (save the BD Operations approval email here too)']);
   if ((ev.termsCheck || []).length) files.push(['05 Compliance Matrix and Exceptions', names.terms, 'Terms check request for Leah Hess and Alli Martin (save their result here too)']);
   if (extra.sent) {
-    files.push(['07 Gate 4 Record and Submission', names.quotePdf, `Copy of the ${docNoun(q)} exactly as sent`]);
-    if (extra.bankLetter) files.push(['07 Gate 4 Record and Submission', names.bankLetter, 'Attachment A as sent']);
+    files.push(['07 Gate 4 Record and Submission', names.pdf07, `Copy of the ${docNoun(q)} exactly as sent`]);
+    if (extra.bankLetter) files.push(['07 Gate 4 Record and Submission', names.bank07, 'Attachment A as sent']);
   }
   if (q.tax && q.tax.status === 'exempt') steps.push(`Save ${q.customer}'s sales tax exemption certificate in 03 Customer Request (Gate 3 trigger), and send a copy to Elizabeth Gomez and Troy Spier (Policy v2 section 6).`);
   return { path: sharepointPath(q), steps, files, version };
@@ -319,8 +341,8 @@ export async function buildPackage(q, env, attachments = {}) {
   f['07'].file(names.gate4, gate4.replace(/\n/g, '\r\n'));
   if (approved && quotePdf) {
     // Copies of exactly what goes to the customer (filing guide step 8).
-    f['07'].file(names.quotePdf, quotePdf);
-    if (bankLetter) f['07'].file(names.bankLetter, bankLetter);
+    f['07'].file(names.pdf07, quotePdf);
+    if (bankLetter) f['07'].file(names.bank07, bankLetter);
   }
   if ((ev.termsCheck || []).length) f['05'].file(names.terms, termsCheckEml(q, attachments, ctx));
   };
@@ -328,9 +350,13 @@ export async function buildPackage(q, env, attachments = {}) {
   const where = filingWhere(q);
   const dragDir = new JSZip();
   if (where === 'revision') {
-    fillRequest(dragDir, true);
-    // Only the folders that get new files: the request already has the nine folders.
-    for (const n of NUMBERED_FOLDERS) if (!Object.keys(dragDir.files).some((k) => k.startsWith(n + '/') && k !== n + '/')) dragDir.remove(n);
+    // A new version (Sean, 4 Dec): the working files on their own, to drop into 06 and replace the old drafts.
+    // 07 gets this version's own copies from the Send step; a new terms check keeps its 05 folder.
+    dragDir.file(names.quoteDocx, quoteDocx);
+    dragDir.file(names.calc, calcXlsx);
+    if (quotePdf) dragDir.file(names.quotePdf, quotePdf);
+    if (attachments.salesforcePdf) dragDir.file(names.salesforce, attachments.salesforcePdf.bytes);
+    if ((ev.termsCheck || []).length) dragDir.folder(NUMBERED_FOLDERS.find((n) => n.startsWith('05'))).file(names.terms, termsCheckEml(q, attachments, ctx));
   } else fillRequest(where === 'newCustomer' ? dragDir.folder(custF).folder(divF).folder(reqF) : dragDir.folder(divF).folder(reqF));
   const dragZip = await dragDir.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
   const dragTop = where === 'newCustomer' ? custF : where === 'revision' ? reqF : divF;
