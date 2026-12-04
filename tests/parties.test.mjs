@@ -22,7 +22,7 @@ test('both "same as shipping" boxes ticked: Bill to needs nothing typed', async 
   assert.deepEqual(partyBlockers(q), []);
   const out = await buildPackage(q, env);
   assert.ok(out.ev.ready, out.ev.blockers.map((b) => b.text).join('; '));
-  assert.match(billShip(out.quoteText), /^Jordan Lee \/ CACI \/ .* \| CACI \/ /);
+  assert.match(billShip(out.quoteText), /^Jordan Lee \/ CACI \/ .* \| Jordan Lee\s*CACI \/ /); // Ship To shows the person too (Sean, 4 Dec)
 });
 
 test('Bill to CACI, contact Accounts Payable; ship to a company and a person', async () => {
@@ -35,7 +35,7 @@ test('Bill to CACI, contact Accounts Payable; ship to a company and a person', a
   assert.ok(out.ev.ready, out.ev.blockers.map((b) => b.text).join('; '));
   const row = billShip(out.quoteText);
   assert.match(row, /^Accounts Payable \/ CACI \/ /);
-  assert.match(row, /\| CACI Chantilly \/ Attn: Jordan Lee/);
+  assert.match(row, /\| Jordan Lee\s*CACI Chantilly \/ [^|]* \/ 703-555-0100$/);
   assert.doesNotMatch(out.quoteText, /\[[^\]]*\]/);
   assert.match(customerEmail(q, out.ev, {}).text, /^Dear Accounts Payable,/m);
 });
