@@ -220,16 +220,15 @@ function fillAddresses(addrTbl, q) {
     '[Billing address]': billAddr.join('\n') || undefined,
     '[Phone and email]': contactLine || undefined,
   })[t]);
-  // A different person at the ship-to address gets an "Attn:" line and their own phone and email.
-  // With no ship-to company, the person's name takes the company line.
+  // Ship To shows its person the same way Bill To does (Sean, 4 Dec 2026): the contact's name over
+  // the company, then the address, then their phone and email.
   const sc = q.shipContact || {};
   const scName = String(sc.name || '').trim();
   const shipCo = String((q.shipTo && q.shipTo.company) || '').trim();
-  const otherPerson = scName && scName !== billName;
-  const shipAddr = [...(otherPerson && shipCo ? [`Attn: ${scName}`] : []), ...addressLines(q.shipTo, { includeCompany: false })];
-  const shipPhone = otherPerson ? [sc.phone || q.shipTo.phone, sc.email].filter(Boolean).join('  |  ') : q.shipTo.phone;
+  const shipAddr = addressLines(q.shipTo, { includeCompany: false });
+  const shipPhone = [sc.phone || q.shipTo.phone, sc.email].filter(Boolean).join('  |  ');
   resolveRed(shipTc, (t) => ({
-    '[Customer legal name]': shipCo || scName || cust,
+    '[Customer legal name]': [scName, shipCo].filter(Boolean).join('\n') || cust,
     '[Delivery address]': shipAddr.join('\n') || undefined,
     '[Phone]': shipPhone || undefined,
   })[t]);
