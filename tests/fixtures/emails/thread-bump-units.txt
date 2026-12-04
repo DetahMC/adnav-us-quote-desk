@@ -1,0 +1,118 @@
+Hi Robin,
+I'm working on an updated quote for two units. Please note that the previous quote has expired, and since its issuance, we have transitioned to fulfilling orders directly through our U.S. entity. As a result, our pricing structure has changed. The current lead time remains 20 weeks.
+Before finalizing the updated quote, could you please confirm the following:
+•	Product configuration: Two Boreas D50 MX5 Kits.
+•	Application: How the units will be utilized and their intended operating environment.
+•	Procurement timeline: When you anticipate issuing a purchase order and your required delivery timeframe.
+Best regards,
+Pat
+
+
+
+Pat Seller
+Defense Account Manager
+Phone: 555-555-0142
+Email: pat.seller@adnav.us
+www.advancednavigation.com
+
+
+
+From: robin.t.hale@odc.example <robin.t.hale@odc.example>
+Sent: Tuesday, December 1, 2026 1:08 PM
+To: Pat Seller <pat.seller@adnav.us>
+Subject: RE: Advanced Navigation – Boreas Evaluation Kit Pricing | Orbital Dynamics
+
+Good Afternoon Pat,
+
+Could you bump the quote up to 2 units?
+
+robin
+
+From: Pat Seller <pat.seller@adnav.us>
+Sent: Thursday, November 12, 2026 10:33 AM
+To: Hale, Robin T (US) <robin.t.hale@odc.example>
+Subject: EXTERNAL: RE: Advanced Navigation – Boreas Evaluation Kit Pricing | Orbital Dynamics
+
+Hi Robin,
+I've attached the formal quote. Given our current production backlog, the lead time remains 20 weeks.
+Could you share a bit about how you plan to use the unit? That will help me confirm the quoted configuration is a good fit for your application.
+Best,
+Pat
+
+
+Pat Seller
+Defense Account Manager
+Phone: 555-555-0142
+Email: pat.seller@adnav.us
+www.advancednavigation.com
+
+
+
+From: robin.t.hale@odc.example <robin.t.hale@odc.example>
+Sent: Thursday, November 12, 2026 7:53 AM
+To: Pat Seller <pat.seller@adnav.us>
+Subject: RE: Advanced Navigation – Boreas Evaluation Kit Pricing | Orbital Dynamics
+
+Billing/Shipping
+
+Orbital Dynamics Corporation - Sensors Division
+100 Example Parkway
+Orlando, FL 32819
+
+From: Pat Seller <pat.seller@adnav.us>
+Sent: Thursday, November 12, 2026 6:43 AM
+To: Hale, Robin T (US) <robin.t.hale@odc.example>
+Subject: EXTERNAL: Re: Advanced Navigation – Boreas Evaluation Kit Pricing | Orbital Dynamics
+
+Robin,
+
+Our current lead times are 20 weeks, as we have recently received a surplus of high-volume orders.
+
+If you're interested in getting a quote, could you please share your billing and shipping information?
+
+In the meantime, I will look for wiggle room with our operations.
+
+Best,
+Pat.
+
+
+
+________________________________________
+From: robin.t.hale@odc.example <robin.t.hale@odc.example>
+Sent: Wednesday, 11 November 2026 16:46:51
+To: Pat Seller <pat.seller@adnav.us>
+Subject: RE: Advanced Navigation – Boreas Evaluation Kit Pricing | Orbital Dynamics
+
+Hey Pat,
+
+Would it be possible to get 2 Boreas-50 D-Series units in hand by the end of the year if I placed an order this week(which would realistically go out end of next week after it works it way through my procurement)? I'll need a quote for 2-units.
+
+Thanks,
+Robin
+
+From: Pat Seller <pat.seller@adnav.us>
+Sent: Tuesday, November 3, 2026 1:13 PM
+To: Hale, Robin T (US) <robin.t.hale@odc.example>
+Subject: EXTERNAL: Advanced Navigation – Boreas Evaluation Kit Pricing | Orbital Dynamics
+
+Hi Robin,
+Thank you for reaching out.
+We offer six models across our Boreas A-Series and D-Series, all utilizing fiber optic gyroscope (FOG) technology. I've included the individual evaluation kit pricing for each below.
+Boreas A-Series – AHRS/INS (Without Integrated GNSS)
+•	Boreas A50 EK – $35,214.00
+•	Boreas A70 EK – $62,495.00
+•	Boreas A90 EK – $82,374.00
+Boreas D-Series – GNSS/INS (With Integrated GNSS)
+•	Boreas D50 MX5 EK – $40,794
+•	Boreas D70 MX5 EK – $69,101
+•	Boreas D90 MX5 EK – $88,980
+These prices are for our evaluation kits, which include the applicable cables, accessories, and equipment needed for initial setup and evaluation.
+One distinction worth highlighting is that the A-Series does not contain integrated GNSS receivers, whereas the D-Series does. Both utilize FOG technology and can provide inertial navigation capabilities in GNSS-denied environments.
+Regarding your application, I wanted to clarify a few details about the intended operating environment.
+Will this system be operating primarily underwater, at the surface, or a combination of both? If submerged, GNSS signals would not be available, so I would be interested in understanding whether you require GNSS capability during surfaced operations or whether the system is intended to operate entirely without GNSS.
+Additionally, does the platform already incorporate an external GNSS receiver or other navigation aiding systems?
+These distinctions would help us determine whether an A-Series or D-Series configuration is more appropriate for your application, particularly since the integrated GNSS receivers in the D-Series may not provide additional value during submerged operations.
+I'd be happy to arrange a brief discussion with our engineering team to better understand your requirements and help narrow down the options.
+Best regards,
+Pat Seller
+Defense Account Manager

@@ -208,7 +208,7 @@ test('pasted thread, newest first: the newest customer ask under our own reply s
   assert.doesNotMatch(r.text, /My name is Pat Seller/, 'our own replies are dropped');
 });
 
-// Sean, 4 Dec 2026 (a real Leidos thread, anonymized): the whole thread pasted from his own newest reply. Our
+// Sean, 4 Dec 2026 (a real customer thread, anonymized): the whole thread pasted from his own newest reply. Our
 // messages and signature are ignored; "Last, First M. [tag]" is the contact; an "Atten:" line is not the
 // company (the company comes from their email domain); the address is for billing and shipping; and "change
 // this quote over to the ethernet version of the GNSS compass" is 3 Ethernet kits (our quote was for three
@@ -233,4 +233,26 @@ test('GNSS Compass by name, and numbers written as words', () => {
   assert.deepEqual(read1('Hi,\nPlease quote three serial GNSS Compass units.\nThanks,\nJo Smith\n'), [['GC2-SER', 3]]);
   assert.deepEqual(read1('Hi,\nPlease quote 2 GNSS Compass Ethernet evaluation kits.\nThanks,\nJo Smith\n'), [['GC2-EK-POE', 2]]);
   assert.deepEqual(read1('Hi,\nWe need two CERTUS-MINI-N for a trial.\nThanks,\nJo Smith\n'), [['CERTUS-MINI-N', 2]]);
+});
+
+// Sean, 4 Dec 2026 (a real defense-prime thread, anonymized): the customer never wrote a part number. "Billing/
+// Shipping" heads the address block (same address for both), the From: line is a bare address while our To: line
+// reads "Hale, Robin T (US)", and the newest ask is "bump the quote up to 2 units". The product comes from our own
+// newest message ("Two Boreas D50 MX5 Kits"), shown with all three evidence lines; our price list is ignored.
+test('pasted thread: quantity-only ask, Billing/Shipping block, name from our To: line', () => {
+  const r = parseRequestEmail(read('tests/fixtures/emails/thread-bump-units.txt').toString(), parts, { today: '2026-12-04' });
+  const f = r.fields;
+  assert.equal(f.customer, 'Orbital Dynamics Corporation - Sensors Division');
+  assert.deepEqual([f.contact.name, f.contact.email, f.contact.phone], ['Robin Hale', 'robin.t.hale@odc.example', '']);
+  assert.deepEqual([f.shipTo.street, f.shipTo.city, f.shipTo.state, f.shipTo.zip, f.shipTo.shipTo, f.shipTo.billTo], [['100 Example Parkway'], 'Orlando', 'FL', '32819', true, true]);
+  assert.equal(f.billTo, null);
+  assert.deepEqual(f.lines.map((l) => [l.part, l.qty, !!l.confirm]), [['BOREAS-D50-MX5-EK', 2, true]]);
+  for (const t of [/bump the quote up to 2 units/, /2 Boreas-50 D-Series units/, /Two Boreas D50 MX5 Kits/]) assert.match(f.lines[0].from, t);
+  assert.deepEqual(f.unmatched, [], 'nothing left unexplained');
+});
+
+test('names: bare address gives First Last; a D-Series named without a part lists the parts it can be', () => {
+  const r = parseRequestEmail('From: jo.k.smith@acme.example <jo.k.smith@acme.example>\nSubject: quote\n\nHi,\nPlease quote 3 Boreas-70 D-Series units.\nThanks\n', parts, { today: '2026-12-04' });
+  assert.equal(r.fields.contact.name, 'Jo Smith');
+  assert.match(r.fields.unmatched.join(' '), /BOREAS-D70-MX5-BLK, BOREAS-D70-X20P-BLK/);
 });

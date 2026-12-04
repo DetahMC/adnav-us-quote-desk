@@ -43,7 +43,7 @@ function splitThread(body) {
   if (!starts.some((x) => x.ours) || !starts.length) return null;
   const out = [];
   // The message on top has no From: line. A salesperson who copies the whole thread from their own reply
-  // (Sean, 4 Dec 2026, Leidos) has our signature there: our address or website and no outside address.
+  // (Sean, 4 Dec 2026) has our signature there: our address or website and no outside address.
   const top = starts[0].at > 0 ? body.slice(0, starts[0].at) : '';
   const topOurs = /@(adnav\.us|advancednavigation\.com)\b|www\.advancednavigation\.com/i.test(top) && !/[A-Za-z0-9._%+-]+@(?!adnav\.us|advancednavigation\.com)[A-Za-z0-9.-]+\.[A-Za-z]{2,}/i.test(top);
   if (top.trim()) out.push({ text: top, ours: topOurs });
@@ -101,7 +101,7 @@ function parseDate(s, ref) {
 }
 
 /** Finds "street / City, ST 12345" blocks. Prefers one labelled ship-to or delivery. */
-// "Flowers, Molly J. [US-US]" (Outlook's Last, First Middle [tag]) reads as "Molly Flowers".
+// "Rivers, Jamie K. [US-US]" (Outlook's Last, First Middle [tag]) reads as "Jamie Rivers".
 export function personName(raw) {
   let n = String(raw || '').replace(/\[[^\]]*\]|\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim().replace(/^['"]|['"]$/g, '');
   const m = /^([^,]+),\s*(.+)$/.exec(n);
@@ -126,7 +126,7 @@ function compassPatterns(P) {
   const V = VARIANT[m[2]]; const of = '(?:\\s+(?:VERSIONS?|MODELS?|TYPES?)\\s+OF(?:\\s+THE)?)?';
   return m[1] ? [`${V}${of}\\s+${COMPASS}\\s+${KITW}`, `${COMPASS}\\s+${V}\\s+${KITW}`] : [`${V}${of}\\s+${COMPASS}`, `${COMPASS}\\s+${V}`];
 }
-const KIT_WORDS = { EK: '(?:EVAL(?:UATION)?\\s+KITS?|EKS?)', DK: '(?:DEV(?:ELOPMENT)?\\s+KITS?|DKS?)' };
+const KIT_WORDS = { EK: '(?:EVAL(?:UATION)?\\s+KITS?|EKS?|KITS?)', DK: '(?:DEV(?:ELOPMENT)?\\s+KITS?|DKS?)' };
 const rx = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 function findHits(U, M, byLen) {
   const hits = [];
@@ -173,7 +173,10 @@ function findAddresses(lines) {
     const attnRe = /^(?:attn|atten|attention|c\/o)\b\s*[:.]?\s*/i;
     const company = above.find((x) => !street.includes(x) && !/^\d/.test(x) && !/@|phone|tel/i.test(x) && !attnRe.test(x)) || '';
     const attn = (above.find((x) => attnRe.test(x)) || '').replace(attnRe, '').trim();
-    const label = [lines[j] || '', ...above, line].join(' ');
+    // A heading above the block, even across a blank line: "Billing/Shipping", "Ship to:", "Bill to".
+    let k = j; while (k >= 0 && !lines[k].trim() && j - k < 2) k--;
+    const head = k >= 0 && k !== j && lines[k].trim().length <= 40 && !/[?]$/.test(lines[k].trim()) ? lines[k] : '';
+    const label = [head, lines[j] || '', ...above, line].join(' ');
     out.push({ street, city, state: st, zip: m[3], ...(attn ? { attn } : {}), company: company.replace(/^(ship|deliver)(\s*to)?\s*:\s*/i, ''), shipTo: /ship|deliver|destination/i.test(label), billTo: /bill|invoice|accounts payable/i.test(label) });
   }
   return out;
@@ -221,6 +224,13 @@ export function parseRequestEmail(raw, parts, { today } = {}) {
   if (fromName) f.contact.name = personName(fromName[1]);
   const custEmail = (/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/.exec(custFrom) || [])[0];
   if (custEmail) f.contact.email = custEmail;
+  // "From: robin.t.hale@odc.example <robin.t.hale@odc.example>" carries no name: our replies' To: line often does
+  // ("To: Hale, Robin T (US) <robin.t.hale@odc.example>"); failing that, the address itself.
+  if (custEmail && (!f.contact.name || /@/.test(f.contact.name))) {
+    const shown = [...body.matchAll(new RegExp(`(?:^|[:;]\\s*)([^<>\\n:;@]{3,60}?)\\s*<${custEmail.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}>`, 'gim'))].map((m) => m[1].trim()).find((x) => /[A-Za-z]{2}/.test(x));
+    const local = custEmail.split('@')[0].split(/[._-]+/).filter((w) => /^[a-z]{2,}$/i.test(w));
+    f.contact.name = shown ? personName(shown) : local.length >= 2 ? [local[0], local[local.length - 1]].map((w) => w[0].toUpperCase() + w.slice(1).toLowerCase()).join(' ') : '';
+  }
   // Signature: the lines after a sign-off.
   const sig = /^(thanks|thank you|regards|best regards|best|sincerely|cheers|respectfully|v\/r|very respectfully)[,!.]?\s*$/im.exec(main);
   if (sig) {
@@ -316,9 +326,10 @@ export function parseRequestEmail(raw, parts, { today } = {}) {
       for (const h of hs) { if (tk.some(([a, b]) => h.idx < b && h.idx + h.len > a)) continue; tk.push([h.idx, h.idx + h.len]); const q = qtyAt(h.idx, h.len, U); history.push({ part: h.part, qty: q, seg: i, at: h.idx, text: h.text.trim(), ours: m.ours }); }
     });
     const fam = (p) => p.split('-')[0];
+    const clip = (t, n = 90) => (t.length <= n ? t : t.slice(0, t.lastIndexOf(' ', n)) + '…');
     const kitOf = (p) => [`${p}-EK`, p.replace(/^([A-Z0-9]+)-/, '$1-EK-')].find((k) => k !== p && parts.includes(k));
     const isKit = (p) => /(^|-)EK(-|$)/.test(p);
-    const sentence = (h) => { const t = thread[h.seg].text; const s0 = Math.max(t.lastIndexOf('.', h.at), t.lastIndexOf('\n', h.at)) + 1; const e = t.slice(h.at).search(/[.\n]/); return t.slice(s0, e < 0 ? undefined : h.at + e).trim(); };
+    const sentence = (h) => { const t = thread[h.seg].text; const s0 = Math.max(t.lastIndexOf('.', h.at), t.lastIndexOf('\n', h.at)) + 1; const e = t.slice(h.at).search(/[.\n]/); return t.slice(s0, e < 0 ? undefined : h.at + e).replace(/^[\s•*-]+/, '').trim(); };
     for (const l of merged) {
       if (l.qtyFound) continue;
       const seg = keepAt[segOf(l.at)];
@@ -330,10 +341,26 @@ export function parseRequestEmail(raw, parts, { today } = {}) {
       l.from = `"${was}", newest ask; quantity${isKit(l.part) ? ' and kit' : ''} from an earlier message: "${sentence(h)}"`;
     }
     if (!merged.length) {
-      const newest = history.filter((x) => x.qty).sort((a, b) => a.seg - b.seg)[0];
-      if (newest) for (const h of history.filter((x) => x.seg === newest.seg && x.qty)) merged.push({ part: h.part, qty: h.qty, qtyFound: true, confirm: true, from: `from an earlier message in the thread: "${sentence(h)}"` });
+      // The customer's newest quantity-only ask ("Could you bump the quote up to 2 units?") sets the quantity.
+      let ask = null;
+      thread.forEach((m, i) => { if (m.ours || ask) return; const a = /\b(?:bump|increase|change|update|make|raise|reduce|lower|drop|move|revise)\b[^.?!\n]{0,40}?\bto\s+(\d{1,4})\s*-?\s*(?:units?|kits?|pcs|pieces|ea|each)?\b/i.exec(m.text); if (a) ask = { qty: Number(a[1]), text: m.text.slice(Math.max(m.text.lastIndexOf('\n', a.index) + 1, 0), (m.text.indexOf('\n', a.index) + 1 || m.text.length + 1) - 1).trim() }; });
+      const newest = history.filter((x) => x.qty).sort((a, b) => a.seg - b.seg || a.at - b.at)[0];
+      if (newest) for (const h of history.filter((x) => x.seg === newest.seg && x.qty)) {
+        const words = (thread.filter((m) => !m.ours).map((m) => m.text.replace(/^[ \t]*(?:From|Sent|To|Cc|Bcc|Subject|Date):.*$/gim, '')).join('\n').match(new RegExp(`[^.?!\\n]*\\b${fam(h.part)}\\b[^.?!\\n]*`, 'i')) || [])[0];
+        const ev = [ask ? `their newest ask: "${ask.text}"` : '', words ? `they asked for: "${clip(words.trim())}"` : '', `product from an earlier message${h.ours ? ' of ours' : ''}: "${sentence(h)}"`].filter(Boolean).join('; ');
+        merged.push({ part: h.part, qty: ask ? ask.qty : h.qty, qtyFound: true, confirm: true, from: ev, fallback: true });
+      }
     }
+    // What those lines already explain ("2 units", "2 Boreas-50 D-Series units") is not listed again as unmatched.
+    const fb = merged.filter((l) => l.fallback);
+    if (fb.length) f.unmatched = f.unmatched.filter((u) => !/^\d+\s*-?\s*(?:units?|kits?|pcs|pieces)$/i.test(u) && !fb.some((l) => new RegExp(`\\b${fam(l.part)}`, 'i').test(u)));
   }
+  // "2 Boreas-50 D-Series units": a series, not a part number. Name the parts it can be.
+  f.unmatched = f.unmatched.map((u) => {
+    const m = /\b([A-Z]+)[\s-]?(\d{2})\s+([A-Z])[\s-]?SERIES\b/i.exec(u); if (!m) return u;
+    const pre = `${m[1]}-${m[3]}${m[2]}`.toUpperCase(); const c = parts.filter((p) => p.startsWith(pre) && !/-(EK|DK)$/.test(p));
+    return c.length ? `${u} (one of ${c.join(', ')}, or its -EK kit)` : u;
+  });
   f.lines = merged.map(({ part, qty, qtyFound, from, confirm }) => ({ part, qty, qtyFound, ...(from ? { from } : {}), ...(confirm ? { confirm } : {}) }));
   // Things that look like part numbers but are not on the price list.
   const unknown = [...new Set((main.match(/\b[A-Z][A-Z0-9]{2,}(?:-[A-Z0-9]{1,}){1,5}\b/g) || []))].filter((t) => !parts.some((p) => p.toUpperCase() === t) && !taken.some(([s, e]) => upper.indexOf(t) >= s && upper.indexOf(t) < e) && !/^(RFQ|RFP|PO|Q|ITAR|EAR|FOB|DAP|CPT|FCA|NET|DFARS|FAR|ISO|AS\d|MIL|ECCN|CAGE)/.test(t));
