@@ -1,7 +1,7 @@
 // Email drafts as .eml files. "X-Unsent: 1" makes Outlook open them as a new,
 // editable message with the attachments already in place, ready to send.
 import { money, longDate, pct } from './pricing.js';
-import { addressLines, destination, quoteRef } from './model.js';
+import { addressLines, destination, quoteRef, stateName } from './model.js';
 import { paymentText, deliveryHeader, warrantyGaps } from './docx.js';
 import { REVIEW_TO, DELIVERY, isDestinationTerm, isEstimate } from './rules.js';
 import { evidenceText } from './evidence.js';
@@ -72,10 +72,6 @@ export function buildEml({ to = '', cc = '', subject, text, html, attachments = 
 }
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-function linesTable(calc) {
-  const rows = calc.lines.map((l) => `<tr><td>${esc(l.part)}</td><td>${esc(l.desc)}</td><td style="text-align:right">${l.qty}</td><td style="text-align:right">${money(l.unit)}</td><td style="text-align:right">${money(l.ext)}</td></tr>`).join('');
-  return `<table cellpadding="4" style="border-collapse:collapse;font-family:Calibri,Arial,sans-serif;font-size:10pt" border="1"><tr style="background:#183b50;color:#fff"><th>Part</th><th>Description</th><th>Qty</th><th>Unit</th><th>Extended</th></tr>${rows}</table>`;
-}
 function linesText(calc) {
   return calc.lines.map((l) => `  ${l.part} x ${l.qty} @ ${money(l.unit)} = ${money(l.ext)}${l.desc ? ' (' + l.desc + ')' : ''}`).join('\n');
 }
@@ -99,11 +95,17 @@ export function shippingStatusText(q, calc) {
   return 'Outstanding: no freight figure yet.';
 }
 
+// One entry per word found, with every place it was found.
+function hints(list) {
+  const by = new Map();
+  for (const e of list) { const k = `${e.label}: "${e.found}"`; if (!by.has(k)) by.set(k, []); by.get(k).push(e.where); }
+  return [...by].slice(0, 4).map(([k, w]) => `${k} (${[...new Set(w)].join('; ')})`).join('; ');
+}
 function dealWording(ev) {
   const d = (ev.evidence || []).filter((e) => e.kind === 'defense');
   if (!d.length) return 'No defense contract wording or defense customer found in the request documents.';
   const hard = d.filter((e) => e.hard); const soft = d.filter((e) => !e.hard);
-  return [hard.length ? `Defense contract wording in the request: ${hard.slice(0, 6).map(evidenceText).join('; ')}.` : 'No defense contract wording in the request.', soft.length ? `Defense hints: ${soft.slice(0, 4).map(evidenceText).join('; ')}.` : ''].filter(Boolean).join(' ');
+  return [hard.length ? `Defense contract wording in the request: ${hard.slice(0, 6).map(evidenceText).join('; ')}.` : 'No defense contract wording in the request.', soft.length ? `Defense hints: ${hints(soft)}.` : ''].filter(Boolean).join(' ');
 }
 // Item 6 (Calculator v12 "How to use"): an earlier price the customer holds is entered as a special price with its date.
 function heldText(c, noun) {
@@ -115,7 +117,7 @@ export function reviewEmail(q, ev, ctx) {
   const est = isEstimate(q);
   const Noun = est ? 'Budgetary estimate' : 'Quotation';
   const noun = est ? 'budgetary estimate' : 'quotation';
-  const subject = `${Noun} review: ${q.customer} | ${q.request || quoteRef(q)} | ${q.sfQuote || quoteRef(q) + ' (no Salesforce quote yet)'} | ${money(c.total)}`;
+  const subject = `${Noun} review: ${q.customer}, ${q.sfQuote || quoteRef(q) + ' (no Salesforce quote yet)'}, ${money(c.total)}`;
   const unusual = [];
   if (c.lines.some((l) => l.requested !== null)) unusual.push('Special price asked for, not approved yet: ' + c.lines.filter((l) => l.requested !== null).map((l) => `${l.part} (${money(l.requested)}, today ${money(l.start)})`).join(', ') + `. Please take ${c.lines.filter((l) => l.requested !== null).length > 1 ? 'them' : 'it'} to Mike Cohen; the ${noun} uses today's price until he approves`);
   if (c.specialApplied) unusual.push('Special price on ' + c.lines.filter((l) => l.special !== null).map((l) => `${l.part} (${money(l.special)}, approved by ${l.approver || 'not named'})`).join(', '));
@@ -139,50 +141,95 @@ export function reviewEmail(q, ev, ctx) {
   const docs = (ctx.customerDocs || []).map((d) => d.name);
   const termsLine = q.terms === 'customer' ? `their terms: ${q.customerTermsDoc || 'named in the request'}` : q.terms === 'agreed' ? `agreed terms: ${q.agreedTerms}` : 'no customer terms';
   const asked = c.lines.map((l) => `${l.qty} x ${l.part}`).join(', ') + ((ctx.scenarios || []).length ? `, also priced at ${(ctx.scenarios || []).map((x) => x.qty).join(', ')} of each` : '');
+  // Sean, 4 Dec 2026: the review email was "a bunch of spam". Same content Filing Guide v2 step 8 asks for,
+  // laid out to scan: a short summary, one list of what needs attention, the price table, then the details once.
+  const att = docs.length ? `What the customer sent is attached: ${docs.join(', ')}.` : "The customer's original email is not in the Quote Desk yet: please attach it to this email before you send it (Policy v2 section 9).";
+  const attention = [
+    ...(ev.overrides || []).map((o) => 'PLEASE CONFIRM FIRST: ' + o),
+    ...(docs.length ? [] : [att]),
+    ...unusual.map((u) => u.replace(/\.?$/, '.')),
+    ...((ev.termsCheck || []).length ? ['Please run the terms check (Leah Hess and Alli Martin) before this goes out.'] : []),
+    ...outstanding.map((o) => 'Still to finish: ' + o),
+  ];
+  const custLine = `Customer: ${q.customer}${q.division && q.division !== q.customer ? ', ' + q.division : ''}. ${contactsText(q)}`;
+  const sfLine = q.sfQuote ? `Salesforce quote: ${q.sfQuote}` : `Salesforce quote: none yet (the ${noun} carries ${quoteRef(q)} until one exists)`;
+  const askedLine = `Asked for: ${asked}.${q.request ? ' ' + q.request.replace(/\.$/, '') + '.' : ''}${q.customerRef ? ' Their reference ' + q.customerRef + '.' : ''} Answer needed by: ${q.responseDue ? longDate(q.responseDue) : 'not stated'}.`;
+  const deal = `${q.dealType === 'commercial' ? 'Commercial' : 'Defense'}, ${deliveryHeader(q)}, ${paymentText(q.paymentTerms)}`;
+  const shipLabel = q.deliveryTerm === 'FCA' ? null : `Shipping (${q.shipping.status === 'confirmed' ? (q.shipping.beth ? "Beth Barrett's figure" : 'FedEx Ground') : 'outstanding'})`;
+  const taxLabel = c.taxConfirmed > 0 ? `Sales tax (${q.tax.rate ? pct(q.tax.rate, 3) + ', ' : ''}${q.tax.jurisdiction || stateName(q.shipTo.state) || 'ship-to'})` : 'Sales tax';
+  const totals = [
+    ['Equipment subtotal', money(c.subtotal)],
+    ...(shipLabel ? [[shipLabel, money(c.shippingQuoted)]] : []),
+    [taxLabel, c.taxConfirmed > 0 ? money(c.taxConfirmed) : q.tax.status === 'exempt' ? 'exempt' : money(c.tax || 0)],
+    ...(c.costOfMoney > 0 ? [['Cost of money', money(c.costOfMoney)]] : []),
+    ['Total', money(c.total)],
+  ];
+  const termsDocs = [docs.length ? docs.join(', ') + ' (attached, and in folder 03)' : 'none added', est && q.terms === 'customer' ? `their terms (an estimate does not answer them: please ask Leah Hess and Alli Martin to start the terms check before they ask for a quotation)` : termsLine, q.flowdowns && !est ? `flowdowns: ${q.flowdowns.replace(/\.$/, '')}` : 'no flowdowns'].join('; ');
+  // The tax sentence already says everything the two tax notes repeat.
+  const notes = ev.info.filter((i) => !/^Sales tax \$|^Shipping and sales tax in /.test(i));
+  const details = [
+    ['Ship to', addressLines(q.shipTo).join(', ')],
+    ['Delivery', `${deliveryHeader(q)}. Payment: ${paymentText(q.paymentTerms)}.`],
+    ['Their documents', termsDocs + '.'],
+    ['Earlier or negotiated price', heldText(c, noun) + '.'],
+    ['Deal type', `${q.dealType === 'commercial' ? 'Commercial' : 'Defense'}, chosen by ${(q.accountManager && q.accountManager.name) || 'the salesperson'}. ${dealWording(ev)}`],
+    ['Sales or use tax', taxStatusText(q, c)],
+    ['Shipping', shippingStatusText(q, c)],
+    ['Unit prices', `from the US Quote Price Calculator v12 (attached), each with its duty and tariff (${pct(c.dutyRate)} on the transfer price, ${money(c.dutiesInside)} in all on this ${noun}) and any fee inside it. No duties or fee line.${c.standardFeeLines ? ` Standard ${pct(c.rates.standardFee, 0)} fee on ${c.standardFeeLines} line${c.standardFeeLines > 1 ? 's' : ''}.` : ''}`],
+    ['Approvals', `quick-turn ${noun}, Gates 1 to 3 waived. Your approval by reply${approvals.length ? `, and please also get or confirm: ${approvals.join('; ')}` : ''}.`],
+    ...(notes.length ? [['Notes', notes.join(' ')]] : []),
+  ];
+  const files = `draft ${noun} and price calculator attached${docs.length ? ', with what the customer sent' : ''}.`;
+  const footer = `Prepared by ${q.preparedBy || (q.accountManager && q.accountManager.name) || ''} with the US Quote Desk. Package ${ctx.version}.`;
   let text = [
     'Hello BD Operations,',
     '',
-    // Policy v2 section 9: the customer's original email goes with the review request. Say it is attached only when it is.
-    `Please review the attached ${noun} for ${q.customer}. ${(ctx.customerDocs || []).length ? `What the customer sent is attached: ${(ctx.customerDocs || []).map((d) => d.name).join(', ')}.` : "The customer's original email is not in the Quote Desk yet: please attach it to this email before you send it (Policy v2 section 9)."}`,
+    `Please review and approve this ${noun} by replying to this email.${docs.length ? ' ' + att : ''}`,
     '',
-    ...((ev.overrides || []).length ? ['PLEASE CONFIRM FIRST:', ...ev.overrides.map((o) => '  - ' + o), ''] : []),
-    `Deal type: ${q.dealType === 'commercial' ? 'Commercial' : 'Defense'}, chosen by ${(q.accountManager && q.accountManager.name) || 'the salesperson'}. ${dealWording(ev)}`,
+    `  ${custLine}`,
+    `  ${sfLine}`,
+    `  ${askedLine}`,
+    `  Total: ${money(c.total)} (${deal})`,
     '',
-    `1. Customer: ${q.customer}${q.division && q.division !== q.customer ? ', ' + q.division : ''}. ${contactsText(q)} ${q.sfQuote ? 'Salesforce quote ' + q.sfQuote + '.' : `No Salesforce quote yet; the ${noun} carries ${quoteRef(q)} in the Reference field until one exists.`}`,
-    `2. What they asked for: ${asked}. ${q.request ? 'Request: ' + q.request + '.' : ''}${q.customerRef ? ' Their reference ' + q.customerRef + '.' : ''} Answer needed by: ${q.responseDue ? longDate(q.responseDue) : 'not stated'}.`,
-    `3. Their documents: ${[docs.length ? docs.join(', ') + ' (attached, and in folder 03)' : 'none added', est && q.terms === 'customer' ? `their terms (an estimate does not answer them: please ask Leah Hess and Alli Martin to start the terms check before they ask for a quotation)` : termsLine, q.flowdowns && !est ? `flowdowns: ${q.flowdowns.replace(/\.$/, '')}` : 'no flowdowns'].join('; ')}.${(ev.termsCheck || []).length ? ' Please run the terms check (Leah Hess and Alli Martin) before this goes out.' : ''}`,
-    `4. Items:\n${linesText(c)}\n  Ship to: ${addressLines(q.shipTo).join(', ')}. Delivery: ${deliveryHeader(q)}. Payment: ${paymentText(q.paymentTerms)}.`,
-    `5. Files: draft ${noun} and price calculator attached. SharePoint request folder: ${ctx.sharepointPath}`,
-    `6. Earlier or negotiated price: ${heldText(c, noun)}.`,
-    `7. Anything unusual: ${unusual.length ? unusual.join('. ') + '.' : 'nothing unusual'}`,
+    attention.length ? 'Needs your attention:' : 'Needs your attention: nothing unusual.',
+    ...attention.map((x) => '  - ' + x),
     '',
-    'Pricing',
-    `  Equipment subtotal: ${money(c.subtotal)}`,
-    `  Sales or use tax: ${taxStatusText(q, c)}`,
-    `  Shipping: ${shippingStatusText(q, c)}`,
-    c.costOfMoney > 0 ? `  Cost of money: ${money(c.costOfMoney)}` : null,
-    `  Total: ${money(c.total)}`,
+    'Items:',
+    linesText(c),
+    ...totals.map(([k, v]) => `  ${k}: ${v}`),
     ...(ctx.scenarios || []).map((x) => `  At ${x.qty} of each: subtotal ${money(x.calc.subtotal)}, tax ${money(x.calc.tax)}, shipping ${money(x.calc.shippingQuoted)}, total ${money(x.calc.total)}`),
-    `  Unit prices: from the US Quote Price Calculator v12 (attached), each with its duty and tariff (${pct(c.dutyRate)} on the transfer price, ${money(c.dutiesInside)} in all on this ${noun}) and any fee inside it. No duties or fee line.${c.standardFeeLines ? ` Standard ${pct(c.rates.standardFee, 0)} fee on ${c.standardFeeLines} line${c.standardFeeLines > 1 ? 's' : ''}.` : ''}`,
     '',
-    `Gate path: quick-turn ${noun}. Gates 1 to 3 waived; Gate 4 sign-off still applies.`,
+    'Details:',
+    ...details.map(([k, v]) => `  ${k}: ${v}`),
     '',
-    `Please approve this ${noun} by replying to this email. Within BD Operations, please also get or confirm:`,
-    ...approvals.map((a) => '  - ' + a),
+    `Files: ${files}`,
+    `SharePoint request folder: ${ctx.sharepointPath}`,
     '',
-    outstanding.length ? 'Still outstanding:\n' + outstanding.map((o) => '  - ' + o).join('\n') : 'Nothing outstanding on the Still to finish list.',
-    '',
-    ev.info.length ? 'Notes:\n' + ev.info.map((i) => '  - ' + i).join('\n') : null,
-    '',
-    `Prepared by ${q.preparedBy || (q.accountManager && q.accountManager.name) || ''} with the US Quote Desk. Package ${ctx.version}.`,
-  ].filter((x) => x !== null).join('\n');
+    footer,
+  ].join('\n');
   text = tidy(text);
-  return { to: REVIEW_TO, subject, text, html: textToHtml(text, c) };
-}
-
-function textToHtml(text, calc) {
-  const parts = text.split('\n').map((l) => esc(l)).join('<br>');
-  return `<div style="font-family:Calibri,Arial,sans-serif;font-size:11pt">${parts}<br><br>${linesTable(calc)}</div>`;
+  // HTML for Outlook: inline styles and tables only.
+  const F = 'font-family:Calibri,Arial,sans-serif;';
+  const td = (v, st = '') => `<td style="${F}font-size:10.5pt;padding:5px 10px;border-bottom:1px solid #e3e9ed;${st}">${v}</td>`;
+  const num = 'text-align:right;white-space:nowrap;';
+  const rows = c.lines.map((l) => `<tr>${td(`<b>${esc(l.part)}</b>${l.desc ? `<br><span style="color:#5b6b76">${esc(l.desc)}</span>` : ''}`)}${td(l.qty, num)}${td(money(l.unit), num)}${td(money(l.ext), num)}</tr>`).join('');
+  const tot = totals.map(([k, v], i) => { const last = i === totals.length - 1; return `<tr>${td(esc(k), `color:#4b5b66;${last ? 'font-weight:bold;color:#13202b;border-bottom:none;' : ''}`).replace('<td', '<td colspan="3"')}${td(esc(v), num + (last ? 'font-weight:bold;border-bottom:none;' : ''))}</tr>`; }).join('');
+  const scen = (ctx.scenarios || []).map((x) => `<tr>${td(`At ${x.qty} of each`, 'color:#4b5b66').replace('<td', '<td colspan="3"')}${td(money(x.calc.total), num)}</tr>`).join('');
+  const kv = (pairs) => `<table cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%">${pairs.map(([k, v]) => `<tr>${td(esc(k), 'color:#5b6b76;white-space:nowrap;vertical-align:top;width:150px')}${td(esc(v), 'vertical-align:top')}</tr>`).join('')}</table>`;
+  const h = (t) => `<p style="${F}font-size:11pt;font-weight:bold;color:#183b50;margin:18px 0 6px">${t}</p>`;
+  const html = `<div style="${F}font-size:11pt;color:#13202b;max-width:720px">
+<p style="${F}margin:0 0 10px">Hello BD Operations,</p>
+<p style="${F}margin:0 0 14px">Please review and approve this ${noun} by replying to this email.${docs.length ? ' ' + esc(att) : ''}</p>
+<table cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%;background:#f3f6f8;border-left:4px solid #183b50">
+<tr><td style="${F}padding:10px 14px;font-size:11pt"><b style="font-size:13pt">${esc(q.customer)}</b> &nbsp;<span style="color:#5b6b76">${esc(q.sfQuote || quoteRef(q))}</span><br>
+<span style="font-size:15pt;font-weight:bold">${money(c.total)}</span> &nbsp;<span style="color:#4b5b66">${esc(deal)}</span><br>
+<span style="color:#4b5b66">${esc(askedLine)}</span><br><span style="color:#4b5b66">${esc(contactsText(q))}${q.sfQuote ? '' : ' ' + esc(sfLine) + '.'}</span></td></tr></table>
+${h('Needs your attention')}${attention.length ? `<table cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%;background:#fff6e0;border-left:4px solid #e0a100"><tr><td style="${F}padding:8px 14px 8px 4px;font-size:10.5pt"><ul style="margin:0;padding-left:22px">${attention.map((x) => `<li style="margin:3px 0">${esc(x)}</li>`).join('')}</ul></td></tr></table>` : `<p style="${F}margin:0;color:#2e8b57">Nothing unusual.</p>`}
+${h('Items')}<table cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%"><tr style="background:#183b50">${['Part', 'Qty', 'Unit', 'Total'].map((x, i) => `<th style="${F}font-size:10pt;color:#fff;padding:6px 10px;text-align:${i ? 'right' : 'left'}">${x}</th>`).join('')}</tr>${rows}${tot}${scen}</table>
+${h('Details')}${kv(details)}
+<p style="${F}font-size:10.5pt;margin:16px 0 4px"><b>Files:</b> ${esc(files)}<br><b>SharePoint:</b> ${esc(ctx.sharepointPath)}</p>
+<p style="${F}font-size:9.5pt;color:#7a8a94;margin:16px 0 0">${esc(footer)}</p></div>`;
+  return { to: REVIEW_TO, subject, text, html };
 }
 
 export function customerEmail(q, ev, ctx) {
