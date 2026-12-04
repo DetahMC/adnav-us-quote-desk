@@ -39,6 +39,7 @@ import { alaskaRate, AK_LOOKUP, akSource } from './alaska.js';
 import { coloradoRate, CO_LOOKUP, coSource } from './colorado.js';
 import { illinoisRate, IL_SOURCE } from './illinois.js';
 import { zipTable, zipTableName } from './zip-table.js';
+import { verifyAddress } from './address.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -321,7 +322,7 @@ async function resolve(addr, date) {
   if (NO_SALES_TAX[addr.state]) return done({ rate: 0, precision: 'address', jurisdiction: NO_SALES_TAX[addr.state], parts: [], source: NO_TAX_WHY[addr.state] || `${NO_SALES_TAX[addr.state]} has no general sales tax, state or local`, noTax: true });
 
   // The Census Bureau checks the street, corrects the ZIP and names the county.
-  let geo = null;
+  let geo = null; let verified = null;
   if (addr.line1 && addr.city) {
     try { geo = await census(addr); tried.push(SRC.census); } catch { geo = { error: 'Census geocoder unavailable' }; }
     if (geo.found) {
@@ -338,10 +339,15 @@ async function resolve(addr, date) {
     } else if (geo.found === false) {
       const m = await mapLocate(addr).catch(() => ({ found: false }));
       if (m.found) { geo = m; tried.push('OpenStreetMap (Photon) for the building, Census Bureau boundary map for the county and city'); notes.push(`The Census Bureau has no record of this street address. OpenStreetMap has the building, and the Census Bureau's boundary map puts it in ${[m.place, m.county].filter(Boolean).join(', ')}. The rate needs two sources that agree.`); }
-      else notes.push('The Census Bureau could not find this street address. Check the street, city and ZIP.');
+      else {
+        // Not in the Census street list: Google Maps or Geoverio may still have the exact address (Sean, 4 Dec 2026).
+        const v = await verifyAddress(addr).catch(() => ({ found: false }));
+        if (v.found) { verified = v; tried.push(`${v.source} for the street address`); }
+        else notes.push('The Census Bureau could not find this street address. Check the street, city and ZIP.');
+      }
     }
   }
-  base.address = { line1: addr.line1, city: addr.city, state: addr.state, zip: addr.zip, county: geo?.county || '', matched: geo?.matched || '' };
+  base.address = { line1: addr.line1, city: addr.city, state: addr.state, zip: addr.zip, county: geo?.county || '', matched: geo?.matched || '', ...(verified ? { verifiedBy: verified.source, verifiedAs: verified.matched } : {}) };
   if (addr.state === 'PR') return done({ rate: 0.115, precision: 'address', jurisdiction: 'Puerto Rico', parts: [{ kind: 'state', name: 'Puerto Rico (state)', rate: 0.105 }, { kind: 'city', name: 'Municipal', rate: 0.01 }], source: 'Puerto Rico sales and use tax (IVU): 10.5% plus 1% municipal in every municipality (PR Internal Revenue Code secs. 4020.01 and 6080.14)' });
   if (FLAT[addr.state]) return done({ rate: STATE_RATES[addr.state], precision: 'address', jurisdiction: FLAT[addr.state], parts: [{ kind: 'state', name: FLAT[addr.state], rate: STATE_RATES[addr.state] }], source: `${FLAT[addr.state]} has one rate statewide and no local sales tax (checked ${CHECKED})` });
   if (!addr.line1 || !addr.city) return notConfirmed('Enter the street address and city. A ZIP code alone can cross city and district lines, so it cannot confirm a rate.');

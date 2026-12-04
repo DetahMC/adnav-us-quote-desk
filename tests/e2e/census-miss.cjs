@@ -13,7 +13,7 @@ const { chromium } = require('playwright'); const settleTax = require('./tax-hel
   await page.fill('#intake-text', 'From: Robin Hale <robin.hale@odc.example>\nSubject: Quote\n\nHi, please quote 2 x BOREAS-D50-MX5-EK.\n\nBilling/Shipping\n\nOrbital Dynamics Corporation\n5600 West Sand Lake Road\nOrlando, FL 32819\n\nThanks,\nRobin Hale\n');
   await page.click('[data-action="intake-read"]'); await page.waitForTimeout(400); await page.click('[data-action="intake-start"]'); await page.waitForSelector('#stepper'); await page.waitForTimeout(12000);
   const chk = await page.$eval('#addr-check', (e) => e.innerHTML).catch(() => ''); const chkT = chk.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-  console.log('CUSTOMER STEP', chkT); if (/note warn|note bad/.test(chk)) errors.push('Customer step warns: ' + chkT); if (!/Nothing to fix/.test(chkT)) errors.push('no calm note on the Customer step');
+  console.log('CUSTOMER STEP', chkT); if (/note warn|note bad/.test(chk)) errors.push('Customer step warns: ' + chkT); if (!/Address found|Nothing to fix/.test(chkT)) errors.push('no Address found or calm note on the Customer step');
   await page.screenshot({ path: `${out}/customer.png`, fullPage: true });
   await page.selectOption('[data-path="ownerId"]', { index: 1 }); await page.waitForTimeout(800);
   await page.click('.deals [data-action="doc"][data-v="quotation"]'); await page.waitForTimeout(300);

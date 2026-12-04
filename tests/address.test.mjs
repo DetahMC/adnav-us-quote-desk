@@ -169,3 +169,18 @@ test('a place name with no house number is searched with Google only, and listed
     assert.deepEqual((await suggestAddress({ q: 'Leidos Biloxi' })).suggestions, []);
   } finally { if (real === undefined) delete process.env.GOOGLE_MAPS_API_KEY; else process.env.GOOGLE_MAPS_API_KEY = real; }
 });
+
+// Sean, 4 Dec 2026: 5600 West Sand Lake Road, Orlando FL 32819 is not in the Census street list, but Google has it.
+test('verifyAddress: Google Maps or Geoverio confirms the exact house number, street, state and ZIP', async () => {
+  const { verifyAddress } = await import('../server/address.js');
+  const addr = { line1: '5600 West Sand Lake Road', city: 'Orlando', state: 'FL', zip: '32819' };
+  const google = async () => ({ list: [{ num: '5600', streetName: 'W Sand Lake Rd', city: 'Orlando', state: 'FL', placeId: 'place-1' }, { num: '5600', streetName: 'Sand Lake Rd', city: 'Orlando', state: 'FL', placeId: 'place-2' }] });
+  const details = async () => ({ street: '5600 W Sand Lake Rd', city: 'Orlando', state: 'FL', zip: '32819' });
+  assert.deepEqual(await verifyAddress(addr, { fetchers: { google, details } }), { found: true, source: 'Google Maps', matched: '5600 W Sand Lake Rd, Orlando, FL 32819' });
+  // Another house number, another ZIP or another street is not the same address.
+  assert.equal((await verifyAddress({ ...addr, line1: '5601 West Sand Lake Road' }, { fetchers: { google, details } })).found, false);
+  assert.equal((await verifyAddress(addr, { fetchers: { google, details: async () => ({ street: '5600 W Sand Lake Rd', city: 'Orlando', state: 'FL', zip: '32821' }) } })).found, false);
+  assert.equal((await verifyAddress({ ...addr, line1: '5600 East Sand Lake Road' }, { fetchers: { google, details } })).found, false);
+  const geoverio = async () => ({ list: [{ num: '5600', streetName: 'W Sand Lake Rd', city: 'Orlando', state: 'FL', zip: '32819' }] });
+  assert.deepEqual(await verifyAddress(addr, { fetchers: { google: async () => ({ list: [] }), geoverio } }), { found: true, source: 'Geoverio', matched: '5600 W Sand Lake Rd, Orlando, FL 32819' });
+});

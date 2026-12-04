@@ -119,8 +119,8 @@ async function google(text, key, states, session, names = false) {
     return { list };
   } catch { return { failed: 'unreachable', list: [] }; } finally { clearTimeout(t); }
 }
-/** A picked Google suggestion: its street, city, state and ZIP (Place Details, address fields only). */
-export async function placeDetails(id, session) {
+/** Google Place Details, address fields only: { street, city, state, zip } or { error }. */
+async function googleDetails(id, session) {
   const key = process.env.GOOGLE_MAPS_API_KEY; if (!key || !/^[\w-]{10,300}$/.test(String(id || ''))) return { error: 'not available' };
   const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 6000);
   try {
@@ -130,11 +130,45 @@ export async function placeDetails(id, session) {
     const street = [get('street_number', true), get('route', true)].filter(Boolean).join(' ');
     const out = { street, city: get('locality') || get('sublocality') || get('postal_town') || get('neighborhood') || get('administrative_area_level_3'), state: get('administrative_area_level_1', true) || (get('country', true) === 'PR' ? 'PR' : ''), zip: get('postal_code', true) };
     if (!out.street || !out.zip) return { error: 'Google has no street address for that place' };
-    const c = (await census(`${out.street}, ${out.city}, ${out.state} ${out.zip}`))[0];
-    const mine = parseTyped(out.street); const theirs = parseTyped(c?.street);
-    const same = c && c.state === out.state && mine && theirs && sameNumber(theirs.num, mine.num) && streetContinues(mine.words, theirs.words.join(' ')) && streetContinues(theirs.words, mine.words.join(' '));
-    return same ? { ...c, census: true } : { ...out, census: false };
+    return out;
   } catch { return { error: 'Google could not be reached' }; } finally { clearTimeout(t); }
+}
+/** A picked Google suggestion: its street, city, state and ZIP (Place Details, address fields only). */
+export async function placeDetails(id, session) {
+  const out = await googleDetails(id, session); if (out.error) return out;
+  const c = (await census(`${out.street}, ${out.city}, ${out.state} ${out.zip}`))[0];
+  const mine = parseTyped(out.street); const theirs = parseTyped(c?.street);
+  const same = c && c.state === out.state && mine && theirs && sameNumber(theirs.num, mine.num) && streetContinues(mine.words, theirs.words.join(' ')) && streetContinues(theirs.words, mine.words.join(' '));
+  return same ? { ...c, census: true } : { ...out, census: false };
+}
+
+/**
+ * The Census Bureau's street list misses real addresses (business campuses, new buildings: 5600 West Sand Lake
+ * Road, Orlando, Sean 4 Dec 2026). Google Maps, then Geoverio, is asked for the same house number, street, state
+ * and ZIP. Found: { found: true, source, matched }. The Census is still what places a street inside tax lines.
+ */
+export async function verifyAddress({ line1, city, state, zip }, { fetchers } = {}) {
+  const typed = parseTyped(line1); const zip5 = String(zip || '').slice(0, 5); state = String(state || '').toUpperCase();
+  if (!typed || !/^\d{5}$/.test(zip5) || !CODES.has(state)) return { found: false };
+  const text = `${line1}, ${city}, ${state} ${zip5}`;
+  const same = (num, streetName) => { const t = parseTyped(`${num} ${streetName}`); return !!t && sameNumber(t.num, typed.num) && streetContinues(typed.words, streetName) && streetContinues(t.words, typed.words.join(' ')); };
+  const show = (a) => `${titleCase(a.street)}, ${titleCase(a.city)}, ${a.state} ${a.zip}`;
+  const gKey = process.env.GOOGLE_MAPS_API_KEY;
+  if (gKey || fetchers?.google) {
+    const g = await (fetchers?.google || ((q) => google(q, gKey, [state])))(text);
+    for (const p of (g.list || []).filter((x) => x.state === state && same(x.num, x.streetName)).slice(0, 2)) {
+      const d = await (fetchers?.details || googleDetails)(p.placeId);
+      const dt = d && !d.error && parseTyped(d.street);
+      if (dt && d.state === state && String(d.zip).slice(0, 5) === zip5 && same(dt.num, dt.words.join(' '))) return { found: true, source: 'Google Maps', matched: show({ ...d, zip: zip5 }) };
+    }
+  }
+  const vKey = process.env.GEOVERIO_API_KEY;
+  if (vKey || fetchers?.geoverio) {
+    const v = await (fetchers?.geoverio || ((q) => geoverio(q, vKey, state)))(text);
+    const hit = (v.list || []).find((x) => x.state === state && x.zip === zip5 && same(x.num, x.streetName));
+    if (hit) return { found: true, source: 'Geoverio', matched: show({ street: `${hit.num} ${hit.streetName}`, city: hit.city || city, state, zip: zip5 }) };
+  }
+  return { found: false };
 }
 
 // The salesperson's own state, from their internet address, so homes and customers near them come
