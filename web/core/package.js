@@ -31,28 +31,34 @@ const MIME = {
 };
 export const safe = (s) => String(s || '').replace(/[\\/:*?"<>|#%~&{}]+/g, '-').replace(/\s+/g, ' ').trim().replace(/\.+$/, '');
 const tag = (s) => safe(s).replace(/[\s-]+/g, '');
+// Windows can't unzip a path over 260 characters (error 0x80010135), and Explorer then hands
+// SharePoint empty files. Folder and file names are capped so the deepest path stays short.
+export const capName = (s, n = 26) => { const t = safe(s); if (t.length <= n) return t; const cut = t.slice(0, n); return (cut.lastIndexOf(' ') > n * 0.6 ? cut.slice(0, cut.lastIndexOf(' ')) : cut).replace(/[\s,.;:-]+$/, ''); };
+const capFile = (name, n = 36) => { const t = safe(name); const m = t.match(/^(.*?)(\.[A-Za-z0-9]{1,5})?$/); return capName(m[1], n) + (m[2] || ''); };
+export const folderNames = (q) => ({ cust: capName(q.customerFolder || q.customer) || 'Customer', div: capName(q.division || q.customer) || 'Division', req: capName(q.requestFolder, 34) || capName(quoteRef(q), 34) || 'Request' });
 
 // Filing Guide v2 step 6: AdNav_<customer>_<request>_Quote.docx; an estimate is never called a quote.
 export const docWord = (q) => (isEstimate(q) ? 'Estimate' : 'Quote');
 export const docNoun = (q) => (isEstimate(q) ? 'budgetary estimate' : 'quotation');
 export function fileNames(q) {
-  const cust = tag(q.customerFolder || q.customer) || 'Customer';
-  const ref = tag(q.customerRef || q.sfQuote || q.deskRef) || 'Request';
+  const cust = tag(q.customerFolder || q.customer).slice(0, 16) || 'Customer';
+  const ref = tag(q.customerRef || q.sfQuote || q.deskRef).slice(0, 14) || 'Request';
   const base = `AdNav_${cust}_${ref}`;
   return {
     quoteDocx: `${base}_${docWord(q)}.docx`,
     quotePdf: `${base}_${docWord(q)}.pdf`,
     calc: `BACKGROUND_${base}_PriceCalc.xlsx`,
-    salesforce: `BACKGROUND_${base}_Salesforce_${tag(q.sfQuote) || 'quote'}.pdf`,
+    salesforce: `BACKGROUND_${base}_Salesforce.pdf`,
     gate4: `${base}_Gate4_Record.txt`,
-    bankLetter: `Attachment A - AdNav ${safe(q.customerFolder || q.customer) || 'Customer'} ${safe(quoteRef(q))} Bank Letter JPMorgan.pdf`,
+    bankLetter: `Attachment A - AdNav ${capName(q.customerFolder || q.customer, 30) || 'Customer'} ${safe(quoteRef(q))} Bank Letter JPMorgan.pdf`,
     sentEmail: `${base}_Sent_to_customer.eml`,
     terms: `${base}_Terms_Check_Request.eml`,
   };
 }
 
 export function sharepointPath(q) {
-  return ['US BD Operations', 'Bids (deal files)', safe(q.customerFolder || q.customer), safe(q.division || q.customer), safe(q.requestFolder)].join(' > ');
+  const n = folderNames(q);
+  return ['US BD Operations', 'Bids (deal files)', n.cust, n.div, n.req].join(' > ');
 }
 
 export function gate4Record(q, ev, version, names) {
@@ -93,9 +99,7 @@ export function isApproved(q, ev, version) {
 }
 
 export function filingInstructions(q, ev, names, version, extra) {
-  const custF = safe(q.customerFolder || q.customer);
-  const divF = safe(q.division || q.customer);
-  const reqF = safe(q.requestFolder);
+  const { cust: custF, div: divF, req: reqF } = folderNames(q);
   const f = q.filing || {};
   const steps = [];
   steps.push(`Open ${SHAREPOINT_HOME} and click Bids (deal files) in the left menu.`);
@@ -104,10 +108,10 @@ export function filingInstructions(q, ev, names, version, extra) {
     steps.push(`In 06 Proposal or Quote, rename the earlier draft files (the .docx, .pdf and price calculator) by putting "NOT CURRENT - " at the front of each name. Do not delete them.`);
     steps.push('Upload each file below into the numbered folder shown. Everything is also in the ZIP under the same folder names.');
   } else if (f.newCustomer) {
-    steps.push(`${custF} has no folder in Bids yet. Drag the folder "SharePoint/${custF}" from the ZIP into Bids (deal files). It already holds the division "${divF}", the request "${reqF}", all nine numbered folders and every file in place. Filing is then done.`);
+    steps.push(`${custF} has no folder in Bids yet. Drag the folder "${custF}" from the ZIP into Bids (deal files). It already holds the division "${divF}", the request "${reqF}", all nine numbered folders and every file in place. Filing is then done.`);
   } else {
     steps.push(`Open the customer folder "${custF}".`);
-    steps.push(`If the division folder "${divF}" is there, open it and drag "SharePoint/${custF}/${divF}/${reqF}" from the ZIP into it. If there is no "${divF}" folder yet, drag "SharePoint/${custF}/${divF}" into "${custF}" instead.`);
+    steps.push(`If the division folder "${divF}" is there, open it and drag "${custF}/${divF}/${reqF}" from the ZIP into it. If there is no "${divF}" folder yet, drag "${custF}/${divF}" into "${custF}" instead.`);
     steps.push(`If the customer folder is not named exactly "${custF}" in SharePoint, use the existing folder and tell BD Operations the name you used.`);
   }
   steps.push('Never open, rename or type in a _TEMPLATE folder or file.');
@@ -117,8 +121,8 @@ export function filingInstructions(q, ev, names, version, extra) {
   ];
   if (extra.pdf) files.push(['06 Proposal or Quote', names.quotePdf, `The ${docNoun(q)} (PDF)`]);
   if (extra.salesforce) files.push(['06 Proposal or Quote', names.salesforce, 'Salesforce quote (internal record, never sent to the customer)']);
-  for (const d of extra.customerDocs || []) files.push(['03 Customer Request (Gate 3 trigger)', safe(d.name), 'Received from the customer']);
-  for (const d of extra.correspondence || []) files.push(['09 Correspondence', safe(d.name), 'Email kept for the record']);
+  for (const d of extra.customerDocs || []) files.push(['03 Customer Request (Gate 3 trigger)', capFile(d.name), 'Received from the customer']);
+  for (const d of extra.correspondence || []) files.push(['09 Correspondence', capFile(d.name), 'Email kept for the record']);
   files.push(['07 Gate 4 Record and Submission', names.gate4, 'Gate 4 record with the quick-turn waiver of Gates 1 to 3 (save the BD Operations approval email here too)']);
   if ((ev.termsCheck || []).length) files.push(['05 Compliance Matrix and Exceptions', names.terms, 'Terms check request for Leah Hess and Alli Martin (save their result here too)']);
   if (extra.sent) {
@@ -250,17 +254,15 @@ export async function buildPackage(q, env, attachments = {}) {
 
   // ZIP
   const z = new JSZip();
-  const custF = safe(q.customerFolder || q.customer) || 'Customer';
-  const divF = safe(q.division || q.customer) || 'Division';
-  const reqF = safe(q.requestFolder) || safe(quoteRef(q)) || 'Request';
-  const root = z.folder('SharePoint').folder(custF).folder(divF).folder(reqF);
+  const { cust: custF, div: divF, req: reqF } = folderNames(q);
+  const root = z.folder(custF).folder(divF).folder(reqF);
   const f = Object.fromEntries(NUMBERED_FOLDERS.map((n) => [n.slice(0, 2), root.folder(n)]));
   f['06'].file(names.quoteDocx, quoteDocx);
   f['06'].file(names.calc, calcXlsx);
   if (quotePdf) f['06'].file(names.quotePdf, quotePdf);
   if (attachments.salesforcePdf) f['06'].file(names.salesforce, attachments.salesforcePdf.bytes);
-  for (const d of attachments.customerDocs || []) f['03'].file(safe(d.name), d.bytes);
-  for (const d of attachments.correspondence || []) f['09'].file(safe(d.name), d.bytes);
+  for (const d of attachments.customerDocs || []) f['03'].file(capFile(d.name), d.bytes);
+  for (const d of attachments.correspondence || []) f['09'].file(capFile(d.name), d.bytes);
   f['07'].file(names.gate4, gate4.replace(/\n/g, '\r\n'));
   if (approved && quotePdf) {
     // Copies of exactly what goes to the customer (filing guide step 8).
@@ -272,7 +274,7 @@ export async function buildPackage(q, env, attachments = {}) {
   for (const e of emlFiles) em.file(e.name, e.bytes);
   z.file('START HERE.html', startHereHtml(q, ev, filing, emlFiles.map((e) => e.name)));
   const zipBytes = await z.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
-  const zipName = `${safe(q.customer)} ${safe(quoteRef(q))} ${est ? 'estimate' : 'quotation'} package.zip`;
+  const zipName = `${capName(quoteRef(q), 24)} files.zip`;
 
   return { ev, scenarios, version, names, quoteDocx, quoteText, calcXlsx, quotePdf, pdfError, emails, emlFiles, gate4, filing, pack, zipBytes, zipName, leftovers, approved };
 }
