@@ -5,7 +5,7 @@
 import { calculate, money, paymentDays, isService, warrantyFamily } from './pricing.js';
 import { evidenceFor } from './evidence.js';
 import { packOrder, quotePacking, boxesText } from './packaging.js';
-import { zipState, validZip } from './zipstate.js';
+import { zipStates, zipStateMismatch, zipStatesText, validZip } from './zipstate.js';
 import { stateName, partyName } from './model.js';
 import { dutyFreeClauses, customerFlowdowns } from './dutyfree.js';
 export { dutyFreeClauses, customerFlowdowns };
@@ -139,7 +139,7 @@ export function evaluate(q0) {
     if (!q.shipTo.city || !q.shipTo.state) blockers.push({ field: 'shipTo', text: 'Ship-to city and state' });
     if (!q.shipTo.zip) blockers.push({ field: 'shipTo', text: 'Ship-to ZIP code' });
     else if (!validZip(q.shipTo.zip)) blockers.push({ field: 'shipTo', text: `Ship-to ZIP code "${q.shipTo.zip}" should be 5 digits` });
-    else if (q.shipTo.state && zipState(q.shipTo.zip) && zipState(q.shipTo.zip) !== q.shipTo.state) questions.push({ field: 'shipTo', text: `Ship-to ZIP ${q.shipTo.zip} is a ${stateName(zipState(q.shipTo.zip))} ZIP, but the state is ${stateName(q.shipTo.state)}. Check the ZIP and the state: tax and shipping depend on them.` });
+    else if (zipStateMismatch(q.shipTo.zip, q.shipTo.state)) questions.push({ field: 'shipTo', text: `Ship-to ZIP ${q.shipTo.zip} is ${zipStatesText(zipStates(q.shipTo.zip))}, but the state is ${stateName(q.shipTo.state)}. Check the ZIP and the state: tax and shipping depend on them.` });
     if (q.deliveryTerm && isDestinationTerm(q.deliveryTerm) && !(q.shipping && q.shipping.beth)) blockers.push({ field: 'shipping', text: `${DELIVERY[q.deliveryTerm].short}: enter Beth Barrett's freight figure, including transit insurance for the full value (Policy v2 section 5)` });
     else if (q.deliveryTerm && q.shipping.status !== 'confirmed') blockers.push({ field: 'shipping', text: q.shipping.pending ? 'Shipping charge: getting the FedEx price now' : q.shipping.missing ? `Shipping could not be worked out: ${q.shipping.missing}` : 'Shipping charge, Huntsville to customer' });
   }

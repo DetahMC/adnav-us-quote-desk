@@ -7,7 +7,7 @@ import { parseSalesforceItems, US_STATES } from './core/salesforce.js';
 import { looksGarbled, ocrLinesToItems } from './core/ocr-items.js';
 import { newQuote, fromSalesforce, fromEmail, deriveNames, partyName, customerName, todayISO, stateName, quoteRef, destination } from './core/model.js';
 import { parseRequestEmail } from './core/intake.js';
-import { zipState } from './core/zipstate.js';
+import { zipStates, zipStateMismatch, zipStatesText } from './core/zipstate.js';
 import { evaluate, contentHash, DEAL_TYPES, dealEvidence, REVIEW_TO, DELIVERY, isDestinationTerm, COST_OF_MONEY_BY } from './core/rules.js';
 import { scanText, scanFileName } from './core/evidence.js';
 import { buildPackage, sharepointPath, approvalKey, isApproved, safe, NUMBERED_FOLDERS } from './core/package.js';
@@ -1058,8 +1058,7 @@ const pctTxt = (r) => (r * 100).toFixed(3).replace(/0+$/, '').replace(/\.$/, '')
 
 // ---- step 1: customer
 function addrCheckHtml() {
-  const zs = zipState(Q.shipTo.zip);
-  if (Q.shipTo.state && zs && zs !== Q.shipTo.state) return note('warn', `ZIP ${esc(Q.shipTo.zip)} is a ${esc(stateName(zs))} ZIP, but the state is ${esc(stateName(Q.shipTo.state))}. Check both: tax and shipping depend on them.`);
+  if (zipStateMismatch(Q.shipTo.zip, Q.shipTo.state)) return note('warn', `ZIP ${esc(Q.shipTo.zip)} is ${esc(zipStatesText(zipStates(Q.shipTo.zip)))}, but the state is ${esc(stateName(Q.shipTo.state))}. Check both: tax and shipping depend on them.`);
   const lk = (Q._taxLookup || {}).result;
   if (lk && lk.suggested) { const g = lk.suggested; const label = [titleCase(g.line1), titleCase(g.city), g.zip].filter(Boolean).join(', '); const typed = [(Q.shipTo.street || []).find((x) => /^\d/.test(String(x || '').trim())) || '', Q.shipTo.city, String(Q.shipTo.zip || '').slice(0, 5)].filter(Boolean).join(', '); void typed; return note('warn', `The US Census Bureau has this address as <b>${esc(label)}</b>. <button class="btn link" data-action="use-street" data-street="${esc(titleCase(g.line1))}" data-city="${esc(titleCase(g.city))}" data-zip="${esc(g.zip)}">Use it</button>, or check it with the customer.${lk.confirmed ? '' : ' Sales tax waits until this is settled.'}`); }
   if (!lk || !lk.ok || !lk.address) return '';
