@@ -24,10 +24,27 @@ const iso = (y, m, d) => `${y}-${String(m).padStart(2, '0')}-${String(d).padStar
 export function readEml(raw) {
   const text = String(raw || '').replace(/\r\n/g, '\n');
   const split = text.indexOf('\n\n');
-  if (split < 0 || !/^[A-Za-z-]+:/m.test(text.slice(0, split))) return { headers: {}, body: text };
+  // Real headers only: every line of the block is "Name: value" or a folded continuation. A pasted thread whose
+  // first paragraph holds a "From:" line is a body, not headers.
+  const block = text.slice(0, split);
+  if (split < 0 || !/^[A-Za-z-]+:/.test(block) || !block.split('\n').every((l) => /^[A-Za-z-]+:/.test(l) || /^[ \t]+\S/.test(l))) return { headers: {}, body: text };
   const headers = parseHeaders(text.slice(0, split));
   const body = mimeText(headers, text.slice(split + 2));
   return { headers, body };
+}
+/**
+ * Splits a pasted Outlook thread at its "From:" header lines (each followed by a Sent:, To: or Date: line).
+ * Returns [{text, ours}] newest first, or null when the text holds no message of ours to drop.
+ * The part above the first "From:" is the newest message, written by whoever pasted or forwarded it.
+ */
+function splitThread(body) {
+  const re = /^[ \t]*From:[ \t]*(.+)\n(?:[ \t]*\n)?[ \t]*(?:Sent|To|Date):/gim;
+  const starts = [...body.matchAll(re)].map((m) => ({ at: m.index, ours: /(adnav\.us|advancednavigation\.com|adnav\.com)\b/i.test(m[1]) }));
+  if (!starts.some((x) => x.ours)) return null;
+  const out = [];
+  if (starts[0].at > 0) out.push({ text: body.slice(0, starts[0].at), ours: false });
+  starts.forEach((x, i) => out.push({ text: body.slice(x.at, i + 1 < starts.length ? starts[i + 1].at : body.length), ours: x.ours }));
+  return out;
 }
 function parseHeaders(block) {
   const out = {};
@@ -118,9 +135,21 @@ export function parseRequestEmail(raw, parts, { today } = {}) {
   let body = eml.body || '';
   // A forwarded or pasted email often still carries From:/Subject: lines in the body.
   const hdr = (k) => headers[k] || ((new RegExp(`^${k}:\\s*(.+)$`, 'im').exec(body) || [])[1] || '').trim();
-  // Stop at the quoted older thread so our own earlier replies are not read as the request.
-  const cut = body.search(/^(-{2,}\s*Original Message|On .{5,80} wrote:$|From: .*(adnav|advancednavigation))/im);
-  const main = cut > 40 ? body.slice(0, cut) : body;
+  // A pasted Outlook thread (newest message first, each under its own "From:" line): keep every message
+  // from the customer and drop our own replies, so a newer ask under one of our replies is still read
+  // (Sean, 4 Dec 2026: "Please send a quote for qty 3 of CERTUS-MINI-N-EK" sat below his own reply).
+  // Otherwise stop at the quoted older thread, as before.
+  const thread = splitThread(body);
+  let main; let segStarts = [0];
+  if (thread) {
+    const keep = thread.filter((m) => !m.ours);
+    main = ''; segStarts = [];
+    for (const m of keep) { segStarts.push(main.length); main += m.text + '\n'; }
+  } else {
+    const cut = body.search(/^(-{2,}\s*Original Message|On .{5,80} wrote:$|From: .*(adnav|advancednavigation))/im);
+    main = cut > 40 ? body.slice(0, cut) : body;
+  }
+  const segOf = (idx) => { let k = 0; for (let i = 0; i < segStarts.length; i++) if (segStarts[i] <= idx) k = i; return k; };
   const lines = main.split('\n');
   const f = { contact: { name: '', title: '', email: '', phone: '' }, lines: [], shipTo: null, billTo: null };
   const found = [];
@@ -142,7 +171,9 @@ export function parseRequestEmail(raw, parts, { today } = {}) {
     const after = main.slice(sig.index + sig[0].length).split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 8);
     if (!f.contact.name && after[0] && /^[A-Z][a-zA-Z.'-]+(\s+[A-Z][a-zA-Z.'-]+){1,3}$/.test(after[0])) f.contact.name = after[0];
     const t = after.slice(1, 4).find((x) => /manager|buyer|engineer|director|specialist|purchas|procure|analyst|officer|lead|scientist|administrator|coordinator|president|owner|contracts|supply/i.test(x) && !/@|\d{3}/.test(x));
-    if (t) f.contact.title = t.replace(/\s*[|,].*$/, '');
+    // Only the contact's own signature gives their title (in a thread the first sign-off can be a colleague's).
+    const sigName = String(after[0] || '').toLowerCase(); const first = String(f.contact.name || '').split(/\s+/)[0].toLowerCase();
+    if (t && (!first || !sigName || sigName.startsWith(first) || first.startsWith(sigName))) f.contact.title = t.replace(/\s*[|,].*$/, '');
     const comp = after.slice(1, 6).find((x) => /\b(inc|corp|corporation|llc|ltd|company|co\.|technologies|systems|labs?|laboratory|university|group|aerospace|defense|industries)\b/i.test(x) && !/@/.test(x));
     if (comp) f.customer = comp.replace(/\s*[|].*$/, '').trim();
   }
@@ -167,7 +198,9 @@ export function parseRequestEmail(raw, parts, { today } = {}) {
   f.billTo = addrs.find((a) => a.billTo && a !== f.shipTo) || null;
 
   // Parts: exact price-list part numbers, with the quantity written nearest to them.
-  const upper = main.toUpperCase();
+  // Header lines of quoted messages (From, Sent, To, Cc, Subject) never name what is being ordered: a subject
+  // such as "Certus Mini N Quotation" is not a request for a CERTUS-MINI-N. Blanked, keeping every position.
+  const upper = main.toUpperCase().replace(/^[ \t]*(?:FROM|SENT|TO|CC|BCC|SUBJECT|DATE):.*$/gm, (l) => ' '.repeat(l.length));
   const byLen = [...parts].sort((a, b) => b.length - a.length);
   const qtyAt = (idx, len) => {
     const lineStart = upper.lastIndexOf('\n', idx) + 1; const lineEnd = (upper.indexOf('\n', idx) + 1 || upper.length + 1) - 1;
@@ -225,12 +258,15 @@ export function parseRequestEmail(raw, parts, { today } = {}) {
     const s = m.index; const e = s + m[0].length;
     if (taken.some(([a, b]) => s < b && e > a)) continue;
     if (/\b(?:DAYS?|WEEKS?|MONTHS?|YEARS?)\b/.test(m[0])) continue;
-    f.unmatched.push(main.slice(s, e).trim());
+    f.unmatched.push({ text: main.slice(s, e).trim(), at: s });
   }
+  // In a thread, an unmatched ask older than the newest message that named a part is history, not a new item.
+  { const newest = f.lines.length ? Math.min(...f.lines.map((l) => segOf(l.at))) : Infinity; f.unmatched = f.unmatched.filter((u) => segOf(u.at) <= newest).map((u) => u.text); }
   f.lines.sort((a, b) => a.at - b.at);
   // The same part twice with a quantity is two lines only if quantities differ (a price break question); otherwise one.
   const merged = [];
-  for (const l of f.lines) { const prev = merged.find((x) => x.part === l.part); if (prev && (!l.qtyFound || prev.qty === l.qty)) continue; merged.push(l); }
+  // In a thread the newest message that names a part decides its quantity; older asks for it are history.
+  for (const l of f.lines) { const prev = merged.find((x) => x.part === l.part); if (prev && (!l.qtyFound || prev.qty === l.qty || segOf(prev.at) < segOf(l.at))) continue; if (prev && !prev.qtyFound && l.qtyFound) { merged.splice(merged.indexOf(prev), 1); } merged.push(l); }
   f.lines = merged.map(({ part, qty, qtyFound, from }) => ({ part, qty, qtyFound, ...(from ? { from } : {}) }));
   // Things that look like part numbers but are not on the price list.
   const unknown = [...new Set((main.match(/\b[A-Z][A-Z0-9]{2,}(?:-[A-Z0-9]{1,}){1,5}\b/g) || []))].filter((t) => !parts.some((p) => p.toUpperCase() === t) && !taken.some(([s, e]) => upper.indexOf(t) >= s && upper.indexOf(t) < e) && !/^(RFQ|RFP|PO|Q|ITAR|EAR|FOB|DAP|CPT|FCA|NET|DFARS|FAR|ISO|AS\d|MIL|ECCN|CAGE)/.test(t));
