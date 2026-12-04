@@ -650,7 +650,7 @@ function initQuote(q) {
   if (known) {
     // A division remembered from before 30 Nov repeats the customer folder name ("X" inside "X"); the filing guide
     // names the division after the site ("L3Harris ForceX Nashville"), so such a name is not reused.
-    q.customerFolder = known.customerFolder || q.customerFolder; if (known.division && known.division !== (known.customerFolder || q.customerFolder)) q.division = known.division;
+    q.customerFolder = known.customerFolder || q.customerFolder; if (known.namesEdited && known.division && known.division !== (known.customerFolder || q.customerFolder)) q.division = known.division; // only a site the salesperson typed; otherwise customer + ship-to city
     if (known.taxExempt) { q.taxExempt = known.taxExempt; q.taxExemptNote = known.taxExemptNote || ''; q.taxExemptSource = `Your answer on ${known.lastQuote || 'the last quote'} for this customer`; }
     if (!q.contact.email && known.contact && known.contact.name === q.contact.name) q.contact = { ...q.contact, ...known.contact };
   }
@@ -667,7 +667,7 @@ const custKey = (name) => String(name || '').trim().toLowerCase();
 function customerMemory(name) { return (CFG.customers || {})[custKey(name)] || (store.getPrefs().customers || {})[name] || null; }
 function rememberCustomer() {
   if (!Q || !Q.customer) return;
-  const rec = { customer: Q.customer, customerFolder: Q.customerFolder, division: Q.division, contact: Q.contact, shipContact: Q.shipContact, billTo: Q.billTo, shipTo: Q.shipTo, taxExempt: Q.taxExempt || '', taxExemptNote: Q.taxExemptNote || '', lastQuote: Q.sfQuote || '' };
+  const rec = { customer: Q.customer, customerFolder: Q.customerFolder, division: Q.division, namesEdited: !!Q.namesEdited, contact: Q.contact, shipContact: Q.shipContact, billTo: Q.billTo, shipTo: Q.shipTo, taxExempt: Q.taxExempt || '', taxExemptNote: Q.taxExemptNote || '', lastQuote: Q.sfQuote || '' };
   const k = custKey(Q.customer);
   if (JSON.stringify((CFG.customers || {})[k]) === JSON.stringify(rec)) return;
   const local = store.getPrefs().customers || {}; local[Q.customer] = rec; store.setPrefs({ customers: local });
@@ -1501,28 +1501,30 @@ function stepApproval(ev) {
       const where = filingWhere(Q);
       const n = folderNamesOf(Q);
       const sameName = n.cust === n.div;
-      const opt = (v, t, sub) => `<button type="button" class="where ${where === v ? 'on' : ''}" data-action="filing" data-k="where" data-v="${v}" aria-pressed="${where === v}"><b>${esc(t)}</b><span>${esc(sub)}</span></button>`;
       const F = ICON.folder;
       const node = (lvl, name, extra = '', cls = '') => `<div class="ft-node ${cls}" style="--lvl:${lvl}">${F}<span>${name}</span>${extra}</div>`;
-      const drop = '<span class="muted small">&larr; drop it in here</span>';
       const tag = '<span class="ft-tag">the download</span>';
-      const req = `<b>${esc(n.req)}</b>`;
-      const tree = !where ? '' : where === 'revision'
-        ? `${node(0, 'Bids (deal files)')}${node(1, esc(n.cust))}${sameName ? '' : node(2, esc(n.div))}${node(sameName ? 2 : 3, esc(n.req), ' <span class="muted small">&larr; already there: open it</span>')}<div class="ft-node" style="--lvl:${sameName ? 3 : 4}"><span class="muted small">Drag the new files into the numbered folders with the same names. The new files carry the quote's date in their names, so nothing is overwritten. In 06, put "NOT CURRENT - " in front of the old drafts' names.</span></div>`
+      const yn = (v, t) => `<button class="${where === v || (v === 'site' && where === 'newSite') ? 'on' : ''}" data-action="filing" data-k="where" data-v="${v}">${t}</button>`;
+      const isRev = where === 'revision';
+      const top = where === 'newCustomer' ? n.cust : sameName ? n.req : n.div;
+      const tree = !where ? '' : isRev
+        ? `${node(0, 'Bids (deal files)')}${node(1, esc(n.cust))}${sameName ? '' : node(2, esc(n.div))}${node(sameName ? 2 : 3, `<b>${esc(n.req)}</b>`, ' <span class="muted small">&larr; open it</span>')}`
         : where === 'newCustomer'
-          ? `${node(0, 'Bids (deal files)', ' ' + drop)}${node(1, `<b>${esc(n.cust)}</b>`, tag, 'pick')}${node(2, esc(n.div))}${node(3, esc(n.req))}`
-          : where === 'newSite'
-            ? `${node(0, 'Bids (deal files)')}${node(1, esc(n.cust), ' ' + drop)}${node(2, `<b>${esc(n.div)}</b>`, tag, 'pick')}${node(3, esc(n.req))}`
-            : `${node(0, 'Bids (deal files)')}${node(1, esc(n.cust))}${sameName ? '' : node(2, esc(n.div), ' ' + drop)}${node(sameName ? 2 : 3, req, tag, 'pick')}`;
-      const target = where === 'newCustomer' ? 'Bids (deal files)' : where === 'newSite' ? n.cust : sameName ? n.cust : `${n.cust} > ${n.div}`;
+          ? `${node(0, 'Bids (deal files)', ' <span class="muted small">&larr; drop it in here</span>')}${node(1, `<b>${esc(n.cust)}</b>`, tag, 'pick')}${node(2, esc(n.div))}${node(3, esc(n.req))}`
+          : `${node(0, 'Bids (deal files)')}${node(1, esc(n.cust), ' <span class="muted small">&larr; open it</span>')}${sameName ? '' : node(2, `<b>${esc(n.div)}</b>`, tag, 'pick')}${node(sameName ? 2 : 3, sameName ? `<b>${esc(n.req)}</b>` : esc(n.req), sameName ? tag : '', sameName ? 'pick' : '')}`;
+      const drag = isRev ? `Open <b>${esc(n.req)}</b> and drag the new files into the folders with the same names. In 06, put "NOT CURRENT - " in front of the old drafts' names.`
+        : where === 'newCustomer' ? `Drag the <b>${esc(n.cust)}</b> folder into <b>Bids (deal files)</b>.`
+          : sameName ? `Open <b>${esc(n.cust)}</b> and drag the <b>${esc(n.req)}</b> folder in.`
+            : `Open <b>${esc(n.cust)}</b>. If <b>${esc(n.div)}</b> is there, open it and drag in the <b>${esc(n.req)}</b> folder from inside the download. If not, drag in the whole <b>${esc(n.div)}</b> folder.`;
       return `
-      <p class="where-q"><b>Where does this ${noun()} go in SharePoint?</b></p>
-      <div class="wheres">${opt('newCustomer', `${n.cust} is new`, 'No folder for them in Bids yet')}${sameName ? '' : opt('newSite', `${n.cust} is there, ${n.div} isn't`, 'Customer folder only')}${opt('site', sameName ? `${n.cust} is there` : `${n.div} is there`, sameName ? 'Their folder already exists' : 'Customer and site folders both exist')}${opt('revision', `A new version of a filed ${noun()}`, 'This request folder already exists')}</div>
-      ${where ? `<div class="ftree pick-tree">${tree}${where === 'revision' ? '' : `<div class="ft-node" style="--lvl:${where === 'newCustomer' ? 4 : where === 'newSite' ? 4 : sameName ? 3 : 4}"><span class="muted small">The nine numbered folders are inside, already filled.</span></div>`}</div>
+      ${isRev ? `<p class="where-q"><b>New version of a filed ${noun()}.</b> <button class="btn link small" data-action="filing" data-k="where" data-v="">Not a new version?</button></p>` : `<div class="q-row plain"><div class="q-text"><b>Is there already a folder for ${esc(n.cust)} in Bids (deal files)?</b></div>
+        <div class="seg">${yn('site', 'Yes')}${yn('newCustomer', 'No')}</div></div>`}
+      ${where ? `<div class="ftree pick-tree">${tree}</div>
       <ol class="do">
-        <li class="${got ? 'did' : ''}"><b>Download it and unzip it.</b> You get ${where === 'revision' ? 'just the new files' : 'one folder, nothing else'}.<div class="row-btns"><button class="btn ${got ? '' : 'primary'}" data-action="download-zip" data-task="foldersZip">${ICON.download} ${got ? 'Download again' : where === 'revision' ? 'Download the new files' : `Download "${esc(where === 'newCustomer' ? n.cust : where === 'newSite' ? n.div : n.req)}"`}</button></div></li>
-        <li><b>${where === 'revision' ? `Open ${esc(n.req)} in SharePoint and drag the files in.` : `Drag that folder into ${esc(target)}.`}</b><div class="row-btns"><a class="btn" href="${SHAREPOINT_HOME}" target="_blank" rel="noopener">Open SharePoint</a></div><span class="small muted">Bids (deal files) is in the left menu.</span></li>
+        <li class="${got ? 'did' : ''}"><b>Download it and unzip it.</b><div class="row-btns"><button class="btn ${got ? '' : 'primary'}" data-action="download-zip" data-task="foldersZip">${ICON.download} ${got ? 'Download again' : isRev ? 'Download the new files' : `Download "${esc(top)}"`}</button></div></li>
+        <li>${drag}<div class="row-btns"><a class="btn" href="${SHAREPOINT_HOME}" target="_blank" rel="noopener">Open SharePoint</a></div><span class="small muted">Bids (deal files) is in the left menu.</span></li>
         <li><button class="btn ${got ? 'primary' : ''}" data-action="placed" ${got ? '' : 'disabled title="Download it first"'}>${ICON.check} It's in SharePoint</button></li></ol>` : ''}
+      ${isRev ? '' : `<p class="small"><button class="btn link small" data-action="filing" data-k="where" data-v="revision">This is a new version of a ${noun()} already filed</button></p>`}
       <details class="breakdown"><summary>More options</summary>
         <div class="grid">${field('customerFolder', 'Customer folder', { cls: 'c4', hint: 'Legal name as on their POs' })}${field('division', 'Division or site folder', { cls: 'c4' })}${field('requestFolder', 'Request folder', { cls: 'c4', hint: 'Request number and title' })}</div>
         <div id="filing-steps"><div class="loading-line"><span class="spinner sm"></span> Preparing…</div></div></details>`;

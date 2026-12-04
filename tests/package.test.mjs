@@ -228,17 +228,14 @@ test('Filing: the download is exactly the folder to drag, for each answer (Sean,
   let z = await JSZip.loadAsync(out.dragZip);
   assert.ok(z.file('Leidos/Leidos Long Beach/Q-030347 GC-POE-CABLE-20M 1 unit/06 Proposal or Quote/AdNav_Leidos_Q030347_Quote.docx'));
   assert.ok(!Object.keys(z.files).some((k) => /Emails|START HERE/.test(k)), 'no emails or START HERE in the folder to drag');
-  q.filing = { where: 'newSite' };
-  out = await buildPackage(q, env);
-  assert.deepEqual(await top(out), ['Leidos Long Beach']);
-  assert.match(out.filing.steps.join(' '), /Open "Leidos"\. Unzip the download and drag the "Leidos Long Beach" folder into it/);
-  q.filing = { where: 'site' };
-  out = await buildPackage(q, env);
-  assert.deepEqual(await top(out), ['Q-030347 GC-POE-CABLE-20M 1 unit']);
-  // Quotes saved before the change answered "already has a folder?" yes/no.
-  q.filing = { newCustomer: false };
-  out = await buildPackage(q, env);
-  assert.deepEqual(await top(out), ['Q-030347 GC-POE-CABLE-20M 1 unit']);
+  // Customer folder exists: the download is the site folder holding the request, so it works whether
+  // or not the site folder is there yet (Sean, 4 Dec: no division question for the salesperson).
+  for (const filing of [{ where: 'site' }, { where: 'newSite' }, { newCustomer: false }]) {
+    q.filing = filing;
+    out = await buildPackage(q, env);
+    assert.deepEqual(await top(out), ['Leidos Long Beach']);
+    assert.match(out.filing.steps.join(' '), /Open "Leidos"\. If "Leidos Long Beach" is there, open it and drag in the "Q-030347 GC-POE-CABLE-20M 1 unit" folder from inside the download\. If it is not there, drag in the whole "Leidos Long Beach" folder\./);
+  }
   // A new version: dated names, only the folders with new files, nothing that would overwrite.
   q.filing = { where: 'revision' };
   out = await buildPackage(q, env);
@@ -451,4 +448,14 @@ test('The division folder never repeats the customer folder name, even when name
     const paths = Object.keys((await JSZip.loadAsync(out.dragZip)).files);
     assert.ok(Math.max(...paths.map((p) => p.length)) <= 195, 'path too long: ' + paths.sort((a, b) => b.length - a.length)[0]);
   }
+});
+
+// Sean, 4 Dec 2026: the site folder came out as "Applied Physical Science Corp" inside "Applied Physical Science".
+test('The site folder is the customer folder plus the ship-to city, even when the company name differs', async () => {
+  const { deriveNames } = await import('../web/core/model.js');
+  const q = base();
+  Object.assign(q, { customer: 'Applied Physical Science Corp', customerFolder: 'Applied Physical Science', division: '', requestFolder: '' });
+  q.shipTo = { ...q.shipTo, city: 'GROTON' };
+  deriveNames(q);
+  assert.equal(q.division, 'Applied Physical Science Groton');
 });
