@@ -52,8 +52,9 @@ export const folderNames = (q) => {
 export const docWord = (q) => (isEstimate(q) ? 'Estimate' : 'Quote');
 export const docNoun = (q) => (isEstimate(q) ? 'budgetary estimate' : 'quotation');
 // Where the download goes in Bids (deal files), from the one question on the File and approve step.
-// 'newCustomer': no customer folder yet; 'newSite': customer folder but no division/site folder;
-// 'site': both exist; 'revision': this request is already filed. Older quotes stored two yes/no answers.
+// 'newCustomer': no customer folder yet; 'site': the customer folder exists (the download is the site
+// folder holding the request, so it works whether or not the site folder is there yet);
+// 'revision': this request is already filed. ('newSite' from 4 Dec morning reads as 'site'.) Older quotes stored two yes/no answers.
 export function filingWhere(q) {
   const f = q.filing || {};
   if (f.where) return f.where;
@@ -134,10 +135,9 @@ export function filingInstructions(q, ev, names, version, extra) {
     steps.push('In 06 Proposal or Quote, put "NOT CURRENT - " at the front of the earlier drafts\' names (Filing Guide v2 worked example). Do not delete them.');
   } else if (where === 'newCustomer') {
     steps.push(`Unzip the download and drag the "${custF}" folder into Bids (deal files). It holds "${divF}", the request "${reqF}" and the nine numbered folders, already filled.`);
-  } else if (where === 'newSite') {
-    steps.push(`Open "${custF}". Unzip the download and drag the "${divF}" folder into it. It holds the request "${reqF}" and the nine numbered folders, already filled.`);
   } else {
-    steps.push(`Open "${custF}" > "${divF}". Unzip the download and drag the "${reqF}" folder into it. It holds the nine numbered folders, already filled.`);
+    if (divF === custF) steps.push(`Open "${custF}" and drag in the "${reqF}" folder from inside the download.`);
+    else steps.push(`Open "${custF}". If "${divF}" is there, open it and drag in the "${reqF}" folder from inside the download. If it is not there, drag in the whole "${divF}" folder.`);
   }
   if (where !== 'newCustomer') steps.push(`If the customer folder in SharePoint is not named exactly "${custF}", use the existing folder and tell BD Operations the name you used.`);
   steps.push('Never open, rename or type in a _TEMPLATE folder or file.');
@@ -305,9 +305,9 @@ export async function buildPackage(q, env, attachments = {}) {
     fillRequest(dragDir, true);
     // Only the folders that get new files: the request already has the nine folders.
     for (const n of NUMBERED_FOLDERS) if (!Object.keys(dragDir.files).some((k) => k.startsWith(n + '/') && k !== n + '/')) dragDir.remove(n);
-  } else fillRequest(where === 'newCustomer' ? dragDir.folder(custF).folder(divF).folder(reqF) : where === 'newSite' ? dragDir.folder(divF).folder(reqF) : dragDir.folder(reqF));
+  } else fillRequest(where === 'newCustomer' ? dragDir.folder(custF).folder(divF).folder(reqF) : dragDir.folder(divF).folder(reqF));
   const dragZip = await dragDir.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
-  const dragTop = where === 'newCustomer' ? custF : where === 'newSite' ? divF : reqF;
+  const dragTop = where === 'newCustomer' ? custF : where === 'revision' ? reqF : divF;
   const em = z.folder('Emails');
   for (const e of emlFiles) em.file(e.name, e.bytes);
   z.file('START HERE.html', startHereHtml(q, ev, filing, emlFiles.map((e) => e.name)));

@@ -168,9 +168,12 @@ export function deriveNames(q) {
   // "L3Harris ForceX" > "L3Harris ForceX Nashville". Without a site in the name, use the ship-to city
   // so the path never repeats the customer folder.
   // A division that only repeats the customer folder (set before the ship-to city was known) is worked out again.
-  if (q.customer && (!q.division || (city && q.division === (q.customerFolder || q.customer) && q.division === q.customer))) {
+  // Always the customer folder name plus the ship-to city (Sean, 4 Dec 2026: "Applied Physical Science" >
+  // "Applied Physical Science Corp" came from a customer name that differed from the folder name).
+  if (q.customer && (!q.division || (city && q.division === (q.customerFolder || q.customer)))) {
     const town = city ? city.toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase()) : '';
-    q.division = q.customer !== (q.customerFolder || q.customer) || !town ? q.customer : `${q.customer} ${town}`;
+    const folder = q.customerFolder || q.customer;
+    q.division = town ? `${folder} ${town}` : folder;
   }
   if (!q.request) q.request = defaultRequestTitle(q);
   if (!q.requestFolder) q.requestFolder = defaultRequestFolder(q);

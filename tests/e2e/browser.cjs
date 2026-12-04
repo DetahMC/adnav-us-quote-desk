@@ -52,9 +52,10 @@ const { chromium } = require('playwright'); const settleTax = require('./tax-hel
   await page.click('[data-action="task-open"][data-id="review"]'); await page.waitForTimeout(300); if (await page.$('[data-action="dl"][data-what="review"]')) errors.push('Review email offered before the folders were placed'); await page.click('[data-action="task-open"][data-id="folders"]'); await page.waitForTimeout(300);
   if (await page.$('[data-action="download-zip"][data-task]')) errors.push('folders download offered before the folder question was answered'); await page.click('[data-action="filing"][data-k="where"][data-v="newCustomer"]'); await page.waitForTimeout(500);
   // Sean, 4 Dec: each answer downloads exactly the one folder to drag, and shows where it goes.
-  { const JSZip = require('jszip'); const want = { site: 'Q-030347 GC-POE-CABLE-20M 1 unit', newSite: 'Leidos Long Beach', revision: '06 Proposal or Quote', newCustomer: 'Leidos' };
-    for (const v of ['site', 'newSite', 'revision', 'newCustomer']) {
-      await page.click(`[data-action="filing"][data-k="where"][data-v="${v}"]`); await page.waitForTimeout(600);
+  { const JSZip = require('jszip'); const want = { site: 'Leidos Long Beach', revision: '06 Proposal or Quote', back: 'Leidos' };
+    for (const v of ['site', 'revision', 'back']) {
+      if (v === 'back') { await page.click('[data-action="filing"][data-k="where"][data-v=""]'); await page.waitForTimeout(400); if ((await page.$$('.seg [data-k="where"]')).length !== 2) errors.push('folder question is not just Yes and No'); }
+      await page.click(`[data-action="filing"][data-k="where"][data-v="${v === 'back' ? 'newCustomer' : v}"]`); await page.waitForTimeout(600);
       await (await page.$('.task.open')).screenshot({ path: `${out}/filing-${v}.png` });
       const p = await dl('[data-action="download-zip"][data-task]', 'drag-' + v); const z = await JSZip.loadAsync(fs.readFileSync(p)); const tops = [...new Set(Object.keys(z.files).map((k) => k.split('/')[0]))];
       console.log('DRAG', v, tops.join(' | '), '|', (await page.$eval('.task.open ol.do', (e) => e.innerText)).replace(/\s+/g, ' ').slice(0, 160));
