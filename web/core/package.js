@@ -39,7 +39,11 @@ const capFile = (name, n = 36) => { const t = safe(name); const m = t.match(/^(.
 // Shortening never makes the division repeat the customer folder: the site keeps its name.
 export const folderNames = (q) => {
   const cust = capName(q.customerFolder || q.customer) || 'Customer';
-  const full = safe(q.division || q.customer);
+  // Unless the salesperson typed it, the site folder is the customer folder plus the ship-to city. Worked out
+  // here, not stored, so a quote saved with an older name ("Applied Physical Science Corp", 4 Dec) files
+  // correctly without touching its approvals.
+  const town = q.shipTo && q.shipTo.city ? String(q.shipTo.city).toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase()) : '';
+  const full = safe(!q.namesEdited && town ? `${q.customerFolder || q.customer} ${town}` : q.division || q.customer);
   let div = capName(full, 36) || 'Division';
   if (div === cust && full !== cust) {
     const site = full.startsWith(safe(q.customerFolder || q.customer)) ? full.slice(safe(q.customerFolder || q.customer).length).trim() : '';
