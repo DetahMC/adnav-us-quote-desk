@@ -142,7 +142,8 @@ export function reviewEmail(q, ev, ctx) {
   let text = [
     'Hello BD Operations,',
     '',
-    `Please review the attached ${noun} for ${q.customer}. The customer's original email is attached separately.`,
+    // Policy v2 section 9: the customer's original email goes with the review request. Say it is attached only when it is.
+    `Please review the attached ${noun} for ${q.customer}. ${(ctx.customerDocs || []).length ? `What the customer sent is attached: ${(ctx.customerDocs || []).map((d) => d.name).join(', ')}.` : "The customer's original email is not in the Quote Desk yet: please attach it to this email before you send it (Policy v2 section 9)."}`,
     '',
     ...((ev.overrides || []).length ? ['PLEASE CONFIRM FIRST:', ...ev.overrides.map((o) => '  - ' + o), ''] : []),
     `Deal type: ${q.dealType === 'commercial' ? 'Commercial' : 'Defense'}, chosen by ${(q.accountManager && q.accountManager.name) || 'the salesperson'}. ${dealWording(ev)}`,
