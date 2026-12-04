@@ -195,3 +195,15 @@ test("a bare 'Terms and Conditions:' heading (the Salesforce form) is not the cu
 test("the Salesforce form's own standard-terms line is not the customer's terms", () => {
   assert.equal(scanText(["Advanced Navigation's Standard Terms and Conditions apply to this quote and supersede Terms and Conditions present in the customer's purchase order."], 'Salesforce quote PDF').filter((e) => e.kind === 'terms').length, 0);
 });
+
+test('pasted thread, newest first: the newest customer ask under our own reply sets the quantity (Sean, 4 Dec 2026)', () => {
+  // A real thread, anonymized: the newest customer messages ask about tax; below our reply the customer asks for
+  // "qty 3 of CERTUS-MINI-N-EK"; an older message asks for "3 of these units"; every subject says "Certus Mini N".
+  const r = parseRequestEmail(read('tests/fixtures/emails/thread-newest-ask.txt').toString(), parts, { today: '2026-12-04' });
+  assert.deepEqual(r.fields.lines.map((l) => [l.part, l.qty, l.qtyFound]), [['CERTUS-MINI-N-EK', 3, true]]);
+  assert.equal(r.fields.contact.name, 'Sam Rivera');
+  assert.equal(r.fields.contact.email, 'Sam.Rivera@rocketco.example');
+  assert.equal(r.fields.contact.title, '', "a colleague's signature title is not the contact's");
+  assert.ok(!r.found.some(([k]) => /Not matched|Not in Calculator/.test(k)), JSON.stringify(r.found));
+  assert.doesNotMatch(r.text, /My name is Pat Seller/, 'our own replies are dropped');
+});
