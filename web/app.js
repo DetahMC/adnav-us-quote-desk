@@ -11,7 +11,7 @@ import { parseRequestEmail } from './core/intake.js';
 import { zipStates, zipStateMismatch, zipStatesText } from './core/zipstate.js';
 import { evaluate, contentHash, DEAL_TYPES, dealEvidence, REVIEW_TO, DELIVERY, isDestinationTerm, COST_OF_MONEY_BY } from './core/rules.js';
 import { scanText, scanFileName } from './core/evidence.js';
-import { buildPackage, sharepointPath, approvalKey, isApproved, safe, NUMBERED_FOLDERS, filingWhere, folderNames as folderNamesOf, SHAREPOINT_HOME } from './core/package.js';
+import { buildPackage, sharepointPath, approvalKey, isApproved, safe, NUMBERED_FOLDERS, filingWhere, folderNames as folderNamesOf, pathCheck, SHAREPOINT_HOME } from './core/package.js';
 window.NUMBERED_FOLDERS = NUMBERED_FOLDERS;
 import { loadPackaging, packOrder, quotePacking, boxesText, setPackagingOverrides, packagingInfo, guideGroupFor } from './core/packaging.js';
 import { deriveTax, collects } from './core/tax.js';
@@ -1532,6 +1532,7 @@ function stepApproval(ev) {
       return `
       ${isRev ? `<p class="where-q"><b>New version of a filed ${noun()}.</b> <button class="btn link small" data-action="filing" data-k="where" data-v="">Not a new version?</button></p>` : `<div class="q-row plain"><div class="q-text"><b>Is there already a folder for ${esc(n.cust)} in Bids (deal files)?</b></div>
         <div class="seg">${yn('site', 'Yes')}${yn('newCustomer', 'No')}</div></div>`}
+      ${where && !isRev && pathCheck(Q, isApproved(Q, ev, h)).long ? note('warn', `<b>These folder names are long.</b> Windows may refuse to unzip the deepest files (it stops at 260 characters, counted from C:\\). Unzip into a short folder such as C:\\Q, or shorten the customer folder name under More options below.`) : ''}
       ${where ? `<div class="ftree pick-tree">${tree}</div>
       <ol class="do">
         <li class="${got ? 'did' : ''}"><b>Download it and unzip it.</b><div class="row-btns"><button class="btn ${got ? '' : 'primary'}" data-action="download-zip" data-task="foldersZip">${ICON.download} ${got ? 'Download again' : isRev ? 'Download the new files' : `Download "${esc(top)}"`}</button></div></li>
