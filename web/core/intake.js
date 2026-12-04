@@ -40,9 +40,13 @@ export function readEml(raw) {
 function splitThread(body) {
   const re = /^[ \t]*From:[ \t]*(.+)\n(?:[ \t]*\n)?[ \t]*(?:Sent|To|Date):/gim;
   const starts = [...body.matchAll(re)].map((m) => ({ at: m.index, ours: /(adnav\.us|advancednavigation\.com|adnav\.com)\b/i.test(m[1]) }));
-  if (!starts.some((x) => x.ours)) return null;
+  if (!starts.some((x) => x.ours) || !starts.length) return null;
   const out = [];
-  if (starts[0].at > 0) out.push({ text: body.slice(0, starts[0].at), ours: false });
+  // The message on top has no From: line. A salesperson who copies the whole thread from their own reply
+  // (Sean, 4 Dec 2026, Leidos) has our signature there: our address or website and no outside address.
+  const top = starts[0].at > 0 ? body.slice(0, starts[0].at) : '';
+  const topOurs = /@(adnav\.us|advancednavigation\.com)\b|www\.advancednavigation\.com/i.test(top) && !/[A-Za-z0-9._%+-]+@(?!adnav\.us|advancednavigation\.com)[A-Za-z0-9.-]+\.[A-Za-z]{2,}/i.test(top);
+  if (top.trim()) out.push({ text: top, ours: topOurs });
   starts.forEach((x, i) => out.push({ text: body.slice(x.at, i + 1 < starts.length ? starts[i + 1].at : body.length), ours: x.ours }));
   return out;
 }
@@ -97,6 +101,55 @@ function parseDate(s, ref) {
 }
 
 /** Finds "street / City, ST 12345" blocks. Prefers one labelled ship-to or delivery. */
+// "Flowers, Molly J. [US-US]" (Outlook's Last, First Middle [tag]) reads as "Molly Flowers".
+export function personName(raw) {
+  let n = String(raw || '').replace(/\[[^\]]*\]|\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim().replace(/^['"]|['"]$/g, '');
+  const m = /^([^,]+),\s*(.+)$/.exec(n);
+  if (m && !/\b(inc|llc|corp|ltd)\b/i.test(m[2])) n = `${m[2]} ${m[1]}`;
+  return n.split(' ').filter((w, i, a) => !(i > 0 && i < a.length - 1 && /^[A-Z]\.?$/.test(w))).join(' ');
+}
+// Header lines of quoted messages (From, Sent, To, Cc, Subject) never name what is being ordered: a subject
+// such as "Certus Mini N Quotation" is not a request for a CERTUS-MINI-N. Blanked, keeping every position.
+// Numbers written as words ("three kits") become digits, padded so every position stays the same.
+const NUM_WORDS = { ONE: 1, TWO: 2, THREE: 3, FOUR: 4, FIVE: 5, SIX: 6, SEVEN: 7, EIGHT: 8, NINE: 9, TEN: 10, ELEVEN: 11, TWELVE: 12, FIFTEEN: 15, TWENTY: 20 };
+function upperOf(text) {
+  return text.toUpperCase().replace(/^[ \t]*(?:FROM|SENT|TO|CC|BCC|SUBJECT|DATE):.*$/gm, (l) => ' '.repeat(l.length))
+    .replace(/\b(ONE|TWO|THREE|FOUR|FIVE|SIX|SEVEN|EIGHT|NINE|TEN|ELEVEN|TWELVE|FIFTEEN|TWENTY)\b(?=\s+(?:\(\d+\)\s+)?[A-Z])/g, (w) => String(NUM_WORDS[w]).padEnd(w.length, ' '));
+}
+// GNSS Compass by its name: "Ethernet GNSS Compass", "GNSS Compass Serial Kits", "the ethernet version of the
+// GNSS compass". Serial is GC2-SER, Ethernet (PoE) is GC2-POE; with "kit" it is the evaluation kit GC2-EK-*.
+const COMPASS = 'GNSS[ \\t-]+COMPASS(?:[ \\t]+2)?';
+const VARIANT = { POE: '(?:ETHERNET|POE)', SER: '(?:SERIAL|RS-?232|RS-?422)' };
+const KITW = '(?:EVAL(?:UATION)?\\s+KITS?|KITS?)';
+function compassPatterns(P) {
+  const m = /^GC2-(EK-)?(POE|SER)$/.exec(P); if (!m) return [];
+  const V = VARIANT[m[2]]; const of = '(?:\\s+(?:VERSIONS?|MODELS?|TYPES?)\\s+OF(?:\\s+THE)?)?';
+  return m[1] ? [`${V}${of}\\s+${COMPASS}\\s+${KITW}`, `${COMPASS}\\s+${V}\\s+${KITW}`] : [`${V}${of}\\s+${COMPASS}`, `${COMPASS}\\s+${V}`];
+}
+const KIT_WORDS = { EK: '(?:EVAL(?:UATION)?\\s+KITS?|EKS?)', DK: '(?:DEV(?:ELOPMENT)?\\s+KITS?|DKS?)' };
+const rx = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+function findHits(U, M, byLen) {
+  const hits = [];
+  for (const p of byLen) {
+    const P = p.toUpperCase(); const toks = P.split('-');
+    const pats = [{ re: rx(P), byName: false }];
+    const family = /^(CERTUS|BOREAS|MOTUS|SPATIAL|ORIENTUS|SUBSONUS|HYDRUS|CHIMERA|KOMPASS|GC2?)$/.test(toks[0]); // product names only, never generic words like SUPPORT ONSITE
+    if (family && toks.length > 1) pats.push({ re: toks.map(rx).join('[ \\t-]?') + 'S?', byName: true });
+    const kit = KIT_WORDS[toks[toks.length - 1]];
+    if (family && kit && toks.length > 1) pats.push({ re: toks.slice(0, -1).map(rx).join('[ \\t-]?') + '\\s+' + kit, byName: true });
+    for (const re of compassPatterns(P)) pats.push({ re, byName: true });
+    for (const { re, byName } of pats) {
+      const g = new RegExp(re, 'g'); let m;
+      while ((m = g.exec(U))) {
+        const idx = m.index; const len = m[0].length; if (!len) { g.lastIndex++; continue; }
+        const before = U[idx - 1] || ' '; const after = U[idx + len] || ' ';
+        if (/[A-Z0-9-]/.test(before) || /[A-Z0-9]/.test(after) || (after === '-' && /[A-Z0-9]/.test(U[idx + len + 1] || ''))) continue;
+        hits.push({ part: p, idx, len, byName: byName && m[0] !== P, text: M.slice(idx, idx + len) });
+      }
+    }
+  }
+  return hits;
+}
 function findAddresses(lines) {
   const out = [];
   const cityRe = /^(.*?[A-Za-z][A-Za-z .'-]*?),?\s+([A-Z]{2}|[A-Za-z ]{4,20}?)[,.]?\s+(\d{5})(?:-\d{4})?\b/;
@@ -117,9 +170,11 @@ function findAddresses(lines) {
     let j = i - 1; const above = [];
     while (j >= 0 && above.length < 3 && lines[j].trim() && !/:$/.test(lines[j].trim())) { above.unshift(lines[j].trim()); j--; }
     if (!street.length) { const s = above.filter((x) => /^\d+[A-Za-z]?\s|suite|ste\.?\s|bldg|building|p\.?o\.? box/i.test(x)); street = s; }
-    const company = above.find((x) => !street.includes(x) && !/^\d/.test(x) && !/@|phone|tel|attn|attention/i.test(x)) || '';
+    const attnRe = /^(?:attn|atten|attention|c\/o)\b\s*[:.]?\s*/i;
+    const company = above.find((x) => !street.includes(x) && !/^\d/.test(x) && !/@|phone|tel/i.test(x) && !attnRe.test(x)) || '';
+    const attn = (above.find((x) => attnRe.test(x)) || '').replace(attnRe, '').trim();
     const label = [lines[j] || '', ...above, line].join(' ');
-    out.push({ street, city, state: st, zip: m[3], company: company.replace(/^(ship|deliver)(\s*to)?\s*:\s*/i, ''), shipTo: /ship|deliver|destination/i.test(label), billTo: /bill|invoice|accounts payable/i.test(label) });
+    out.push({ street, city, state: st, zip: m[3], ...(attn ? { attn } : {}), company: company.replace(/^(ship|deliver)(\s*to)?\s*:\s*/i, ''), shipTo: /ship|deliver|destination/i.test(label), billTo: /bill|invoice|accounts payable/i.test(label) });
   }
   return out;
 }
@@ -140,11 +195,12 @@ export function parseRequestEmail(raw, parts, { today } = {}) {
   // (Sean, 4 Dec 2026: "Please send a quote for qty 3 of CERTUS-MINI-N-EK" sat below his own reply).
   // Otherwise stop at the quoted older thread, as before.
   const thread = splitThread(body);
-  let main; let segStarts = [0];
+  let main; let segStarts = [0]; let keepAt = [0];
   if (thread) {
     const keep = thread.filter((m) => !m.ours);
     main = ''; segStarts = [];
     for (const m of keep) { segStarts.push(main.length); main += m.text + '\n'; }
+    keepAt = keep.map((m) => thread.indexOf(m));
   } else {
     const cut = body.search(/^(-{2,}\s*Original Message|On .{5,80} wrote:$|From: .*(adnav|advancednavigation))/im);
     main = cut > 40 ? body.slice(0, cut) : body;
@@ -162,7 +218,7 @@ export function parseRequestEmail(raw, parts, { today } = {}) {
   const fromLines = [from, ...(main.match(/^From:\s*.+$/gim) || []).map((x) => x.replace(/^From:\s*/i, ''))];
   const custFrom = fromLines.find((x) => { const e = (/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/.exec(x) || [])[0]; return e && !OUR_DOMAINS.test(e); }) || '';
   const fromName = /^"?([^"<@]+?)"?\s*</.exec(custFrom);
-  if (fromName) f.contact.name = fromName[1].trim();
+  if (fromName) f.contact.name = personName(fromName[1]);
   const custEmail = (/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/.exec(custFrom) || [])[0];
   if (custEmail) f.contact.email = custEmail;
   // Signature: the lines after a sign-off.
@@ -174,7 +230,7 @@ export function parseRequestEmail(raw, parts, { today } = {}) {
     // Only the contact's own signature gives their title (in a thread the first sign-off can be a colleague's).
     const sigName = String(after[0] || '').toLowerCase(); const first = String(f.contact.name || '').split(/\s+/)[0].toLowerCase();
     if (t && (!first || !sigName || sigName.startsWith(first) || first.startsWith(sigName))) f.contact.title = t.replace(/\s*[|,].*$/, '');
-    const comp = after.slice(1, 6).find((x) => /\b(inc|corp|corporation|llc|ltd|company|co\.|technologies|systems|labs?|laboratory|university|group|aerospace|defense|industries)\b/i.test(x) && !/@/.test(x));
+    const comp = after.slice(1, 6).find((x) => !/\b(manager|engineer|director|specialist|buyer|analyst|officer|lead|scientist|administrator|coordinator|president|account)\b/i.test(x) && /\b(inc|corp|corporation|llc|ltd|company|co\.|technologies|systems|labs?|laboratory|university|group|aerospace|defense|industries)\b/i.test(x) && !/@/.test(x));
     if (comp) f.customer = comp.replace(/\s*[|].*$/, '').trim();
   }
   // Phone: the last one in the email (the signature), never a FAR/DFARS clause or a part number.
@@ -200,11 +256,11 @@ export function parseRequestEmail(raw, parts, { today } = {}) {
   // Parts: exact price-list part numbers, with the quantity written nearest to them.
   // Header lines of quoted messages (From, Sent, To, Cc, Subject) never name what is being ordered: a subject
   // such as "Certus Mini N Quotation" is not a request for a CERTUS-MINI-N. Blanked, keeping every position.
-  const upper = main.toUpperCase().replace(/^[ \t]*(?:FROM|SENT|TO|CC|BCC|SUBJECT|DATE):.*$/gm, (l) => ' '.repeat(l.length));
+  const upper = upperOf(main);
   const byLen = [...parts].sort((a, b) => b.length - a.length);
-  const qtyAt = (idx, len) => {
-    const lineStart = upper.lastIndexOf('\n', idx) + 1; const lineEnd = (upper.indexOf('\n', idx) + 1 || upper.length + 1) - 1;
-    const pre = upper.slice(lineStart, idx).replace(/^\s*(?:[-*•]|\d+[.)])\s+/, ''); const post = upper.slice(idx + len, lineEnd);
+  const qtyAt = (idx, len, U = upper) => {
+    const lineStart = U.lastIndexOf('\n', idx) + 1; const lineEnd = (U.indexOf('\n', idx) + 1 || U.length + 1) - 1;
+    const pre = U.slice(lineStart, idx).replace(/^\s*(?:[-*•]|\d+[.)])\s+/, ''); const post = U.slice(idx + len, lineEnd);
     let m = /(?:QTY|QUANTITY)\s*[:=]?\s*\(?(\d{1,6})\)?/.exec(post) || /(?:QTY|QUANTITY)\s*[:=]?\s*\(?(\d{1,6})\)?\s*(?:X|OF|EA|PCS|UNITS?)?\s*$/.exec(pre);
     if (!m) m = /(?:^|[\s(])(\d{1,6})\s*(?:X|EA\.?|EACH|PCS|PIECES|UNITS?\s+OF(?:\s+THE)?|UNITS?|OF)?\s*[-:)]?\s*$/.exec(pre);
     if (!m) m = /^\s*(?:[,:-]|\bX\b)?\s*(?:QTY\s*)?\(?(\d{1,6})\)?\s*(?:EA|EACH|PCS|PIECES|UNITS?|X)\b/.exec(post) || /^\s*[-:,]?\s*\(?(?:QTY\s*)?(\d{1,6})\)?\s*$/.exec(post);
@@ -213,26 +269,7 @@ export function parseRequestEmail(raw, parts, { today } = {}) {
   // Every way a part can be written: its exact number, the same words with spaces ("Certus Evo"
   // for CERTUS-EVO), and kits in words ("Certus Evo evaluation kit" for CERTUS-EVO-EK). The longest
   // match wins, so "Certus Evo" is never read as the older CERTUS (2 Dec 2026 usability review).
-  const KIT_WORDS = { EK: '(?:EVAL(?:UATION)?\\s+KITS?|EKS?)', DK: '(?:DEV(?:ELOPMENT)?\\s+KITS?|DKS?)' };
-  const rx = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const hits = [];
-  for (const p of byLen) {
-    const P = p.toUpperCase(); const toks = P.split('-');
-    const pats = [{ re: rx(P), byName: false }];
-    const family = /^(CERTUS|BOREAS|MOTUS|SPATIAL|ORIENTUS|SUBSONUS|HYDRUS|CHIMERA|KOMPASS|GC2?)$/.test(toks[0]); // product names only, never generic words like SUPPORT ONSITE
-    if (family && toks.length > 1) pats.push({ re: toks.map(rx).join('[ \\t-]?') + 'S?', byName: true });
-    const kit = KIT_WORDS[toks[toks.length - 1]];
-    if (family && kit && toks.length > 1) pats.push({ re: toks.slice(0, -1).map(rx).join('[ \\t-]?') + '\\s+' + kit, byName: true });
-    for (const { re, byName } of pats) {
-      const g = new RegExp(re, 'g'); let m;
-      while ((m = g.exec(upper))) {
-        const idx = m.index; const len = m[0].length; if (!len) { g.lastIndex++; continue; }
-        const before = upper[idx - 1] || ' '; const after = upper[idx + len] || ' ';
-        if (/[A-Z0-9-]/.test(before) || /[A-Z0-9]/.test(after) || (after === '-' && /[A-Z0-9]/.test(upper[idx + len + 1] || ''))) continue;
-        hits.push({ part: p, idx, len, byName: byName && m[0] !== P, text: main.slice(idx, idx + len) });
-      }
-    }
-  }
+  const hits = findHits(upper, main, byLen);
   hits.sort((a, b) => b.len - a.len || a.idx - b.idx);
   const taken = [];
   for (const h of hits) {
@@ -267,7 +304,37 @@ export function parseRequestEmail(raw, parts, { today } = {}) {
   const merged = [];
   // In a thread the newest message that names a part decides its quantity; older asks for it are history.
   for (const l of f.lines) { const prev = merged.find((x) => x.part === l.part); if (prev && (!l.qtyFound || prev.qty === l.qty || segOf(prev.at) < segOf(l.at))) continue; if (prev && !prev.qtyFound && l.qtyFound) { merged.splice(merged.indexOf(prev), 1); } merged.push(l); }
-  f.lines = merged.map(({ part, qty, qtyFound, from }) => ({ part, qty, qtyFound, ...(from ? { from } : {}) }));
+  // A pasted thread also holds what was asked and quoted before, our own replies included ("the requested quote
+  // for three GNSS Compass Serial Kits"). When the customer's newest ask names a product without a quantity
+  // ("change this quote over to the ethernet version of the GNSS compass"), the quantity, and the kit, come from
+  // the newest earlier mention of that product family. When the customer names no product at all, the newest
+  // earlier mention is used. Either way the evidence is shown, for the salesperson to confirm.
+  if (thread) {
+    const history = [];
+    thread.forEach((m, i) => {
+      const U = upperOf(m.text); const hs = findHits(U, m.text, byLen).sort((a, b) => b.len - a.len || a.idx - b.idx); const tk = [];
+      for (const h of hs) { if (tk.some(([a, b]) => h.idx < b && h.idx + h.len > a)) continue; tk.push([h.idx, h.idx + h.len]); const q = qtyAt(h.idx, h.len, U); history.push({ part: h.part, qty: q, seg: i, at: h.idx, text: h.text.trim(), ours: m.ours }); }
+    });
+    const fam = (p) => p.split('-')[0];
+    const kitOf = (p) => [`${p}-EK`, p.replace(/^([A-Z0-9]+)-/, '$1-EK-')].find((k) => k !== p && parts.includes(k));
+    const isKit = (p) => /(^|-)EK(-|$)/.test(p);
+    const sentence = (h) => { const t = thread[h.seg].text; const s0 = Math.max(t.lastIndexOf('.', h.at), t.lastIndexOf('\n', h.at)) + 1; const e = t.slice(h.at).search(/[.\n]/); return t.slice(s0, e < 0 ? undefined : h.at + e).trim(); };
+    for (const l of merged) {
+      if (l.qtyFound) continue;
+      const seg = keepAt[segOf(l.at)];
+      const h = history.filter((x) => x.qty && fam(x.part) === fam(l.part) && x.seg > seg).sort((a, b) => a.seg - b.seg || a.at - b.at)[0];
+      if (!h) continue;
+      const was = l.from || l.part;
+      if (isKit(h.part) && !isKit(l.part) && kitOf(l.part)) l.part = kitOf(l.part);
+      l.qty = h.qty; l.qtyFound = true; l.confirm = true;
+      l.from = `"${was}", newest ask; quantity${isKit(l.part) ? ' and kit' : ''} from an earlier message: "${sentence(h)}"`;
+    }
+    if (!merged.length) {
+      const newest = history.filter((x) => x.qty).sort((a, b) => a.seg - b.seg)[0];
+      if (newest) for (const h of history.filter((x) => x.seg === newest.seg && x.qty)) merged.push({ part: h.part, qty: h.qty, qtyFound: true, confirm: true, from: `from an earlier message in the thread: "${sentence(h)}"` });
+    }
+  }
+  f.lines = merged.map(({ part, qty, qtyFound, from, confirm }) => ({ part, qty, qtyFound, ...(from ? { from } : {}), ...(confirm ? { confirm } : {}) }));
   // Things that look like part numbers but are not on the price list.
   const unknown = [...new Set((main.match(/\b[A-Z][A-Z0-9]{2,}(?:-[A-Z0-9]{1,}){1,5}\b/g) || []))].filter((t) => !parts.some((p) => p.toUpperCase() === t) && !taken.some(([s, e]) => upper.indexOf(t) >= s && upper.indexOf(t) < e) && !/^(RFQ|RFP|PO|Q|ITAR|EAR|FOB|DAP|CPT|FCA|NET|DFARS|FAR|ISO|AS\d|MIL|ECCN|CAGE)/.test(t));
   f.unknownParts = unknown.slice(0, 8).map((t) => ({ text: t, qty: qtyAt(upper.indexOf(t), t.length), near: nearParts(t, parts, 3) }));
@@ -303,7 +370,11 @@ export function parseRequestEmail(raw, parts, { today } = {}) {
   if (company) found.push(['Customer', company]);
   if (f.contact.name || f.contact.email) found.push(['Contact', [f.contact.name, f.contact.title, f.contact.email, f.contact.phone].filter(Boolean).join(', ')]);
   if (f.shipTo) found.push(['Ships to', [f.shipTo.company, ...f.shipTo.street, `${f.shipTo.city}, ${f.shipTo.state} ${f.shipTo.zip}`].filter(Boolean).join(', ')]);
-  for (const l of f.lines) found.push(['Item', `${l.qty} × ${l.part}${l.from ? ` (read from "${l.from}")` : ''}${l.qtyFound ? '' : ' (quantity not stated, set to 1)'}`]);
+  if (f.shipTo && f.shipTo.billTo && !f.billTo) {
+    const said = (main.split('\n').find((x) => /bill/i.test(x) && /ship/i.test(x)) || '').trim();
+    found.push(['Bills to', `Same as ships to${said ? ` ("${said.slice(0, 90)}")` : ''}`]);
+  }
+  for (const l of f.lines) found.push([l.confirm ? 'Item (please confirm)' : 'Item', `${l.qty} × ${l.part}${l.from ? (l.confirm ? ` (${l.from})` : ` (read from "${l.from}")`) : ''}${l.qtyFound ? '' : ' (quantity not stated, set to 1)'}`]);
   for (const u of f.unmatched) found.push(['Not matched to a part', `"${u}": add it on the Products step`]);
   if (f.customerRef) found.push(['Their reference', f.customerRef]);
   if (f.responseDue) found.push(['Answer needed by', f.responseDue]);

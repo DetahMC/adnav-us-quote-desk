@@ -207,3 +207,30 @@ test('pasted thread, newest first: the newest customer ask under our own reply s
   assert.ok(!r.found.some(([k]) => /Not matched|Not in Calculator/.test(k)), JSON.stringify(r.found));
   assert.doesNotMatch(r.text, /My name is Pat Seller/, 'our own replies are dropped');
 });
+
+// Sean, 4 Dec 2026 (a real Leidos thread, anonymized): the whole thread pasted from his own newest reply. Our
+// messages and signature are ignored; "Last, First M. [tag]" is the contact; an "Atten:" line is not the
+// company (the company comes from their email domain); the address is for billing and shipping; and "change
+// this quote over to the ethernet version of the GNSS compass" is 3 Ethernet kits (our quote was for three
+// GNSS Compass Serial Kits), shown for confirmation with its evidence.
+test('pasted thread: variant switch, Outlook name, Atten line, our top reply ignored', () => {
+  const r = parseRequestEmail(read('tests/fixtures/emails/thread-variant-switch.txt').toString(), parts, { today: '2026-12-04' });
+  const f = r.fields;
+  assert.equal(f.customer, 'Northwind');
+  assert.deepEqual([f.contact.name, f.contact.email, f.contact.phone, f.contact.title], ['Jamie Rivers', 'riversjk@northwind.example', '', '']);
+  assert.deepEqual([f.shipTo.company, f.shipTo.street, f.shipTo.city, f.shipTo.state, f.shipTo.zip], ['', ['1200 Example Blvd', 'Suite 400'], 'Arlington', 'VA', '22209']);
+  assert.equal(f.billTo, null, 'billing is the same address');
+  assert.ok(r.found.some(([k, v]) => k === 'Bills to' && /^Same as ships to/.test(v)));
+  assert.deepEqual(f.lines.map((l) => [l.part, l.qty, !!l.confirm]), [['GC2-EK-POE', 3, true]]);
+  assert.match(f.lines[0].from, /ethernet version of the GNSS compass/); assert.match(f.lines[0].from, /three GNSS Compass Serial Kits/);
+  const q = fromEmail(f);
+  assert.equal(q.shipTo.company, 'Northwind'); assert.equal(q.billTo.street.join(' '), '1200 Example Blvd Suite 400');
+  assert.ok(!JSON.stringify(r.found).includes('555-555-0142'), 'our phone is never the customer\'s');
+});
+
+test('GNSS Compass by name, and numbers written as words', () => {
+  const read1 = (t) => parseRequestEmail(t, parts, { today: '2026-12-04' }).fields.lines.map((l) => [l.part, l.qty]);
+  assert.deepEqual(read1('Hi,\nPlease quote three serial GNSS Compass units.\nThanks,\nJo Smith\n'), [['GC2-SER', 3]]);
+  assert.deepEqual(read1('Hi,\nPlease quote 2 GNSS Compass Ethernet evaluation kits.\nThanks,\nJo Smith\n'), [['GC2-EK-POE', 2]]);
+  assert.deepEqual(read1('Hi,\nWe need two CERTUS-MINI-N for a trial.\nThanks,\nJo Smith\n'), [['CERTUS-MINI-N', 2]]);
+});
