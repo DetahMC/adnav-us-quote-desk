@@ -1526,7 +1526,7 @@ function stepApproval(ev) {
         <li><button class="btn ${got ? 'primary' : ''}" data-action="placed" ${got ? '' : 'disabled title="Download it first"'}>${ICON.check} It's in SharePoint</button></li></ol>` : ''}
       ${isRev ? '' : `<p class="small"><button class="btn link small" data-action="filing" data-k="where" data-v="revision">This is a new version of a ${noun()} already filed</button></p>`}
       <details class="breakdown"><summary>More options</summary>
-        <div class="grid">${field('customerFolder', 'Customer folder', { cls: 'c4', hint: 'Legal name as on their POs' })}${field('division', 'Division or site folder', { cls: 'c4' })}${field('requestFolder', 'Request folder', { cls: 'c4', hint: 'Request number and title' })}</div>
+        <div class="grid">${field('customerFolder', 'Customer folder', { cls: 'c6', hint: 'Legal name as on their POs' })}${field('requestFolder', 'Request folder', { cls: 'c6', hint: 'Request number and title' })}</div>
         <div id="filing-steps"><div class="loading-line"><span class="spinner sm"></span> Preparing…</div></div></details>`;
     },
     review: () => `<p>Download the review email, attach the customer's original email, and send it.</p>
