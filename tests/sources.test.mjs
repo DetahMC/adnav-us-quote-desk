@@ -191,7 +191,7 @@ test('[Policy §7] A budgetary estimate is never called a quote: not in the file
   assert.match(out.names.quoteDocx, /_Estimate\.docx$/); assert.match(out.names.quotePdf, /_Estimate\.pdf$/);
   assert.doesNotMatch(text, /\bquote\b/i);
   assert.doesNotMatch(customer.replace(/firm quotation on request/, ''), /\bquot(e|ation)\b/i);
-  assert.match(out.zipName, /estimate package\.zip$/);
+  assert.match(out.zipName, /files\.zip$/); assert.doesNotMatch(out.zipName, /quot/i);
 });
 test('[Policy §7, §12.8] Quotation: real Issued and Valid Until dates, 30 days', async () => {
   const { text } = await build('defense');
@@ -343,7 +343,7 @@ const FOLDERS = ['01 Gate 1 Quad Chart', '02 Gate 2 Screening and Pwin', '03 Cus
 test('[Filing steps 2-4] Customer, division and request folders with the nine numbered folders, named exactly', async () => {
   const { files } = await build('defense');
   for (const f of FOLDERS) assert.ok(files.some((k) => k.endsWith(`/${f}/`)), f);
-  assert.ok(files.some((k) => /^SharePoint\/Acme Robotics Inc\/[^/]+\/RFQ-5521 Boreas D90 MX5 BLK 1 unit\/$/.test(k)), 'request folder named with the request number and title: ' + files.filter((k) => k.split('/').length === 5).join(', '));
+  assert.ok(files.some((k) => /^Acme Robotics Inc\/[^/]+\/RFQ-5521 Boreas D90 MX5 BLK 1 unit\/$/.test(k)), 'request folder named with the request number and title: ' + files.filter((k) => k.split('/').length === 4).join(', '));
 });
 test('[Filing step 6] The calculator and the quotation are in 06, renamed with the customer and request number', async () => {
   const { files } = await build('defense');

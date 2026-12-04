@@ -55,7 +55,7 @@ test('Leidos package: Calculator v12 unit price, totals, files and emails consis
   assert.doesNotMatch(out.quoteText, /286\.19/, 'Salesforce shipping never reaches the quote');
   // ZIP: nine folders and files in place
   const z = await JSZip.loadAsync(out.zipBytes);
-  const root = 'SharePoint/Leidos/Leidos Long Beach/Q-030347 GC-POE-CABLE-20M 1 unit/';
+  const root = 'Leidos/Leidos Long Beach/Q-030347 GC-POE-CABLE-20M 1 unit/';
   for (const f of NUMBERED_FOLDERS) assert.ok(z.folder(root + f) && Object.keys(z.files).some((k) => k.startsWith(root + f + '/')), f);
   const docxInZip = await z.file(root + '06 Proposal or Quote/' + out.names.quoteDocx).async('uint8array');
   assert.deepEqual(Buffer.from(docxInZip), Buffer.from(out.quoteDocx));
@@ -209,7 +209,7 @@ test('Approved quote: 07 holds what went to the customer, bank letter named per 
   assert.equal(out.approved, true);
   assert.equal(out.names.bankLetter, 'Attachment A - AdNav Leidos Q-030347 Bank Letter JPMorgan.pdf');
   const z = await JSZip.loadAsync(out.zipBytes);
-  const s7 = 'SharePoint/Leidos/Leidos Long Beach/Q-030347 GC-POE-CABLE-20M 1 unit/07 Gate 4 Record and Submission/';
+  const s7 = 'Leidos/Leidos Long Beach/Q-030347 GC-POE-CABLE-20M 1 unit/07 Gate 4 Record and Submission/';
   for (const n of [out.names.quotePdf, out.names.bankLetter, out.names.gate4]) assert.ok(z.file(s7 + n), n);
   assert.ok(!z.file(s7 + out.names.sentEmail), 'the drafted email is not filed as what was sent');
   assert.match(out.gate4, /\[x\] BD Operations approval in writing before the quotation goes to the customer\. Approved by Dominic Day on 26 November 2026/);
@@ -222,7 +222,7 @@ test('Filing: new customer, existing customer and revision of a filed request', 
   const q = base();
   q.filing = { newCustomer: true };
   let out = await buildPackage(q, env);
-  assert.match(out.filing.steps.join(' '), /Leidos has no folder in Bids yet\. Drag the folder "SharePoint\/Leidos"/);
+  assert.match(out.filing.steps.join(' '), /Leidos has no folder in Bids yet\. Drag the folder "Leidos"/);
   q.filing = { revision: true };
   out = await buildPackage(q, env);
   assert.match(out.filing.steps.join(' '), /"NOT CURRENT - " at the front/);
@@ -392,4 +392,21 @@ test('Special price on the product line: today\'s price until Mike Cohen approve
   q.lines[0].earlierDate = '';
   out = await buildPackage(q, env);
   assert.match(out.emails[0].text, /6\. Earlier or negotiated price: none\./, 'a special price without a date is not an earlier price');
+});
+
+// Sean, 4 Dec 2026: Windows refused to unzip (0x80010135, path too long) and SharePoint got empty files.
+// Explorer unzips into C:\Users\<name>\AppData\Local\Temp\Temp1_<zip name>\ (about 60 characters
+// with the zip name), and Windows stops at 260. Every path inside the ZIP stays at 190 or less.
+test('Folder ZIP paths stay short enough for Windows, even with long names', async () => {
+  const q = base();
+  Object.assign(q, { customer: 'Applied Physical Sciences Corporation, a General Dynamics Company', customerFolder: '', division: '', requestFolder: '', customerRef: 'RFQ-2026-000123-AMENDMENT-0002' });
+  const long = 'Fwd- RE- Request for Quotation - Certus Evo evaluation kits and spares for the Groton test range program.txt';
+  const out = await buildPackage(q, env, { salesforcePdf: { name: 'Q-030347.pdf', bytes: read('tests/fixtures/Q-030347.pdf') }, customerDocs: [{ name: long, bytes: new TextEncoder().encode('hello') }], correspondence: [{ name: long.replace('.txt', '.eml'), bytes: new TextEncoder().encode('hi') }] });
+  const z = await JSZip.loadAsync(out.zipBytes);
+  const paths = Object.keys(z.files);
+  assert.ok(!paths.some((p) => p.startsWith('SharePoint/')), 'no extra SharePoint wrapper folder');
+  const worst = Math.max(...paths.map((p) => p.length));
+  assert.ok(worst <= 190 && out.zipName.length <= 30, `deepest path is ${worst} characters: ${paths.sort((a, b) => b.length - a.length)[0]}`);
+  assert.ok(paths.some((p) => /\/03 Customer Request \(Gate 3 trigger\)\/.+\.txt$/.test(p)), 'long customer file kept with its extension');
+  for (const p of paths.filter((x) => !x.endsWith('/'))) assert.ok((await z.file(p).async('uint8array')).length > 0, 'empty file in the ZIP: ' + p);
 });
