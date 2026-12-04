@@ -1110,6 +1110,7 @@ function addrCheckHtml() {
   if (lk && lk.suggested) { const g = lk.suggested; const label = [titleCase(g.line1), titleCase(g.city), g.zip].filter(Boolean).join(', '); const typed = [(Q.shipTo.street || []).find((x) => /^\d/.test(String(x || '').trim())) || '', Q.shipTo.city, String(Q.shipTo.zip || '').slice(0, 5)].filter(Boolean).join(', '); void typed; return note('warn', `The US Census Bureau has this address as <b>${esc(label)}</b>. <button class="btn link" data-action="use-street" data-street="${esc(titleCase(g.line1))}" data-city="${esc(titleCase(g.city))}" data-zip="${esc(g.zip)}">Use it</button>, or check it with the customer.${lk.confirmed ? '' : ' Sales tax waits until this is settled.'}`); }
   if (!lk || !lk.ok || !lk.address) return '';
   if (lk.address.matched) return note('ok', `Address found: ${esc(lk.address.matched)}${lk.address.county ? ', ' + esc(lk.address.county) : ''}.`);
+  if (lk.address.verifiedBy) return note('ok', `Address found (${esc(lk.address.verifiedBy)}): ${esc(lk.address.verifiedAs || '')}.`);
   return (lk.notes || []).filter((n) => /could not find this street/.test(n)).map((n) => censusMissNote(n, lk)).join('');
 }
 // Ship to and Bill to each need a company, a contact, or both (Sean, 3 Dec 2026).
