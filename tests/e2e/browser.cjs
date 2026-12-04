@@ -52,7 +52,7 @@ const { chromium } = require('playwright'); const settleTax = require('./tax-hel
   await page.click('[data-action="task-open"][data-id="review"]'); await page.waitForTimeout(300); if (await page.$('[data-action="dl"][data-what="review"]')) errors.push('Review email offered before the folders were placed'); await page.click('[data-action="task-open"][data-id="folders"]'); await page.waitForTimeout(300);
   if (await page.$('[data-action="download-zip"][data-task]')) errors.push('folders download offered before the folder question was answered'); await page.click('[data-action="filing"][data-k="where"][data-v="newCustomer"]'); await page.waitForTimeout(500);
   // Sean, 4 Dec: each answer downloads exactly the one folder to drag, and shows where it goes.
-  { const JSZip = require('jszip'); const want = { site: 'Leidos Long Beach', revision: '06 Proposal or Quote', back: 'Leidos' };
+  { const JSZip = require('jszip'); const want = { site: 'Leidos Long Beach', revision: 'AdNav_Leidos_Q030347_Quote.docx', back: 'Leidos' };
     for (const v of ['site', 'revision', 'back']) {
       if (v === 'back') { await page.click('[data-action="filing"][data-k="where"][data-v=""]'); await page.waitForTimeout(400); if ((await page.$$('.seg [data-k="where"]')).length !== 2) errors.push('folder question is not just Yes and No'); }
       await page.click(`[data-action="filing"][data-k="where"][data-v="${v === 'back' ? 'newCustomer' : v}"]`); await page.waitForTimeout(600);
@@ -84,6 +84,24 @@ const { chromium } = require('playwright'); const settleTax = require('./tax-hel
   await page.click('[data-action="issued"]'); await page.waitForTimeout(500);
   await page.reload(); await page.waitForTimeout(3000);
   console.log('AFTER RELOAD', (await page.$eval('#stepper', (e) => e.innerText)).replace(/\s+/g, ' '));
+  // Sean, 4 Dec: change a filed, sent quote. The File step knows it is a new version without asking; the download is
+  // the working files with the same names (they replace the old drafts in 06), and Salesforce is to be updated again.
+  { await go('items'); await page.fill('[data-path="lines.0.qty"]', '2'); await page.press('[data-path="lines.0.qty"]', 'Tab'); await page.waitForTimeout(6000);
+    await go('approval'); await page.waitForTimeout(2500);
+    const t = (await page.$eval('#step', (e) => e.innerText)).replace(/\s+/g, ' ');
+    if (!/New version of a quotation already in SharePoint \(filed /.test(t)) errors.push('revision not detected: ' + t.slice(0, 300));
+    if (await page.$('.seg [data-k="where"]')) errors.push('folder question asked for a new version');
+    if (!/Q-030347 GC-POE-CABLE-20M 1 unit/.test(t) || /2 units/.test(t)) errors.push('new version not filed in the request folder it was filed in');
+    await (await page.$('.task.open')).screenshot({ path: `${out}/filing-auto-revision.png` });
+    const p = await dl('[data-action="download-zip"][data-task]', 'drag-auto-revision'); const JSZip = require('jszip'); const k = Object.keys((await JSZip.loadAsync(fs.readFileSync(p))).files);
+    console.log('REVISION FILES', k.join(' | '));
+    if (!k.includes('AdNav_Leidos_Q030347_Quote.docx') || k.some((x) => x.includes('/'))) errors.push('revision download: ' + k.join(', '));
+    await page.click('[data-action="placed"]'); await page.waitForTimeout(800);
+    const q = await page.evaluate(() => { const all = JSON.parse(localStorage.getItem('qd.quotes.v1')); return Object.values(all).sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''))[0]; });
+    console.log('FILED', JSON.stringify(q.filed));
+    if (!q.filed || q.filed.n !== 2) errors.push('second filing not recorded as version 2');
+    await page.goto(base + '#/'); await page.waitForTimeout(1500);
+    if (/Sent/.test(await page.$eval('.recent', (e) => e.innerText.split('\n').slice(0, 6).join(' ')))) errors.push('changed quote still shows Sent'); }
   await page.goto(base + '#/'); await page.waitForTimeout(1500); await page.screenshot({ path: `${out}/home-after.png` });
   console.log('HOME', (await page.$eval('.recent', (e) => e.innerText)).replace(/\s+/g, ' '));
   console.log('ERRORS', errors); await b.close();
