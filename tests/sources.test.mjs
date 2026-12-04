@@ -415,11 +415,19 @@ test('[Shipping guide] Every quantity 1 to 30 of every item group packs exactly 
   assert.match(String(g['Kits & Systems'].find((r) => r[0] === 'GNSS Compass Evaluation Kit')[7]), /Extra Compass cables ordered on top of the kit do not: they get their own box under the Large cables rule/);
   assert.deepEqual(packOrder([{ part: 'GC2-EK-POE', qty: 1 }, { part: 'GC-POE-CABLE-20M', qty: 2 }]).boxes.map((x) => [x.box, x.count]), [['Compass Box', 1], ['Medium', 1]]);
   for (const r of g.Cables.slice(1)) {
-    const part = /^Small cables/.test(r[0]) ? 'CABLE-CM-UNT-3M' : 'GC-POE-CABLE-20M';
-    for (const qty of [r[2], r[3]]) {
+    // Each group is checked with a part of every family it covers (Boreas cables added 4 Dec 2026).
+    const samples = /^Small cables/.test(r[0]) ? ['CABLE-CM-UNT-3M'] : ['GC-POE-CABLE-20M', 'SS-10M-CABLE', ...(/Boreas cables/.test(r[1]) ? ['CABLE-BOREAS50-UNT-3M', 'CABLE-38999-19-32-BREAKOUT'] : [])];
+    for (const part of samples) for (const qty of [r[2], r[3]]) {
       const b = Object.fromEntries(packOrder([{ part, qty }]).boxes.map((x) => [x.box, x.count]));
-      assert.deepEqual([b.Small || 0, b.Medium || 0, b.Large || 0], [r[4], r[5], r[6]], `${r[0]} x ${qty}`);
+      assert.deepEqual([b.Small || 0, b.Medium || 0, b.Large || 0], [r[4], r[5], r[6]], `${r[0]} ${part} x ${qty}`);
     }
+  }
+  assert.ok(g.Cables.some((r) => r[0] === 'Large cables' && /Boreas cables/.test(r[1])), 'the guide names Boreas cables under Large cables');
+  // Quantity Rules: one Large box per Boreas unit.
+  const boreasRule = g['Quantity Rules'].find((r) => r[0] === 'Boreas Unit');
+  assert.ok(boreasRule && /1 Large box per Boreas unit/.test(boreasRule.join(' ')), 'Boreas Unit rule in Quantity Rules');
+  for (const n of [1, 2, 5, 10]) assert.deepEqual(packOrder([{ part: 'BOREAS-D90-MX5-BLK', qty: n }]).boxes.map((x) => [x.box, x.count]), [['Large', n]]);
+  {
   }
   for (const r of g['Box Sizes'].slice(1)) {
     const box = packOrder([{ part: { Small: 'SUBSONUS-TAG-PCK', Medium: 'CM-EK-CASE', Large: 'BOREAS-D90-MX5-BLK', 'Compass Box': 'GC2-POE', 'Boreas Case': 'BOREAS-D90-EK', 'Hydrus Case': 'HYDRUS-300-02' }[r[0]], qty: 1 }]).boxes.find((x) => x.box === r[0]);

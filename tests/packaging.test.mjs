@@ -26,6 +26,14 @@ test('packing follows the guide', () => {
   assert.deepEqual(boxes([{ part: 'GC2-EK-POE', qty: 2 }, { part: 'GC-POE-CABLE-20M', qty: 3 }]), { 'Compass Box': 2, Medium: 1 });
   assert.deepEqual(boxes([{ part: 'GC2-EK-POE', qty: 5 }, { part: 'GC-POE-CABLE-20M', qty: 5 }]), { 'Compass Box': 5, Large: 1 });
   assert.deepEqual(boxes([{ part: 'WARRANTY-2YR-CERTUS', qty: 1 }]), {});
+  // Sean, 4 Dec 2026 (Shipping Guide updated the same day): Boreas cables follow the Large cables rule, and
+  // each Boreas unit ships in its own Large box (Quantity Rules).
+  for (const p of ['CABLE-BOREAS50-UNT-3M', 'CABLE-38999-19-32-BREAKOUT', 'CABLE-38999-19-32-UNT-5M', 'CABLE-38999-RJ45-3M']) {
+    assert.deepEqual(boxes([{ part: p, qty: 1 }]), { Medium: 1 }, p);
+    assert.deepEqual(boxes([{ part: p, qty: 12 }]), { Large: 1, Medium: 1 }, p);
+    assert.deepEqual(packOrder([{ part: p, qty: 1 }]).assumed, [], p + ' is named in the guide');
+  }
+  for (const n of [1, 2, 5, 10]) assert.deepEqual(boxes([{ part: 'BOREAS-D90-MX5-BLK', qty: n }]), { Large: n });
 });
 
 test('boxes set by hand replace the guide boxes and keep the guide answer', async () => {
