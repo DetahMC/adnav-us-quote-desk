@@ -281,14 +281,15 @@ test('[Policy §9] The review request goes to usasales@adnav.us with every item 
     assert.equal(out.emails[0].to, 'usasales@adnav.us');
     for (const [what, re] of [
       ['original email attached, or asked for when the Desk does not have it', /What the customer sent is attached: |original email is not in the Quote Desk yet: please attach it/],
-      ['customer, division and contact', /1\. Customer: Acme Robotics Inc\.[^\n]*Contact: Jamie Lee/],
+      ['customer, division and contact', /Customer: Acme Robotics Inc\.[^\n]*Contact: Jamie Lee/],
       ['Salesforce quote number', /Q-031122/],
-      ['what they asked for and when', /2\. What they asked for: [^\n]*Answer needed by/],
-      ['their documents, terms, flowdowns', /3\. Their documents: [^\n]*terms[^\n]*flowdowns/],
-      ['parts, quantities, ship-to and delivery term', /4\. Items:\n\s+BOREAS-D90-MX5-BLK x 1[\s\S]*Ship to: [^\n]*Delivery: CPT/],
-      ['calculator, draft and SharePoint link', /5\. Files: draft [^\n]*price calculator attached\. SharePoint request folder: /],
-      ['earlier or negotiated price', /6\. Earlier or negotiated price: /],
-      ['anything unusual', /7\. Anything unusual: /],
+      ['what they asked for and when', /Asked for: [^\n]*Answer needed by/],
+      ['their documents, terms, flowdowns', /Their documents: [^\n]*terms[^\n]*flowdowns/],
+      ['parts, quantities, ship-to and delivery term', /Items:\n\s+BOREAS-D90-MX5-BLK x 1[\s\S]*Ship to: [^\n]*\n\s+Delivery: CPT/],
+      ['calculator, draft and SharePoint link', /Files: draft [^\n]*price calculator attached[^\n]*\nSharePoint request folder: /],
+      ['earlier or negotiated price', /Earlier or negotiated price: /],
+      ['anything unusual', /Needs your attention/],
+      ['a short summary at the top, the total first', /^Hello BD Operations,\n\nPlease review and approve[^\n]*\n\n  Customer: [^\n]*\n  Salesforce quote: [^\n]*\n  Asked for: [^\n]*\n  Total: \$/],
       ['deal type and the request wording', /Deal type: Defense, chosen by Alex Morgan\./],
     ]) assert.match(review, re, `${n}: ${what}`);
   }

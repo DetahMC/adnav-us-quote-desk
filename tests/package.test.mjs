@@ -439,7 +439,7 @@ test('Special price on the product line: today\'s price until Mike Cohen approve
   assert.equal(ev.calc.lines[0].unit, 179.45, 'not approved yet: today\'s price');
   assert.equal(ev.calc.lines[0].requested, 160); assert.ok(ev.calc.lines[0].ok); assert.ok(!ev.blockers.some((b) => b.field === 'line-0'));
   let out = await buildPackage(q, env);
-  assert.match(out.emails[0].text, /6\. Earlier or negotiated price: GC-POE-CABLE-20M: \$160\.00, dated [^(]+\(today \$179\.45; please take it to Mike Cohen for approval/);
+  assert.match(out.emails[0].text, /Earlier or negotiated price: GC-POE-CABLE-20M: \$160\.00, dated [^(]+\(today \$179\.45; please take it to Mike Cohen for approval/);
   assert.match(out.emails[0].text, /Special price asked for, not approved yet: GC-POE-CABLE-20M \(\$160\.00, today \$179\.45\)\. Please take it to Mike Cohen/);
   assert.match(out.emails[0].text, /Special price \$160\.00 asked for GC-POE-CABLE-20M, an earlier price they hold from 2026-11-01[^\n]*Mike Cohen, through BD Operations/);
   assert.match(out.quoteText, /GC-POE-CABLE-20M \| [^|]+ \| 1 \| \$179\.45/);
@@ -457,7 +457,7 @@ test('Special price on the product line: today\'s price until Mike Cohen approve
   assert.match(out.emails[0].text, /Special price on GC-POE-CABLE-20M \(\$160\.00, approved by Mike Cohen\)/);
   q.lines[0].earlierDate = '';
   out = await buildPackage(q, env);
-  assert.match(out.emails[0].text, /6\. Earlier or negotiated price: none\./, 'a special price without a date is not an earlier price');
+  assert.match(out.emails[0].text, /Earlier or negotiated price: none\./, 'a special price without a date is not an earlier price');
 });
 
 // Sean, 4 Dec 2026: Windows refused to unzip (0x80010135, path too long) and SharePoint got empty files.
