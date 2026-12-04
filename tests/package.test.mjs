@@ -459,3 +459,42 @@ test('The site folder is the customer folder plus the ship-to city, even when th
   deriveNames(q);
   assert.equal(q.division, 'Applied Physical Science Groton');
 });
+
+// Sean, 4 Dec 2026, third report: filing must be right for every name and city, including quotes saved
+// earlier (stored or typed site names). Every combination below is built for real and its ZIP opened.
+test('Filing matrix: site folder is always "<customer folder> <city>", ZIPs open on Windows, no empty files', async () => {
+  const { deriveNames } = await import('../web/core/model.js');
+  const { folderNames } = await import('../web/core/package.js');
+  const customers = ['Leidos', 'Applied Physical Sciences Corp', 'Applied Physical Sciences', 'L3Harris ForceX', 'AT&T Government Solutions, Inc.', 'Applied Physical Sciences Corporation, a General Dynamics Company', 'Sierra Nevada Corporation'];
+  const cities = ['PAWCATUCK', 'Long Beach', 'Winston-Salem', 'St. Louis', 'Rancho Santa Margarita', 'Corp'];
+  const title = (c) => c.toLowerCase().replace(/\b[a-z]/g, (x) => x.toUpperCase());
+  let n = 0;
+  for (const customer of customers) for (const city of cities) for (const stored of ['', 'fresh', 'typed']) {
+    const q = base();
+    Object.assign(q, { customer, customerFolder: '', division: '', requestFolder: '', namesEdited: false });
+    q.shipTo = { ...q.shipTo, city };
+    deriveNames(q);
+    if (stored === 'fresh') q.division = customer; // what older versions stored
+    if (stored === 'typed') Object.assign(q, { division: customer + ' Corp', namesEdited: true });
+    const f = folderNames(q);
+    const town = title(city);
+    assert.ok(f.div.startsWith(f.cust + ' '), `${customer} / ${city} / ${stored}: "${f.cust}" > "${f.div}"`);
+    assert.ok(f.div.includes(town.slice(0, 12)), `${customer} / ${city}: city missing from "${f.div}"`);
+    assert.notEqual(f.div, f.cust);
+    for (const where of ['newCustomer', 'site', 'revision']) {
+      if (where !== 'newCustomer' && n % 3) continue; // every answer is built, not every combination thrice
+      const out = await buildPackage({ ...q, filing: { where } }, env, { salesforcePdf: { name: 'Q-030347.pdf', bytes: read('tests/fixtures/Q-030347.pdf') } });
+      const z = await JSZip.loadAsync(out.dragZip);
+      const paths = Object.keys(z.files);
+      const top = [...new Set(paths.map((p) => p.split('/')[0]))];
+      if (where === 'newCustomer') assert.deepEqual(top, [f.cust]);
+      if (where === 'site') assert.deepEqual(top, [f.div]);
+      if (where === 'newCustomer') assert.ok(paths.some((p) => p.startsWith(`${f.cust}/${f.div}/${f.req}/06 Proposal or Quote/`)));
+      const worst = Math.max(...paths.map((p) => p.length));
+      assert.ok(worst <= 215, `${customer} / ${city}: ${worst} characters`); globalThis.__worst = Math.max(globalThis.__worst || 0, worst);
+      for (const p of paths.filter((x) => !x.endsWith('/'))) assert.ok((await z.file(p).async('uint8array')).length > 0, 'empty: ' + p);
+    }
+    n++;
+  }
+  assert.equal(n, customers.length * cities.length * 3); console.log("WORST PATH", globalThis.__worst);
+});
