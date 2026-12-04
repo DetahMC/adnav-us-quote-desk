@@ -64,6 +64,7 @@ async function boot() {
   }
   try { const h = await fetch('api/health').then((r) => (r.ok ? r.json() : null)); if (h && h.ok) SERVER = { ...h, ok: true }; } catch { /* static hosting */ }
   await loadShared();
+  watchForUpdates();
   if (window.pdfjsLib) window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js';
   initPartCombo();
   window.addEventListener('hashchange', route);
@@ -184,6 +185,33 @@ function currentOwner() {
   return os.find((o) => o.id === mine) || os.find((o) => o.isDefault) || os[0] || null;
 }
 
+// A page left open keeps running the code it loaded. When the site is updated, an open page saves
+// the quote and reloads itself: when it comes back into view, on the next step, or within 2 minutes
+// while nobody is typing. Without this a fix stays invisible until someone reloads by hand.
+let BUILD_SEEN = '';
+async function currentBuild() {
+  try { const r = await fetch('api/version', { cache: 'no-store' }); return r.ok ? (await r.json()).version || '' : ''; } catch { return ''; }
+}
+async function checkForUpdate(force) {
+  const v = await currentBuild();
+  if (!v) return;
+  if (!BUILD_SEEN) { BUILD_SEEN = v; return; }
+  if (v === BUILD_SEEN) return;
+  const busy = document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) && document.visibilityState === 'visible';
+  if (busy && !force) return;
+  save();
+  sessionStorage.setItem('qd-updated', '1');
+  location.reload();
+}
+function watchForUpdates() {
+  checkForUpdate();
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkForUpdate(true); });
+  window.addEventListener('focus', () => checkForUpdate(true));
+  window.addEventListener('pageshow', (e) => { if (e.persisted) checkForUpdate(true); }); // back button restores the old page
+  window.addEventListener('hashchange', () => checkForUpdate(true));
+  setInterval(() => checkForUpdate(false), 120000);
+  if (sessionStorage.getItem('qd-updated')) { sessionStorage.removeItem('qd-updated'); setTimeout(() => toast('The Quote Desk was updated. Your quote is saved.'), 500); }
+}
 function toast(msg, ms = 3600) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), ms); }
 
 function route() {
