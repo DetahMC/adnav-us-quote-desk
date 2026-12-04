@@ -4,6 +4,7 @@
 // packing) and hands the finished files out.
 import { calculate, loadPriceList, allParts, nearParts, normalizePart, productName, isAccessory, money, longDate, PAYMENT_TERMS, APPROVERS_PRICE, REQUEST_APPROVAL, FEE_SETTERS, FINANCE_APPROVERS, pct } from './core/pricing.js';
 import { parseSalesforceItems, US_STATES } from './core/salesforce.js';
+import { parseTypedAddress, buildingStyleNumber } from './core/address-typed.js';
 import { looksGarbled, ocrLinesToItems } from './core/ocr-items.js';
 import { newQuote, fromSalesforce, fromEmail, deriveNames, partyName, customerName, todayISO, stateName, quoteRef, destination } from './core/model.js';
 import { parseRequestEmail } from './core/intake.js';
@@ -768,8 +769,14 @@ function closeSugg(pre) { SUGG[pre] = []; SUGG_HIT[pre] = -1; SUGG_NONE[pre] = f
 function drawSugg(pre) {
   const box = document.getElementById('sugg-' + pre); if (!box) return;
   const list = SUGG[pre] || []; const hit = SUGG_HIT[pre] ?? -1;
-  if (!list.length && SUGG_NONE[pre]) { box.innerHTML = `<div class="sugg-list"><div class="sugg-none">No matching address yet. Keep typing the street, or add the city after it.</div></div>`; return; }
-  box.innerHTML = list.length ? `<div class="sugg-list" role="listbox" aria-label="Suggested addresses">${list.map((x, i) => `<button type="button" class="sugg${i === hit ? ' on' : ''}" data-action="use-addr" data-pre="${pre}" data-i="${i}" role="option" aria-selected="${i === hit}" tabindex="-1">${ICON.pin || ''}<span><b>${esc(x.street)}</b>, ${esc([x.city, [x.state, x.zip].filter(Boolean).join(' ')].filter(Boolean).join(', '))}</span></button>`).join('')}<div class="sugg-credit">${SUGG_CREDIT[SUGG_SRC[pre]] || SUGG_CREDIT.census}</div></div>` : '';
+  // Sean, 4 Dec 2026: an address the map services do not know (Kennedy Space Center "L6-1581 Roberts Road")
+  // can always be used exactly as typed. A whole address typed in the street box fills every field.
+  const a = Q[pre] || {}; const line = String((a.street || [])[0] || '').trim(); const full = parseTypedAddress(line);
+  const asTyped = full ? [full.street, full.city, `${full.state} ${full.zip}`].join(', ') : [line, a.city, [a.state, a.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+  const typedBtn = line.split(/\s+/).length >= 2 ? `<button type="button" class="sugg typed" data-action="use-typed" data-pre="${pre}" tabindex="-1">${ICON.pin || ''}<span>Use this address as typed: <b>${esc(asTyped)}</b></span></button>` : '';
+  if (!list.length && SUGG_NONE[pre]) { box.innerHTML = `<div class="sugg-list">${typedBtn}<div class="sugg-none">No matching address found. Use it as typed, or keep typing the street and add the city after it.</div></div>`; return; }
+  if (!list.length && full) { box.innerHTML = `<div class="sugg-list">${typedBtn}</div>`; return; }
+  box.innerHTML = list.length ? `<div class="sugg-list" role="listbox" aria-label="Suggested addresses">${list.map((x, i) => `<button type="button" class="sugg${i === hit ? ' on' : ''}" data-action="use-addr" data-pre="${pre}" data-i="${i}" role="option" aria-selected="${i === hit}" tabindex="-1">${ICON.pin || ''}<span><b>${esc(x.street)}</b>, ${esc([x.city, [x.state, x.zip].filter(Boolean).join(' ')].filter(Boolean).join(', '))}</span></button>`).join('')}${typedBtn}<div class="sugg-credit">${SUGG_CREDIT[SUGG_SRC[pre]] || SUGG_CREDIT.census}</div></div>` : '';
 }
 function suggestSoon(pre) {
   clearTimeout(suggTimer);
@@ -1085,13 +1092,19 @@ const titleCase = (s) => String(s || '').toLowerCase().replace(/\b[a-z]/g, (c) =
 const pctTxt = (r) => (r * 100).toFixed(3).replace(/0+$/, '').replace(/\.$/, '') + '%';
 
 // ---- step 1: customer
+// A building number such as "L6-1581" (Kennedy Space Center) is never in the Census Bureau's street list, so its
+// miss is expected, not a mistake to fix: say so plainly, and that the ZIP code's rate is used.
+function censusMissNote(n) {
+  if (!buildingStyleNumber(Q.shipTo.street)) return note('warn', esc(n));
+  return note('info', `${esc(((Q.shipTo.street || [])[0] || '').trim())} is a building number that the US Census Bureau's street list does not have (common on bases and space centers). Nothing to fix: sales tax uses the rate for ZIP ${esc(String(Q.shipTo.zip || '').slice(0, 5))}.`);
+}
 function addrCheckHtml() {
   if (zipStateMismatch(Q.shipTo.zip, Q.shipTo.state)) return note('warn', `ZIP ${esc(Q.shipTo.zip)} is ${esc(zipStatesText(zipStates(Q.shipTo.zip)))}, but the state is ${esc(stateName(Q.shipTo.state))}. Check both: tax and shipping depend on them.`);
   const lk = (Q._taxLookup || {}).result;
   if (lk && lk.suggested) { const g = lk.suggested; const label = [titleCase(g.line1), titleCase(g.city), g.zip].filter(Boolean).join(', '); const typed = [(Q.shipTo.street || []).find((x) => /^\d/.test(String(x || '').trim())) || '', Q.shipTo.city, String(Q.shipTo.zip || '').slice(0, 5)].filter(Boolean).join(', '); void typed; return note('warn', `The US Census Bureau has this address as <b>${esc(label)}</b>. <button class="btn link" data-action="use-street" data-street="${esc(titleCase(g.line1))}" data-city="${esc(titleCase(g.city))}" data-zip="${esc(g.zip)}">Use it</button>, or check it with the customer.${lk.confirmed ? '' : ' Sales tax waits until this is settled.'}`); }
   if (!lk || !lk.ok || !lk.address) return '';
   if (lk.address.matched) return note('ok', `Address found: ${esc(lk.address.matched)}${lk.address.county ? ', ' + esc(lk.address.county) : ''}.`);
-  return (lk.notes || []).filter((n) => /could not find this street/.test(n)).map((n) => note('warn', esc(n))).join('');
+  return (lk.notes || []).filter((n) => /could not find this street/.test(n)).map((n) => censusMissNote(n)).join('');
 }
 // Ship to and Bill to each need a company, a contact, or both (Sean, 3 Dec 2026).
 function partyOk(which) { return !!partyName(Q, which); }
@@ -1373,7 +1386,7 @@ function taxHtml(ev) {
       ${t.parts && t.parts.length > 1 ? `<div class="parts">${t.parts.map((p) => `<span>${esc(p.name)} <b>${pctTxt(p.rate)}</b></span>`).join('')}</div>` : ''}
       ${t.noTax ? '' : shipCostField(st)}`;
     const notes = (r && r.notes ? r.notes : []).filter((n) => !/Census Bureau lists ZIP/.test(n));
-    body += notes.filter((n) => /busy|could not/i.test(n)).map((n) => note('warn', esc(n))).join('');
+    body += notes.filter((n) => /busy|could not/i.test(n)).map((n) => (/could not find this street/.test(n) ? censusMissNote(n) : note('warn', esc(n)))).join('');
     const differs = t.zipTable && Math.abs(t.zipTable.rate - t.rate) >= 0.00005;
     body += `<details class="breakdown"><summary>How this rate was found${differs ? ' (differs from leadership\'s ZIP table)' : ''}</summary>
       ${zipTableHtml(t.zipTable, t.rate)}
@@ -1903,6 +1916,10 @@ async function onClick(e) {
     case 'del-exc': Q.exceptions.splice(Number(b.dataset.i), 1); save(); rerenderStep(); break;
     case 'del-doc': delete FILES[b.dataset.k]; if (Q.evidence) delete Q.evidence[b.dataset.k]; save(); await store.delFile(Q.id, b.dataset.k); rerenderStep(); break;
     case 'use-addr': useSuggestion(b.dataset.pre, Number(b.dataset.i)); break;
+    case 'use-typed': { const pre = b.dataset.pre; const a = Q[pre]; const full = parseTypedAddress((a.street || [])[0]);
+      if (full) Object.assign(a, { street: [full.street, ...(a.street || []).slice(1)], city: full.city, state: full.state, zip: full.zip });
+      if (pre === 'shipTo' && Q.billSame !== false) Q.billTo = billFromShip();
+      SUGG_SESSION[pre] = ''; closeSugg(pre); suggSeq++; rememberCustomer(); save(); rerenderStep(); if (pre === 'shipTo') autoLookups(0); break; }
     case 'use-zip': Q.shipTo.zip = b.dataset.zip; if (Q.billSame !== false) Q.billTo = billFromShip(); rememberCustomer(); save(); rerenderStep(); autoLookups(0); break;
     case 'resi': Q.residential = b.dataset.v; save(); rerenderStep(); autoLookups(0); break;
     case 'ship-manual': Q.shippingManual = { on: true, amount: '', source: '' }; save(); rerenderStep(); document.getElementById('f_shippingManual_amount')?.focus(); break;
