@@ -18,6 +18,6 @@ const { chromium } = require('playwright'); const fs = require('fs');
   await page.goto(base + '#/q/' + id + '/customer'); await page.waitForTimeout(2500);
   const saved = await page.evaluate((id) => JSON.parse(localStorage.getItem('qd.quotes.v1'))[id], id);
   console.log('FOLDERS', saved.customerFolder, '>', saved.division, '>', saved.requestFolder);
-  const n = await page.evaluate(async (q) => (await import('/core/package.js')).folderNames(q), saved); console.log('FILED AS', n.cust, '>', n.div, '>', n.req); if (n.div !== 'Applied Physical Science Groton') errors.push('site folder: ' + n.div);
+  const n = await page.evaluate(async (q) => (await import('/core/package.js')).folderNames(q), saved); console.log('FILED AS', n.cust, '>', n.div, '>', n.req); if (n.div !== 'Applied Physical Science Groton' || (await page.evaluate(async (q) => (await import('/core/package.js')).folderNames({ ...q, namesEdited: true }).div, saved)) !== 'Applied Physical Science Groton') errors.push('site folder: ' + n.div);
   console.log('ERRORS', errors); await b.close();
 })();

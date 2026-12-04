@@ -43,7 +43,9 @@ export const folderNames = (q) => {
   // here, not stored, so a quote saved with an older name ("Applied Physical Science Corp", 4 Dec) files
   // correctly without touching its approvals.
   const town = q.shipTo && q.shipTo.city ? String(q.shipTo.city).toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase()) : '';
-  const full = safe(!q.namesEdited && town ? `${q.customerFolder || q.customer} ${town}` : q.division || q.customer);
+  // Sean, 4 Dec 2026: the site folder is the customer folder plus the ship-to city, period. A stored or typed
+  // division name is used only when there is no ship-to city.
+  const full = safe(town ? `${q.customerFolder || q.customer} ${town}` : q.division || q.customer);
   let div = capName(full, 36) || 'Division';
   if (div === cust && full !== cust) {
     const site = full.startsWith(safe(q.customerFolder || q.customer)) ? full.slice(safe(q.customerFolder || q.customer).length).trim() : '';
