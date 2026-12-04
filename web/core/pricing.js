@@ -153,8 +153,9 @@ export function calculate(q) {
   const dutyRate = round6(rates.dutyRegular + rates.duty301); // Rates!B6
   const defaultFee = num(q.feeDefault); // percent, e.g. 5 = 5% (C21)
   const lines = (q.lines || []).filter((l) => String(l.part || '').trim() !== '').map((l, i) => {
-    const part = String(l.part).trim().toUpperCase();
-    const entry = priceEntry(part);
+    // The part number exactly as Calculator v12 spells it (M1.6x4MM-SH-SS keeps its small x), whatever was typed.
+    const entry = priceEntry(l.part);
+    const part = entry ? entry.part : String(l.part).trim().toUpperCase();
     const qty = num(l.qty);
     const transfer = entry ? num(entry.transfer) : null;
     const listPrice = entry ? entry.highest : null; // D25: one-unit list price
