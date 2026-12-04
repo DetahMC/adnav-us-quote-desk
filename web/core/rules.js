@@ -42,7 +42,7 @@ export const CONFLICTS = [
   { id: 'validity', topic: 'Validity beyond 30 days', rule: 'Calculator v12 (Rates tab) says longer validity needs Finance approval. Policy v2 section 7 says the price must allow for the cost of holding it, with the method still pending from Leadership. The Desk follows the policy and sends it to Leadership through BD Operations.' },
   { id: 'fee-setter', topic: 'Who sets a fee', rule: 'Calculator v12 lists Mike Cohen, Carlos Aguirre or Ted Evans. Policy v2 section 3 also allows Troy Spier when Mike Cohen and Chuck Matheny delegate it. The Desk follows the policy and lists Troy as delegated.' },
   { id: 'warranty-gap', topic: 'Warranty for other products', rule: 'Bid Template v2 has warranty sentences for Boreas, Certus, Spatial, GNSS Compass and Orientus only. Subsonus, Hydrus, ADU and BD992 get no warranty sentence; the review email flags it so BD Operations can add one.' },
-  { id: 'compass-kit', topic: 'GNSS Compass kit packing', rule: 'Shipping Guide (Kits & Systems, row added 2 Dec 2026 at Sean\'s request): the GNSS Compass Evaluation Kit ships in 1 Compass Box, with the kit cables and any other Compass cables inside it. Compass cables on their own follow the Large cables rule.' },
+  { id: 'compass-kit', topic: 'GNSS Compass kit packing', rule: 'Shipping Guide (Kits & Systems, wording fixed by Sean on 4 Dec 2026): the GNSS Compass Evaluation Kit ships in 1 Compass Box with everything that comes with the kit inside it. Extra Compass cables ordered on top of a kit get their own box under the Large cables rule, the same as Compass cables on their own.' },
 ];
 
 /** Reasons this request is not built in the Quote Desk (Policy v2 sections 16 and 17). */

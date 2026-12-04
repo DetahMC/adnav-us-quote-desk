@@ -70,6 +70,11 @@ test('Leidos package: Calculator v12 unit price, totals, files and emails consis
   assert.match(body, /Unit prices: from the US Quote Price Calculator v12/);
   assert.doesNotMatch(body, /Calculator v1\b|interim|v7/);
   assert.match(body, /quick-turn quotation/);
+  // No customer email was added, so the review email asks for it instead of saying it is attached (Policy v2 section 9).
+  assert.match(body, /original email is not in the Quote Desk yet: please attach it/);
+  assert.doesNotMatch(body, /attached separately/);
+  const withMail = await buildPackage(q, env, { customerDocs: [{ name: 'Customer email RFQ.txt', bytes: new TextEncoder().encode('hi'), mime: 'text/plain' }] });
+  assert.match(withMail.emails[0].text, /What the customer sent is attached: Customer email RFQ\.txt\./);
 });
 
 test('FCA removes the shipping line and the shipping sentence', async () => {

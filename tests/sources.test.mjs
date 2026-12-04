@@ -280,7 +280,7 @@ test('[Policy §9] The review request goes to usasales@adnav.us with every item 
     const { review, out } = await build(n);
     assert.equal(out.emails[0].to, 'usasales@adnav.us');
     for (const [what, re] of [
-      ['original email attached', /original email is attached/],
+      ['original email attached, or asked for when the Desk does not have it', /What the customer sent is attached: |original email is not in the Quote Desk yet: please attach it/],
       ['customer, division and contact', /1\. Customer: Acme Robotics Inc\.[^\n]*Contact: Jamie Lee/],
       ['Salesforce quote number', /Q-031122/],
       ['what they asked for and when', /2\. What they asked for: [^\n]*Answer needed by/],
@@ -410,6 +410,10 @@ test('[Shipping guide] Every quantity 1 to 30 of every item group packs exactly 
     const b = Object.fromEntries(packOrder([{ part: KITS[r[0]], qty: 1 }]).boxes.map((x) => [x.box, x.count]));
     for (let i = 1; i <= 6; i++) assert.equal(b[head[i]] || 0, r[i], `${r[0]} ${head[i]}`);
   }
+  // Sean, 4 Dec 2026 (guide reworded the same day): only what comes with the kit goes inside its Compass Box;
+  // extra Compass cables get their own box under the Large cables rule.
+  assert.match(String(g['Kits & Systems'].find((r) => r[0] === 'GNSS Compass Evaluation Kit')[7]), /Extra Compass cables ordered on top of the kit do not: they get their own box under the Large cables rule/);
+  assert.deepEqual(packOrder([{ part: 'GC2-EK-POE', qty: 1 }, { part: 'GC-POE-CABLE-20M', qty: 2 }]).boxes.map((x) => [x.box, x.count]), [['Compass Box', 1], ['Medium', 1]]);
   for (const r of g.Cables.slice(1)) {
     const part = /^Small cables/.test(r[0]) ? 'CABLE-CM-UNT-3M' : 'GC-POE-CABLE-20M';
     for (const qty of [r[2], r[3]]) {
