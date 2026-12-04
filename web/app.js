@@ -510,7 +510,7 @@ function renderHome() {
 function quoteRow(q) {
   const ev = safeEval(q);
   const [label, kind] = stage(q, ev);
-  return `<a class="recent-row" href="#/q/${esc(q.id)}/${esc(q.step || 'customer')}"><div class="grow"><div class="t">${esc(q.customer || 'Untitled quote')} <span class="muted">${esc(q.sfQuote || q.customerRef || '')}</span></div><div class="small muted">${esc(q.request || '')}${q.updatedAt ? ' · ' + esc(longDate(q.updatedAt.slice(0, 10))) : ''}</div></div><div class="amt">${ev ? money(ev.calc.total) : ''}</div>${expiryPill(ev)}<span class="pill ${kind}">${esc(label)}</span></a>`;
+  return `<a class="recent-row" href="#/q/${esc(q.id)}/${esc(q.step || 'customer')}"><div class="grow"><div class="t">${esc(q.customer || 'Untitled quote')} <span class="muted">${esc(q.sfQuote || q.customerRef || '')}</span></div><div class="small muted">${esc(q.request || '')}${q.updatedAt ? ' · ' + esc(longDate(q.updatedAt.slice(0, 10))) : ''}</div></div><div class="amt">${ev ? money(ev.calc.total) : ''}</div><div class="stat"><span class="pill ${kind}">${esc(label)}</span>${expiryPill(ev)}</div></a>`;
 }
 // Sean, 4 Dec: flag a quote in its last 7 days, from the "Valid until" date on the document (quote date plus the
 // validity), whatever its status.
@@ -520,7 +520,7 @@ function expiryPill(ev) {
   const days = Math.round((Date.parse(until + 'T00:00:00Z') - Date.parse(todayISO() + 'T00:00:00Z')) / 864e5);
   if (days > 7) return '';
   const t = days < 0 ? 'Expired' : days === 0 ? 'Expires today' : days === 1 ? 'Expires tomorrow' : `Expires in ${days} days`;
-  return `<span class="pill ${days < 0 ? 'bad' : 'warn'}" title="Valid until ${esc(longDate(until))}">${t}</span> `;
+  return `<span class="exp ${days < 0 ? 'bad' : 'warn'}" title="Valid until ${esc(longDate(until))}">${ICON.clock}${t}</span>`;
 }
 function safeEval(q) { try { return evaluate(q); } catch { return null; } }
 function stage(q, ev) {
@@ -2261,6 +2261,7 @@ async function settingsAction(a, b) {
 // ------------------------------------------------------------------ icons
 const svg = (d, w = 18) => `<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const ICON = {
+  clock: svg('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>', 13),
   upload: svg('<path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/>', 24),
   pen: svg('<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M14 6l4 4"/>', 24),
   check: svg('<path d="M5 12l5 5 9-10"/>', 14),
