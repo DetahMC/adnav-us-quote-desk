@@ -510,7 +510,17 @@ function renderHome() {
 function quoteRow(q) {
   const ev = safeEval(q);
   const [label, kind] = stage(q, ev);
-  return `<a class="recent-row" href="#/q/${esc(q.id)}/${esc(q.step || 'customer')}"><div class="grow"><div class="t">${esc(q.customer || 'Untitled quote')} <span class="muted">${esc(q.sfQuote || q.customerRef || '')}</span></div><div class="small muted">${esc(q.request || '')}${q.updatedAt ? ' · ' + esc(longDate(q.updatedAt.slice(0, 10))) : ''}</div></div><div class="amt">${ev ? money(ev.calc.total) : ''}</div><span class="pill ${kind}">${esc(label)}</span></a>`;
+  return `<a class="recent-row" href="#/q/${esc(q.id)}/${esc(q.step || 'customer')}"><div class="grow"><div class="t">${esc(q.customer || 'Untitled quote')} <span class="muted">${esc(q.sfQuote || q.customerRef || '')}</span></div><div class="small muted">${esc(q.request || '')}${q.updatedAt ? ' · ' + esc(longDate(q.updatedAt.slice(0, 10))) : ''}</div></div><div class="amt">${ev ? money(ev.calc.total) : ''}</div>${expiryPill(ev)}<span class="pill ${kind}">${esc(label)}</span></a>`;
+}
+// Sean, 4 Dec: flag a quote in its last 7 days, from the "Valid until" date on the document (quote date plus the
+// validity), whatever its status.
+function expiryPill(ev) {
+  const until = ev && ev.calc && ev.calc.validUntil;
+  if (!until) return '';
+  const days = Math.round((Date.parse(until + 'T00:00:00Z') - Date.parse(todayISO() + 'T00:00:00Z')) / 864e5);
+  if (days > 7) return '';
+  const t = days < 0 ? 'Expired' : days === 0 ? 'Expires today' : days === 1 ? 'Expires tomorrow' : `Expires in ${days} days`;
+  return `<span class="pill ${days < 0 ? 'bad' : 'warn'}" title="Valid until ${esc(longDate(until))}">${t}</span> `;
 }
 function safeEval(q) { try { return evaluate(q); } catch { return null; } }
 function stage(q, ev) {
