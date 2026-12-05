@@ -206,27 +206,31 @@ export function reviewEmail(q, ev, ctx) {
     footer,
   ].join('\n');
   text = tidy(text);
-  // HTML for Outlook: inline styles and tables only.
+  // HTML for Outlook (Sean, 5 Dec: it must format well in Outlook). Outlook for Windows draws email with Word,
+  // so: tables for every block, a fixed 720px width as an attribute (Word ignores max-width), colours as bgcolor
+  // on cells, borders and padding on cells only, no lists, no divs, no images, no CSS classes.
   const F = 'font-family:Calibri,Arial,sans-serif;';
-  const td = (v, st = '') => `<td style="${F}font-size:10.5pt;padding:5px 10px;border-bottom:1px solid #e3e9ed;${st}">${v}</td>`;
+  const W = 720;
+  const tbl = (inner, extra = '') => `<table role="presentation" width="${W}" cellpadding="0" cellspacing="0" border="0" style="width:${W}px;border-collapse:collapse;mso-table-lspace:0pt;mso-table-rspace:0pt"${extra}>${inner}</table>`;
+  const td = (v, st = '', attrs = '') => `<td${attrs} style="${F}font-size:10.5pt;color:#13202b;padding:5px 10px;border-bottom:1px solid #e3e9ed;${st}">${v}</td>`;
   const num = 'text-align:right;white-space:nowrap;';
-  const rows = c.lines.map((l) => `<tr>${td(`<b>${esc(l.part)}</b>${l.desc ? `<br><span style="color:#5b6b76">${esc(l.desc)}</span>` : ''}`)}${td(l.qty, num)}${td(money(l.unit), num)}${td(money(l.ext), num)}</tr>`).join('');
-  const tot = totals.map(([k, v], i) => { const last = i === totals.length - 1; return `<tr>${td(esc(k), `color:#4b5b66;${last ? 'font-weight:bold;color:#13202b;border-bottom:none;' : ''}`).replace('<td', '<td colspan="3"')}${td(esc(v), num + (last ? 'font-weight:bold;border-bottom:none;' : ''))}</tr>`; }).join('');
-  const scen = (ctx.scenarios || []).map((x) => `<tr>${td(`At ${x.qty} of each`, 'color:#4b5b66').replace('<td', '<td colspan="3"')}${td(money(x.calc.total), num)}</tr>`).join('');
-  const kv = (pairs) => `<table cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%">${pairs.map(([k, v]) => `<tr>${td(esc(k), 'color:#5b6b76;white-space:nowrap;vertical-align:top;width:150px')}${td(esc(v), 'vertical-align:top')}</tr>`).join('')}</table>`;
-  const h = (t) => `<p style="${F}font-size:11pt;font-weight:bold;color:#183b50;margin:18px 0 6px">${t}</p>`;
-  const html = `<div style="${F}font-size:11pt;color:#13202b;max-width:720px">
-<p style="${F}margin:0 0 10px">Hello BD Operations,</p>
-<p style="${F}margin:0 0 14px">Please review and approve this ${noun} by replying to this email.${docs.length ? ' ' + esc(att) : ''}</p>
-<table cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%;background:#f3f6f8;border-left:4px solid #183b50">
-<tr><td style="${F}padding:10px 14px;font-size:11pt"><b style="font-size:13pt">${esc(q.customer)}</b> &nbsp;<span style="color:#5b6b76">${esc(q.sfQuote || quoteRef(q))}</span><br>
-<span style="font-size:15pt;font-weight:bold">${money(c.total)}</span> &nbsp;<span style="color:#4b5b66">${esc(deal)}</span><br>
-<span style="color:#4b5b66">${esc(askedLine)}</span><br><span style="color:#4b5b66">${esc(contactsText(q))}${q.sfQuote ? '' : ' ' + esc(sfLine) + '.'}</span></td></tr></table>
-${h('Needs your attention')}${attention.length ? `<table cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%;background:#fff6e0;border-left:4px solid #e0a100"><tr><td style="${F}padding:8px 14px 8px 4px;font-size:10.5pt"><ul style="margin:0;padding-left:22px">${attention.map((x) => `<li style="margin:3px 0">${esc(x)}</li>`).join('')}</ul></td></tr></table>` : `<p style="${F}margin:0;color:#2e8b57">Nothing unusual.</p>`}
-${h('Items')}<table cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%"><tr style="background:#183b50">${['Part', 'Qty', 'Unit', 'Total'].map((x, i) => `<th style="${F}font-size:10pt;color:#fff;padding:6px 10px;text-align:${i ? 'right' : 'left'}">${x}</th>`).join('')}</tr>${rows}${tot}${scen}</table>
+  const rows = c.lines.map((l) => `<tr>${td(`<b>${esc(l.part)}</b>${l.desc ? `<br><span style="color:#5b6b76">${esc(l.desc)}</span>` : ''}`)}${td(l.qty, num, ' align="right" width="60"')}${td(money(l.unit), num, ' align="right" width="110"')}${td(money(l.ext), num, ' align="right" width="110"')}</tr>`).join('');
+  const tot = totals.map(([k, v], i) => { const last = i === totals.length - 1; return `<tr>${td(esc(k), `color:#4b5b66;${last ? 'font-weight:bold;color:#13202b;border-bottom:none;' : ''}`, ' colspan="3"')}${td(esc(v), num + (last ? 'font-weight:bold;border-bottom:none;' : ''), ' align="right"')}</tr>`; }).join('');
+  const scen = (ctx.scenarios || []).map((x) => `<tr>${td(`At ${x.qty} of each`, 'color:#4b5b66', ' colspan="3"')}${td(money(x.calc.total), num, ' align="right"')}</tr>`).join('');
+  const kv = (pairs) => tbl(pairs.map(([k, v]) => `<tr>${td(esc(k), 'color:#5b6b76;vertical-align:top', ' width="170" valign="top"')}${td(esc(v), 'vertical-align:top', ' valign="top"')}</tr>`).join(''));
+  const h = (t) => `<p style="${F}font-size:11pt;font-weight:bold;color:#183b50;margin:18px 0 6px 0">${t}</p>`;
+  // A coloured box: a bar cell on the left (Word draws a cell border-left unreliably on its own) and the content.
+  const box = (bg, bar, inner) => tbl(`<tr><td width="4" bgcolor="${bar}" style="width:4px;background-color:${bar};font-size:1px;line-height:1px">&nbsp;</td><td bgcolor="${bg}" style="${F}background-color:${bg};padding:10px 14px;font-size:10.5pt;color:#13202b">${inner}</td></tr>`);
+  const html = `<p style="${F}font-size:11pt;color:#13202b;margin:0 0 10px 0">Hello BD Operations,</p>
+<p style="${F}font-size:11pt;color:#13202b;margin:0 0 14px 0">Please review and approve this ${noun} by replying to this email.${docs.length ? ' ' + esc(att) : ''}</p>
+${box('#f3f6f8', '#183b50', `<span style="font-size:13pt;font-weight:bold">${esc(q.customer)}</span>&nbsp;&nbsp;<span style="color:#5b6b76">${esc(q.sfQuote || quoteRef(q))}</span><br>
+<span style="font-size:15pt;font-weight:bold">${money(c.total)}</span>&nbsp;&nbsp;<span style="color:#4b5b66">${esc(deal)}</span><br>
+<span style="color:#4b5b66">${esc(askedLine)}</span><br><span style="color:#4b5b66">${esc(contactsText(q))}${q.sfQuote ? '' : ' ' + esc(sfLine) + '.'}</span>`)}
+${h('Needs your attention')}${attention.length ? box('#fff6e0', '#e0a100', attention.map((x) => `&bull;&nbsp; ${esc(x)}`).join('<br>')) : `<p style="${F}font-size:10.5pt;margin:0;color:#2e8b57">Nothing unusual.</p>`}
+${h('Items')}${tbl(`<tr>${['Part', 'Qty', 'Unit', 'Total'].map((x, i) => `<th bgcolor="#183b50" align="${i ? 'right' : 'left'}" style="${F}background-color:#183b50;font-size:10pt;color:#ffffff;padding:6px 10px;text-align:${i ? 'right' : 'left'}">${x}</th>`).join('')}</tr>${rows}${tot}${scen}`)}
 ${h('Details')}${kv(details)}
-<p style="${F}font-size:10.5pt;margin:16px 0 4px"><b>Files:</b> ${esc(files)}<br><b>SharePoint:</b> ${esc(ctx.sharepointPath)}</p>
-<p style="${F}font-size:9.5pt;color:#7a8a94;margin:16px 0 0">${esc(footer)}</p></div>`;
+<p style="${F}font-size:10.5pt;color:#13202b;margin:16px 0 4px 0"><b>Files:</b> ${esc(files)}<br><b>SharePoint:</b> ${esc(ctx.sharepointPath)}</p>
+<p style="${F}font-size:9.5pt;color:#7a8a94;margin:16px 0 0 0">${esc(footer)}</p>`;
   return { to: REVIEW_TO, subject, text, html };
 }
 
