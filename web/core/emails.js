@@ -131,11 +131,8 @@ export function reviewEmail(q, ev, ctx) {
   if (c.over1M) unusual.push('Above about US$1 million: needs Gate 4 approval from the US President');
   const gaps = warrantyGaps(c);
   if (gaps.length) unusual.push(`No warranty line in the templates for ${gaps.join(', ')}: please add one`);
-  if (q.source === 'salesforce') {
-    const diffs = c.lines.filter((l) => l.sfUnit !== null && l.unit !== null && Math.abs(l.sfUnit - l.unit) > 0.005);
-    if (diffs.length) unusual.push('Salesforce prices differ from the unit price and are corrected by hand in Salesforce after sending: ' + diffs.map((l) => `${l.part} Salesforce ${money(l.sfUnit)}, ${noun} ${money(l.unit)}`).join('; '));
-    if (q.sfShipping && q.sfShipping.length) unusual.push(`The Salesforce shipping line (${q.sfShipping.map((s) => money(s.sfTotal)).join(', ')}) was priced from Australia and is not used`);
-  }
+  // Sean, 5 Dec 2026: no notes that Salesforce prices or its shipping line differ. Updating Salesforce to the
+  // quote's numbers is the normal last step (Policy v2 section 9), not something BD Operations has to review.
   const outstanding = [...ev.blockers.map((b) => b.text), ...ev.questions.filter((x) => !x.soft).map((x) => x.text)];
   const approvals = (ev.checks || []).map((a) => `${a.what}: ${a.who}${a.have ? ' (named: ' + a.have + ')' : ''}`);
   const docs = (ctx.customerDocs || []).map((d) => d.name);
@@ -143,10 +140,11 @@ export function reviewEmail(q, ev, ctx) {
   const asked = c.lines.map((l) => `${l.qty} x ${l.part}`).join(', ') + ((ctx.scenarios || []).length ? `, also priced at ${(ctx.scenarios || []).map((x) => x.qty).join(', ')} of each` : '');
   // Sean, 4 Dec 2026: the review email was "a bunch of spam". Same content Filing Guide v2 step 8 asks for,
   // laid out to scan: a short summary, one list of what needs attention, the price table, then the details once.
-  const att = docs.length ? `What the customer sent is attached: ${docs.join(', ')}.` : "The customer's original email is not in the Quote Desk yet: please attach it to this email before you send it (Policy v2 section 9).";
+  // Policy v2 section 9: the customer's original email goes with the review. The salesperson attaches it in
+  // Outlook (the File and approve step says so); the email itself only names what the Desk attached.
+  const att = `What the customer sent is attached: ${docs.join(', ')}.`;
   const attention = [
     ...(ev.overrides || []).map((o) => 'PLEASE CONFIRM FIRST: ' + o),
-    ...(docs.length ? [] : [att]),
     ...unusual.map((u) => u.replace(/\.?$/, '.')),
     ...((ev.termsCheck || []).length ? ['Please run the terms check (Leah Hess and Alli Martin) before this goes out.'] : []),
     ...outstanding.map((o) => 'Still to finish: ' + o),

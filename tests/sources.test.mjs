@@ -280,7 +280,7 @@ test('[Policy §9] The review request goes to usasales@adnav.us with every item 
     const { review, out } = await build(n);
     assert.equal(out.emails[0].to, 'usasales@adnav.us');
     for (const [what, re] of [
-      ['original email attached, or asked for when the Desk does not have it', /What the customer sent is attached: |original email is not in the Quote Desk yet: please attach it/],
+      ['no note about the customer email in the email itself (the salesperson attaches it, Sean 5 Dec)', /^(?![\s\S]*not in the Quote Desk yet)/],
       ['customer, division and contact', /Customer: Acme Robotics Inc\.[^\n]*Contact: Jamie Lee/],
       ['Salesforce quote number', /Q-031122/],
       ['what they asked for and when', /Asked for: [^\n]*Answer needed by/],

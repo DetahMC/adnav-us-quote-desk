@@ -70,8 +70,10 @@ test('Leidos package: Calculator v12 unit price, totals, files and emails consis
   assert.match(body, /Unit prices: from the US Quote Price Calculator v12/);
   assert.doesNotMatch(body, /Calculator v1\b|interim|v7/);
   assert.match(body, /quick-turn quotation/);
-  // No customer email was added, so the review email asks for it instead of saying it is attached (Policy v2 section 9).
-  assert.match(body, /original email is not in the Quote Desk yet: please attach it/);
+  // Sean, 5 Dec: no nag about the customer's email or Salesforce in the email itself. The salesperson attaches the
+  // original email in Outlook; the File and approve step tells them to (Policy v2 section 9).
+  assert.doesNotMatch(body, /not in the Quote Desk yet|Salesforce prices differ|priced from Australia/);
+  assert.match(read('web/app.js').toString(), /attach the customer's original email, and send it/);
   assert.doesNotMatch(body, /attached separately/);
   const withMail = await buildPackage(q, env, { customerDocs: [{ name: 'Customer email RFQ.txt', bytes: new TextEncoder().encode('hi'), mime: 'text/plain' }] });
   assert.match(withMail.emails[0].text, /What the customer sent is attached: Customer email RFQ\.txt\./);
