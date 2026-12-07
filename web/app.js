@@ -65,8 +65,12 @@ async function boot() {
     return;
   }
   try { const h = await fetch('api/health').then((r) => (r.ok ? r.json() : null)); if (h && h.ok) SERVER = { ...h, ok: true }; } catch { /* static hosting */ }
+  store.useServer(!!(SERVER.ok && SERVER.quotes));
   await loadShared();
   watchForUpdates();
+  // Quotes waiting to go to the site are sent before the page is hidden or closed.
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') store.flushPushes(); });
+  window.addEventListener('pagehide', () => store.flushPushes());
   if (window.pdfjsLib) window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js';
   initPartCombo();
   window.addEventListener('hashchange', route);
@@ -201,7 +205,7 @@ async function checkForUpdate(force) {
   if (v === BUILD_SEEN) return;
   const busy = document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) && document.visibilityState === 'visible';
   if (busy && !force) return;
-  save();
+  save(); store.flushPushes();
   sessionStorage.setItem('qd-updated', '1');
   location.reload();
 }
@@ -224,7 +228,12 @@ function route() {
   if (tab === 'tradeshows') { Q = null; return renderTradeShows({ app, toast, owners: () => CFG.owners || [] }); }
   if (tab === 'prices') { Q = null; return renderPrices(); }
   let m = /^#\/q\/([^/]+)(?:\/([a-z]+))?$/.exec(h);
-  if (m) { const q = store.getQuote(m[1]); if (q) return openQuote(q, m[2]); }
+  if (m) {
+    const q = store.getQuote(m[1]); if (q) return openQuote(q, m[2]);
+    // A quote saved from another browser or computer: fetch the site's list once, then open it.
+    const id = m[1], st = m[2];
+    if (!route.fetched?.has(id)) { (route.fetched ||= new Set()).add(id); app.innerHTML = '<div class="page narrow"><p class="muted">Opening the quote…</p></div>'; store.syncQuotes().then(() => { if (location.hash === h) { const q2 = store.getQuote(id); if (q2) openQuote(q2, st); else { Q = null; renderHome(); } } }); return; }
+  }
   m = /^#\/settings(?:\/([a-z]+))?$/.exec(h);
   if (m) { Q = null; return renderSettings(m[1] || 'owners'); }
   Q = null; renderHome();
@@ -468,8 +477,42 @@ function showExtras() {
 }
 
 // ------------------------------------------------------------------ home
-function renderHome() {
-  const qs = store.listQuotes();
+// Sean, 7 Dec 2026: quotes are saved on the site, and each salesperson sees only their own: the quotes they are
+// the "Quote from" person on, or started before picking one. The computer remembers who it belongs to (picked
+// below, in Settings, or the first time they pick themselves on a quote).
+const meId = () => store.getPrefs().ownerId || '';
+function learnMe(id) { if (id && id !== '__new' && !meId()) { store.setPrefs({ ownerId: id }); claimLocalQuotes(); } }
+const isMine = (q, me) => !!me && (q.ownerId === me || (!q.ownerId || q.ownerId === '__new') && q.createdBy === me);
+/**
+ * Quotes made in this browser before it knew who it belongs to: the ones saved before quotes went to the site
+ * (everything here before the first merge), and drafts started before a name was picked. Before the first merge
+ * the browser also works out whose it is from its own quotes. Only quotes made here are ever marked, so a quote
+ * that came from the site is never changed by just being listed.
+ */
+function claimLocalQuotes() {
+  const p = store.getPrefs(); const legacy = !p.syncedOnce;
+  const local = store.listQuotes().filter((q) => legacy || (p.madeHere || []).includes(q.id));
+  if (!meId() && legacy) {
+    const n = {}; for (const q of local) if (q.ownerId && q.ownerId !== '__new') n[q.ownerId] = (n[q.ownerId] || 0) + 1;
+    const top = Object.entries(n).sort((a, b) => b[1] - a[1])[0]; if (top) store.setPrefs({ ownerId: top[0] });
+  }
+  const me = meId(); if (!me) return;
+  for (const q of local) if ((!q.ownerId || q.ownerId === '__new') && !q.createdBy) { q.createdBy = me; store.saveQuote(q); }
+  store.setPrefs({ madeHere: [] });
+}
+let SYNCED = false;
+async function syncHome() {
+  if (!SYNCED) claimLocalQuotes();
+  const changed = await store.syncQuotes(); const first = !SYNCED; SYNCED = true;
+  if (SERVER.quotes && !store.getPrefs().syncedOnce && store.lastSyncOk()) store.setPrefs({ syncedOnce: true });
+  if ((changed || first) && !Q && /^(#\/?)?$/.test(location.hash)) renderHome(true);
+}
+function renderHome(fromSync) {
+  if (!fromSync) syncHome();
+  const me = meId();
+  const people = (CFG.owners || []).filter((o) => o.active !== false || o.id === me);
+  const qs = store.listQuotes().filter((q) => isMine(q, me));
+  const who = `<select id="q-me" aria-label="Whose quotes"><option value="">Choose your name</option>${people.map((o) => `<option value="${esc(o.id)}" ${o.id === me ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select>`;
   app.innerHTML = `<div class="page narrow home">
     <div class="hero">
       <div class="kicker">Advanced Navigation America</div>
@@ -497,8 +540,8 @@ function renderHome() {
       </button>
     </div>
     <section class="recent">
-      <div class="recent-head"><h2>Your quotes</h2>${qs.length > 3 ? '<input type="search" id="q-search" placeholder="Find a quote" aria-label="Find a quote">' : ''}</div>
-      ${qs.length ? `<div class="recent-list">${qs.map(quoteRow).join('')}</div>` : '<div class="empty">Quotes you start are saved on this computer automatically and listed here.</div>'}
+      <div class="recent-head"><h2>Your quotes</h2>${qs.length > 3 ? '<input type="search" id="q-search" placeholder="Find a quote" aria-label="Find a quote">' : ''}${who}</div>
+      ${!me ? '<div class="empty">Choose your name above to see your quotes. This computer remembers it.</div>' : qs.length ? `<div class="recent-list">${qs.map(quoteRow).join('')}</div>` : `<div class="empty">${SYNCED || !SERVER.quotes ? 'Quotes you start are saved automatically and listed here, on any computer.' : 'Loading your quotes…'}</div>`}
     </section></div>`;
   const drop = $('#drop'); const inp = $('#sf-file');
   inp.addEventListener('change', () => inp.files[0] && importSalesforce(inp.files[0]));
@@ -506,6 +549,7 @@ function renderHome() {
   drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
   drop.addEventListener('dragleave', () => drop.classList.remove('over'));
   drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('over'); const f = e.dataTransfer.files[0]; if (f) importSalesforce(f); });
+  const sel = $('#q-me'); if (sel) sel.addEventListener('change', () => { const had = meId(); store.setPrefs({ ownerId: sel.value }); if (!had) claimLocalQuotes(); renderHome(true); });
   const s = $('#q-search'); if (s) s.addEventListener('input', () => { const t = s.value.toLowerCase(); document.querySelectorAll('.recent-row').forEach((r) => r.classList.toggle('hidden', !r.textContent.toLowerCase().includes(t))); });
 }
 function quoteRow(q) {
@@ -654,6 +698,8 @@ function sameBilling(q) {
 }
 function initQuote(q) {
   q.ownerId = ''; // always chosen by the salesperson: no default
+  q.createdBy = store.getPrefs().ownerId || ''; // whose list it shows in until a "Quote from" person is picked
+  if (!q.createdBy) store.setPrefs({ madeHere: [...(store.getPrefs().madeHere || []), q.id].slice(-200) }); // claimed once the computer knows who it belongs to
   q.rates = { ...q.rates, ...CFG.rates };
   q.dealType = ''; // always the salesperson's own choice (see dealCard)
   if (!String(q.billTo.company || '').trim() && q.customer) q.billTo.company = q.customer;
@@ -1871,7 +1917,7 @@ function onChange(e) {
     return;
   }
   apply(path, coerce(path, el));
-  if (path === 'ownerId') { sync(); save(); return rerenderStep(); }
+  if (path === 'ownerId') { learnMe(Q.ownerId); sync(); save(); return rerenderStep(); }
   if (/^(deliveryTerm|shipTo\.state|quoteDate)$/.test(path)) autoLookups(0);
   sync(); save();
   if (STRUCTURAL.test(path) || el.type === 'radio') rerenderStep(); else refresh();
@@ -2019,7 +2065,7 @@ async function addOwner() {
     const r = await fetch('api/owner', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...v, base: (SHARED.owners && SHARED.owners.length) ? undefined : CFG.owners }) });
     const j = await r.json();
     if (!r.ok || !j.ok) return toast(`Could not add: ${j.error || r.status}`, 6000);
-    SHARED = j.data || SHARED; mirrorShared(); mergeCfg(); Q.ownerId = j.id; sync(); save(); rerenderStep(); toast(`${v.name} added.`);
+    SHARED = j.data || SHARED; mirrorShared(); mergeCfg(); Q.ownerId = j.id; learnMe(j.id); sync(); save(); rerenderStep(); toast(`${v.name} added.`);
   } catch (e) { toast(`Could not add: ${e.message}`, 6000); }
 }
 async function savePacking(part) {
@@ -2197,7 +2243,7 @@ function setCompany() {
 }
 function setBackup() {
   return card('Backup', `<p class="lead">Download every shared setting (account owners, tax setup, packing, saved customers) as one file.</p><div class="row-btns"><button class="btn" data-action="set-backup">${ICON.download} Download settings</button><label class="btn">${ICON.upload} Restore from a file<input type="file" accept=".json,application/json" hidden data-action="set-restore"></label></div><p class="small muted">${SERVER.settings === 'github' ? 'Settings are kept in the GitHub repository, so they survive restarts of the host.' : 'This copy of the site keeps settings on its own disk. On a free host that disk is wiped when the site restarts, so download the settings after changing them, and restore them here if they disappear.'}</p>`)
-    + card('Quotes on this computer', `<p class="lead">Quotes are saved in this browser. Download a copy before clearing the browser or moving to another computer.</p><div class="row-btns"><button class="btn" data-action="set-quotes-backup">${ICON.download} Download my quotes</button><label class="btn">${ICON.upload} Restore quotes from a file<input type="file" accept=".json,application/json" hidden data-action="set-quotes-restore"></label></div><p class="small muted">Restoring adds the quotes in the file; quotes already here are kept. Attached customer documents are not in the file.</p>`);
+    + card('Your quotes', `<p class="lead">Quotes are saved on the site, so they show in any browser or computer. You can also download a copy of the quotes this browser has.</p><div class="row-btns"><button class="btn" data-action="set-quotes-backup">${ICON.download} Download my quotes</button><label class="btn">${ICON.upload} Restore quotes from a file<input type="file" accept=".json,application/json" hidden data-action="set-quotes-restore"></label></div><p class="small muted">Restoring adds the quotes in the file; quotes already here are kept. Attached customer documents are not in the file.</p>`);
 }
 async function restoreSettings(file) {
   let data; try { data = JSON.parse(await file.text()); } catch { return toast('That file is not a settings backup.'); }

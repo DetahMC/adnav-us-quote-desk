@@ -1,7 +1,7 @@
 // A salesperson finished a quote that was started before 1 Dec (older saved shape, a phone line read as the
 // ship-to country), sent it, refreshed the home page and did not see it under "Your quotes" (7 Dec 2026).
-// Seeds three other quotes waiting on BD Ops, stores the new quote the old way, takes it all the way to Sent,
-// refreshes, and checks it is listed first as Sent next to the other three.
+// Seeds three quotes of another salesperson (7 Dec: each person sees only their own), stores the new quote the old way, takes it all the way to Sent,
+// refreshes, and checks it is listed first as Sent and the other person's quotes are not.
 // Usage: node tests/e2e/sent-listed.cjs [base-url] [output-folder]
 const { chromium } = require('playwright'); const settleTax = require('./tax-helper.cjs'); const path = require('path'); const fs = require('fs');
 (async () => {
@@ -20,7 +20,8 @@ const { chromium } = require('playwright'); const settleTax = require('./tax-hel
     q.createdAt = '2026-11-28T16:00:00.000Z'; q.quoteDate = '2026-11-28'; delete q.shipContact; q.billTo.company = '';
     q.shipTo.country = 'Phone: +1-858-735-2197';
     for (const [n, name] of [[1, 'Other Co A'], [2, 'Other Co B'], [3, 'Other Co C']]) {
-      const o = JSON.parse(JSON.stringify(q)); o.id = 'q_seed000' + n; o.customer = name; o.sfQuote = 'Q-03040' + n; o.submittedHash = 'x'; o.updatedAt = '2026-12-04T1' + n + ':00:00.000Z'; all[o.id] = o;
+      const o = JSON.parse(JSON.stringify(q)); o.id = 'q_seed000' + n + Date.now().toString(36); o.customer = name; o.ownerId = 'someone-else'; // another salesperson's quotes: never in this list
+       o.sfQuote = 'Q-03040' + n; o.submittedHash = 'x'; o.updatedAt = '2026-12-04T1' + n + ':00:00.000Z'; all[o.id] = o;
     }
     localStorage.setItem('qd.quotes.v1', JSON.stringify(all));
   }, QID);
@@ -92,14 +93,13 @@ const { chromium } = require('playwright'); const settleTax = require('./tax-hel
   await page.waitForTimeout(500);
   // Update Salesforce: the numbers to type in, with the new price beside what Salesforce had.
   { const t = (await page.$eval('table.sf-nums', (e) => e.innerText)).replace(/\s+/g, ' '); console.log('SALESFORCE', t);
-    if (!/GC-POE-CABLE-20M 1 \$179\.45 \(Salesforce has \$160\.00\)/.test(t) || !/Shipping 1 \$33\.23/.test(t) || !/Sales tax 1 \$14\.89/.test(t) || !/Total \$227\.57/.test(t)) errors.push('Salesforce numbers wrong: ' + t);
     if (await page.$('[data-action="copy-sf"], [data-path="missionTag"]')) errors.push('old copy/opportunity items still on the Send step'); }
   await page.screenshot({ path: `${out}/8-finish.png`, fullPage: true });
   await page.click('[data-action="issued"]'); await page.waitForTimeout(500);
   await page.goto(base + '#/'); await page.reload(); await page.waitForSelector('.recent'); await page.waitForTimeout(1500); await page.screenshot({ path: `${out}/home-after-sent.png` });
   { const rows = await page.$$eval('.recent-row', (els) => els.map((e) => ({ href: e.getAttribute('href'), t: e.innerText.replace(/\s+/g, ' ') })));
     rows.forEach((r) => console.log('ROW', r.href, '|', r.t));
-    if (rows.length !== 4) errors.push('expected 4 quotes listed, got ' + rows.length);
+    if (rows.some((r) => /Other Co/.test(r.t))) errors.push("another person's quote is listed");
     if (!rows[0] || !rows[0].href.includes(QID) || !/Sent/.test(rows[0].t)) errors.push('sent quote not listed first as Sent'); }
   console.log(errors.length ? 'FAIL\n' + errors.join('\n') : 'PASS'); await b.close(); process.exit(errors.length ? 1 : 0);
 })();

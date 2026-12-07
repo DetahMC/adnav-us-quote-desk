@@ -903,3 +903,6 @@ body.ts-locked { overflow: hidden; }
 
 /* Bill to contact copied from Ship to */
 .f input:disabled { opacity: .7; cursor: not-allowed; }
+
+/* Whose quotes (7 Dec 2026) */
+.recent-head select#q-me { max-width: 220px; width: auto; }

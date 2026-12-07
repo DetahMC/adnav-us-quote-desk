@@ -20,6 +20,7 @@ import { suggestAddress, placeDetails, stateOfIp } from './address.js';
 import { freightQuote } from './freight.js';
 import { loadConfig, saveSection, backend, storageStatus } from './config-store.js';
 import { getTradeShows, changeTradeShows } from './tradeshows.js';
+import { listQuotes, saveQuote, deleteQuote, listFiles, getFile, saveFile, deleteFile, quotesStatus, flush as flushQuotes, MAX_FILE } from './quotes-store.js';
 
 const SECTIONS = new Set(['owners', 'company', 'tax', 'shipping', 'packaging', 'rates', 'customers', 'catalog']);
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
@@ -78,7 +79,7 @@ const server = http.createServer(async (req, res) => {
   try {
     // The page asks this when it comes back into view: a new deploy reloads open pages (see web/app.js).
     if (url.pathname === '/api/version') { res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify({ version: BUILD })); }
-    if (url.pathname === '/api/health') return json(res, 200, { ok: true, pdf: !!SOFFICE, fedex: fedexLive(), fedexMode: fedexLive() ? 'production' : fedexConfigured() ? 'not-live' : 'none', tax: true, freight: true, settings: backend(), storage: storageStatus(), adminPassword: !!ADMIN_PASSWORD, version: (process.env.RENDER_GIT_COMMIT || process.env.SOURCE_VERSION || '').slice(0, 7) });
+    if (url.pathname === '/api/health') return json(res, 200, { ok: true, pdf: !!SOFFICE, fedex: fedexLive(), fedexMode: fedexLive() ? 'production' : fedexConfigured() ? 'not-live' : 'none', tax: true, freight: true, settings: backend(), storage: storageStatus(), quotes: true, adminPassword: !!ADMIN_PASSWORD, version: (process.env.RENDER_GIT_COMMIT || process.env.SOURCE_VERSION || '').slice(0, 7) });
     if (url.pathname === '/api/address') {
       // The salesperson's own state (from their internet address) puts nearby places first, like a maps search box.
       const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress;
@@ -100,6 +101,19 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/api/tradeshows' && req.method === 'GET') return json(res, 200, await getTradeShows(test));
     if (url.pathname === '/api/tradeshows' && req.method === 'POST') {
       try { return json(res, 200, await changeTradeShows(await readJson(req, 1e6), test)); } catch (e) { return json(res, 400, { ok: false, error: e.message, storage: storageStatus() }); }
+    }
+    // Saved quotes, for every browser and computer (server/quotes-store.js).
+    if (url.pathname === '/api/quotes' && req.method === 'GET') return json(res, 200, { ok: true, quotes: await listQuotes(test), storage: quotesStatus() });
+    const qm = /^\/api\/quotes\/([A-Za-z0-9_-]+)(?:\/files(?:\/([^/]+))?)?$/.exec(url.pathname);
+    if (qm) {
+      const [, id, slotRaw] = qm; const isFiles = url.pathname.includes('/files'); const slot = slotRaw ? decodeURIComponent(slotRaw) : '';
+      if (!isFiles && req.method === 'PUT') { const q = await readJson(req, 5e6); if (q.id !== id) return json(res, 400, { ok: false, error: 'Quote id does not match' }); return json(res, 200, { ok: true, quote: await saveQuote(q, test) }); }
+      if (!isFiles && req.method === 'DELETE') return json(res, 200, { ok: true, quote: await deleteQuote(id, test) });
+      if (isFiles && !slot && req.method === 'GET') return json(res, 200, { ok: true, files: await listFiles(id, test) });
+      if (slot && req.method === 'GET') { const f = await getFile(id, slot, test); return json(res, f ? 200 : 404, f ? { ok: true, file: f } : { ok: false, error: 'not found' }); }
+      if (slot && req.method === 'PUT') return json(res, 200, { ok: await saveFile(id, slot, await readJson(req, MAX_FILE * 1.5), test) });
+      if (slot && req.method === 'DELETE') return json(res, 200, { ok: await deleteFile(id, slot, test) });
+      return json(res, 405, { ok: false, error: 'not allowed' });
     }
     if (url.pathname === '/api/config' && req.method === 'GET') return json(res, 200, { ok: true, backend: backend(), data: await loadConfig(false, test) });
     // A salesperson fills in their own missing title, email or phone from the Customer step (no admin password).
@@ -170,5 +184,8 @@ const server = http.createServer(async (req, res) => {
   }
 });
 function json(res, code, obj) { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(obj)); }
+
+// Render stops the server when the free plan idles: write any quote still waiting first.
+for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { flushQuotes().finally(() => process.exit(0)); setTimeout(() => process.exit(0), 8000).unref(); });
 
 server.listen(PORT, () => console.log(`US Quote Desk on http://localhost:${PORT}  (password: ${PASSWORD ? 'on' : 'OFF'}, PDF: ${SOFFICE ? 'on' : 'off'}, FedEx: ${fedexConfigured() ? 'on' : 'off'})`));
