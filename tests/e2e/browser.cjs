@@ -78,7 +78,7 @@ const { chromium } = require('playwright'); const settleTax = require('./tax-hel
   await page.waitForTimeout(500);
   // Update Salesforce: the numbers to type in, with the new price beside what Salesforce had.
   { const t = (await page.$eval('table.sf-nums', (e) => e.innerText)).replace(/\s+/g, ' '); console.log('SALESFORCE', t);
-    if (!/GC-POE-CABLE-20M 1 \$179\.45 \(Salesforce has \$160\.00\)/.test(t) || !/Shipping 1 \$33\.23/.test(t) || !/Sales tax 1 \$14\.89/.test(t) || !/Total \$227\.57/.test(t)) errors.push('Salesforce numbers wrong: ' + t);
+    if (!/GC-POE-CABLE-20M 1 \$179\.45 \(Salesforce has \$160\.00\)/.test(t) || !/Shipping 1 \$33\.23/.test(t) || /Sales tax/.test(t) || !/Total \(no tax\) \$212\.68/.test(t)) errors.push('Salesforce numbers wrong: ' + t);
     if (await page.$('[data-action="copy-sf"], [data-path="missionTag"]')) errors.push('old copy/opportunity items still on the Send step'); }
   await page.screenshot({ path: `${out}/8-finish.png`, fullPage: true });
   await page.click('[data-action="issued"]'); await page.waitForTimeout(500);

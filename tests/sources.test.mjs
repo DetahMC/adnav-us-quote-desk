@@ -335,7 +335,8 @@ test('[Policy §9, Filing Guide step 10] Salesforce step: type the final numbers
   const { out } = await build('defense');
   const html = await (await JSZip.loadAsync(out.zipBytes)).file('START HERE.html').async('string');
   assert.match(html, /Update Salesforce by hand/);
-  assert.match(html, /Sales or use tax: add it as a line/);
+  assert.match(html, /Sales or use tax: leave it out of Salesforce/);
+  assert.doesNotMatch(html, /Sales or use tax: add it/);
   assert.doesNotMatch(html, /Opportunity name/);
 });
 
