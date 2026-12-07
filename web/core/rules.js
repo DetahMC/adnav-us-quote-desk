@@ -8,6 +8,7 @@ import { packOrder, quotePacking, boxesText } from './packaging.js';
 import { zipStates, zipStateMismatch, zipStatesText, validZip } from './zipstate.js';
 import { stateName, partyName } from './model.js';
 import { dutyFreeClauses, customerFlowdowns } from './dutyfree.js';
+import { cleanCountry } from './salesforce.js';
 export { dutyFreeClauses, customerFlowdowns };
 
 // Policy v2 section 9: every review request goes to usasales@adnav.us.
@@ -91,7 +92,7 @@ export function evaluate(q0) {
   const info = [];       // decided automatically, for the record
 
   if (!q.docType) blockers.push({ field: 'docType', text: 'Quotation (a firm offer) or budgetary estimate (a planning number, not an offer). Nothing is picked for you.' });
-  const country = String((q.shipTo && q.shipTo.country) || 'United States').trim();
+  const country = q.shipTo ? cleanCountry(q.shipTo) : ''; // a misread phone line is never a country
   if (country && !/^(united states|usa?|u\.s\.a?\.?|us of america)$/i.test(country)) blockers.push({ field: 'shipTo', text: `The ship-to country is ${country}. Customers outside the United States are not quoted under this policy: send the request to ${REVIEW_TO} before you do anything else.` });
   const lineCount = calc.lines.length;
   if (!lineCount) blockers.push({ field: 'lines', text: 'Add at least one item.' });

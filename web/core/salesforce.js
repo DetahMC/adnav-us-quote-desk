@@ -15,6 +15,32 @@ export function stateCode(s) {
   return STATE_BY_NAME[t.toLowerCase()] || '';
 }
 
+// A country line is a name: letters only. A phone, fax, email or tax ID line, with or without its
+// label ("Phone: +1-858-...", "+1 858 555 0100"), is never a country (a saved quote held
+// "Phone: +1-858-735-2197" as its ship-to country and was blocked as foreign).
+const US_NAME = /^(united states( of america)?|usa?|u\.s\.a?\.?|us of america|america)$/i;
+const LABEL = /^\W*(Phone|Tel|Telephone|Ph|Mobile|Cell|Fax|Email|E-mail|Tax ID|EIN|VAT)\b/i;
+export function looksLikeCountry(s) {
+  const t = String(s || '').trim();
+  return !!t && !/\d|@/.test(t) && !LABEL.test(t) && /^[\p{L} .,'()&-]+$/u.test(t);
+}
+/** The country to keep for an address. A country name stays; a box holding anything else (a phone, a tax ID) becomes United States when the state or ZIP is American, otherwise blank. */
+export function cleanCountry(a) {
+  const c = String((a && a.country) || '').replace(/[\u200b-\u200f\ufeff]/g, '').trim();
+  const us = !!(a && (stateCode(a.state || '') || /^\d{5}(-?\d{4})?$/.test(String(a.zip || '').trim())));
+  if (US_NAME.test(c)) return 'United States';
+  if (looksLikeCountry(c)) return c; // a real country name stays: Germany and France have 5-digit postcodes too
+  return us ? 'United States' : '';
+}
+/** A phone number held in the country box (older saved quotes), without its label, or ''. */
+export function phoneInCountry(a) {
+  const c = String((a && a.country) || '').trim();
+  if (looksLikeCountry(c) || US_NAME.test(c)) return '';
+  const m = /^\W*(?:Phone|Tel|Telephone|Ph|Mobile|Cell)\b[^:\d+]*:?\s*(.+)$/i.exec(c);
+  if (m) return m[1].trim();
+  return /^[+()\d][\d\s().+-]{6,}$/.test(c) ? c : '';
+}
+
 const MON = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, sept: 9, oct: 10, nov: 11, dec: 12 };
 export function parseDate(s) {
   if (!s) return '';
@@ -68,12 +94,15 @@ function addressBlock(rawLines) {
   // Salesforce can print "Phone: ..." or "Tax ID: ..." under the address (Q-030362). Read them off
   // first, or the country and ZIP below them are never found.
   for (; idx >= 0; idx--) {
-    const m = /^(Phone|Tel|Mobile|Fax|Email|E-mail|Tax ID|EIN|VAT)\b[^:]*:\s*(.*)$/i.exec(lines[idx]);
-    if (!m) break;
-    if (/^(Phone|Tel|Mobile)/i.test(m[1])) out.phone = m[2]; else if (/^(Tax ID|EIN)/i.test(m[1])) out.taxId = m[2];
+    const t = lines[idx].replace(/^[^\p{L}+(\d]+/u, '');
+    const m = /^(Phone|Tel|Telephone|Ph|Mobile|Cell|Fax|Email|E-mail|Tax ID|EIN|VAT)\b[^:\uff1a\d+(]*[:\uff1a]?\s*(.*)$/i.exec(t);
+    const bare = !m && /^[+(]?\d[\d\s().+-]{6,}(\s*(x|ext\.?)\s*\d+)?$/i.test(t) && !parseCityLine(t) && !/^\d{5}(-?\d{4})?$/.test(t);
+    if (!m && !bare) break;
+    if (bare) { out.phone = out.phone || t; continue; }
+    if (/^(Phone|Tel|Ph|Mobile|Cell)/i.test(m[1])) out.phone = m[2]; else if (/^(Tax ID|EIN)/i.test(m[1])) out.taxId = m[2];
   }
-  if (idx >= 0 && /^(United States|USA|US|United States of America)$/i.test(lines[idx])) { out.country = 'United States'; idx--; }
-  else if (idx >= 0 && !parseCityLine(lines[idx])) { out.country = lines[idx]; idx--; }
+  if (idx >= 0 && US_NAME.test(lines[idx])) { out.country = 'United States'; idx--; }
+  else if (idx >= 0 && !parseCityLine(lines[idx]) && looksLikeCountry(lines[idx])) { out.country = lines[idx]; idx--; }
   if (idx >= 0) {
     let c = parseCityLine(lines[idx]);
     // The ZIP printed on its own line under "City, State".
@@ -81,6 +110,7 @@ function addressBlock(rawLines) {
     if (c) { Object.assign(out, c); idx--; }
   }
   out.body = lines.slice(0, idx + 1); // name lines + street lines
+  out.country = cleanCountry(out); // a US state or ZIP means United States, whatever else was printed
   return out;
 }
 

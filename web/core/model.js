@@ -1,6 +1,6 @@
 // The quote record. Salesforce uploads and manual entry both produce this
 // shape, and every output (Word, Excel, emails, filing) reads only from it.
-import { normalizeDelivery, normalizePayment, parseCityLine } from './salesforce.js';
+import { normalizeDelivery, normalizePayment, parseCityLine, cleanCountry, phoneInCountry } from './salesforce.js';
 import { DEFAULT_RATES, longDate, productName } from './pricing.js';
 
 export function todayISO(d = new Date()) {
@@ -203,6 +203,24 @@ export function defaultRequestFolder(q) {
   const total = (q.lines || []).filter((l) => l.part === m.part).reduce((s, l) => s + Number(l.qty || 0), 0);
   const more = (q.lines || []).filter((l) => l.part).length > 1 ? ' and more' : '';
   return `${ref} ${productName(m.part) || m.part} ${total} ${total === 1 ? 'unit' : 'units'}${more}`.replace(/[\\/:*?"<>|#%]/g, '-');
+}
+
+/**
+ * Quotes read before 1 Dec 2026 could hold the Salesforce "Phone: ..." line as the country, which
+ * blocked them as foreign. Put the phone back in its box and the country right: a US state or ZIP
+ * means United States. Returns true when anything changed.
+ */
+export function healAddresses(q) {
+  let changed = false;
+  for (const k of ['shipTo', 'billTo']) {
+    const a = q && q[k];
+    if (!a) continue;
+    const phone = phoneInCountry(a);
+    if (phone && !String(a.phone || '').trim()) { a.phone = phone; changed = true; }
+    const c = cleanCountry(a);
+    if (c !== (a.country || '')) { a.country = c; changed = true; }
+  }
+  return changed;
 }
 
 export function addressLines(a, { includeCompany = true } = {}) {

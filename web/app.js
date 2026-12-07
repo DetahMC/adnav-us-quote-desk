@@ -6,7 +6,7 @@ import { calculate, loadPriceList, allParts, nearParts, normalizePart, productNa
 import { parseSalesforceItems, US_STATES } from './core/salesforce.js';
 import { parseTypedAddress, buildingStyleNumber } from './core/address-typed.js';
 import { looksGarbled, ocrLinesToItems } from './core/ocr-items.js';
-import { newQuote, fromSalesforce, fromEmail, deriveNames, partyName, customerName, todayISO, stateName, quoteRef, destination } from './core/model.js';
+import { newQuote, fromSalesforce, fromEmail, deriveNames, healAddresses, partyName, customerName, todayISO, stateName, quoteRef, destination } from './core/model.js';
 import { parseRequestEmail } from './core/intake.js';
 import { zipStates, zipStateMismatch, zipStatesText } from './core/zipstate.js';
 import { evaluate, contentHash, DEAL_TYPES, dealEvidence, REVIEW_TO, DELIVERY, isDestinationTerm, COST_OF_MONEY_BY } from './core/rules.js';
@@ -727,6 +727,7 @@ async function openQuote(q, step) {
   if (Q.billSame !== false && !sameBilling(Q)) Q.billSame = false; // before 3 Dec contact and address had separate switches
   Q.contactSame = Q.billSame !== false;
   moveEarlierPrices(Q);
+  healAddresses(Q); // older quotes: a phone read as the ship-to country
   STEP = STEPS.some((s) => s.id === step) ? step : (Q.step || 'customer');
   sync();
   {
