@@ -373,6 +373,9 @@ test('Their emails from the Customer step go in 03 and with the review email (Fi
   assert.ok(Object.keys(z.files).some((k) => /03 Customer Request[^/]*\/RE- RFQ 4471\.msg$/.test(k)));
   assert.ok(out.filing.files.some(([f, n]) => f.startsWith('03') && n === 'RE- RFQ 4471.msg'));
   assert.ok(emlAttachments(out.emlFiles[0].bytes).attachments['RE- RFQ 4471.msg'], 'attached to the review email');
+  const fwd = await buildPackage(q, env, { customerDocs: [{ name: 'Fwd- RFQ.eml', bytes: new TextEncoder().encode('Subject: x\r\n\r\nhi'), mime: 'message/rfc822' }] });
+  assert.doesNotMatch(new TextDecoder().decode(fwd.emlFiles[0].bytes), /Content-Type: message\/rfc822; name=/, 'a .eml goes as a plain file, never a base64 message/rfc822 part');
+  assert.ok(emlAttachments(fwd.emlFiles[0].bytes).attachments['Fwd- RFQ.eml'], 'the .eml is attached');
   const start = await z.file('START HERE.html').async('string');
   assert.match(start, /The customer's email is already attached/);
   const app = read('web/app.js').toString();
