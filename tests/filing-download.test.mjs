@@ -48,6 +48,9 @@ for (const dealType of ['commercial', 'defense']) {
         const prefix = where === 'newCustomer' ? `${n.cust}/${n.div}/${n.req}/` : `${n.div}/${n.req}/`;
         assert.equal(out.dragTop, where === 'newCustomer' ? n.cust : n.div);
         for (const f of NUMBERED_FOLDERS) assert.ok(keys.includes(`${prefix}${f}/`), `missing ${prefix}${f}/ in\n${keys.join('\n')}`);
+        // SharePoint's drag-and-drop upload skips empty folders: every numbered folder holds at least one file.
+        for (const f of NUMBERED_FOLDERS) assert.ok(keys.some((k) => k.startsWith(`${prefix}${f}/`) && !k.endsWith('/')), `${f} is empty, so SharePoint would skip it`);
+        for (const k of keys.filter((k) => k.endsWith('/What goes here.txt'))) assert.equal(keys.filter((x) => x.startsWith(k.slice(0, k.lastIndexOf('/') + 1)) && !x.endsWith('/')).length, 1, 'the note only where nothing else is');
         assert.ok(keys.includes(`${prefix}${req06}/${out.names.quoteDocx}`), keys.join('\n'));
         assert.ok(keys.every((k) => k.startsWith(prefix) || prefix.startsWith(k)), keys.join('\n'));
         // The full package (All files) uses the same names.
