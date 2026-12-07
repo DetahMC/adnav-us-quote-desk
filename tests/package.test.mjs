@@ -363,14 +363,24 @@ test('[Filing step 3] the division folder never repeats the customer folder', as
   assert.deepEqual([l.customerFolder, l.division], ['Leidos', 'Leidos Long Beach']);
 });
 
-test('Emails kept for the record go in 09 Correspondence, not the review email (feedback item 10)', async () => {
+test('Their emails from the Customer step go in 03 and with the review email (Filing Guide v2 steps 4 and 8; Sean 7 Dec 2026)', async () => {
   const q = base();
-  const mail = { name: 'Call notes from Dom.eml', bytes: new TextEncoder().encode('Subject: notes\r\n\r\nhello'), mime: 'message/rfc822' };
-  const out = await buildPackage(q, env, { correspondence: [mail] });
+  const none = await buildPackage(q, env, {});
+  assert.match(await (await JSZip.loadAsync(none.zipBytes)).file('START HERE.html').async('string'), /Attach the customer's original email/);
+  const mail = { name: 'RE- RFQ 4471.msg', bytes: new Uint8Array([1, 2, 3]), mime: 'application/vnd.ms-outlook' };
+  const out = await buildPackage(q, env, { customerDocs: [mail] });
   const z = await JSZip.loadAsync(out.zipBytes);
-  assert.ok(Object.keys(z.files).some((k) => /09 Correspondence\/Call notes from Dom\.eml$/.test(k)));
-  assert.ok(out.filing.files.some(([f, n]) => f === '09 Correspondence' && n === 'Call notes from Dom.eml'));
-  assert.ok(!emlAttachments(out.emlFiles[0].bytes).attachments['Call notes from Dom.eml']);
+  assert.ok(Object.keys(z.files).some((k) => /03 Customer Request[^/]*\/RE- RFQ 4471\.msg$/.test(k)));
+  assert.ok(out.filing.files.some(([f, n]) => f.startsWith('03') && n === 'RE- RFQ 4471.msg'));
+  assert.ok(emlAttachments(out.emlFiles[0].bytes).attachments['RE- RFQ 4471.msg'], 'attached to the review email');
+  const fwd = await buildPackage(q, env, { customerDocs: [{ name: 'Fwd- RFQ.eml', bytes: new TextEncoder().encode('Subject: x\r\n\r\nhi'), mime: 'message/rfc822' }] });
+  assert.doesNotMatch(new TextDecoder().decode(fwd.emlFiles[0].bytes), /Content-Type: message\/rfc822; name=/, 'a .eml goes as a plain file, never a base64 message/rfc822 part');
+  assert.ok(emlAttachments(fwd.emlFiles[0].bytes).attachments['Fwd- RFQ.eml'], 'the .eml is attached');
+  const start = await z.file('START HERE.html').async('string');
+  assert.match(start, /The customer's email is already attached/);
+  const app = read('web/app.js').toString();
+  assert.match(app, /Add their emails<input type="file" multiple hidden accept="\.msg,\.eml/);
+  assert.doesNotMatch(app, /Other emails to keep/);
 });
 
 test('Calculator v12 file: every yellow cell from the Desk, special price final, fee set by named', async () => {

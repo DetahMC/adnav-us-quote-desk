@@ -216,7 +216,7 @@ export function filingInstructions(q, ev, names, version, extra) {
 /** The terms check request as an Outlook draft, with the customer's documents attached. */
 export function termsCheckEml(q, attachments = {}, ctx = {}) {
   const e = termsCheckEmail(q, { ...ctx, customerDocs: attachments.customerDocs || [] });
-  return buildEml({ ...e, attachments: (attachments.customerDocs || []).map((d) => ({ name: d.name, bytes: d.bytes, mime: d.mime || 'application/octet-stream' })) });
+  return buildEml({ ...e, attachments: (attachments.customerDocs || []).map((d) => ({ name: d.name, bytes: d.bytes, mime: !d.mime || /^message\//i.test(d.mime) ? 'application/octet-stream' : d.mime })) });
 }
 
 const paymentLabel = (t) => (/^Net \d+/.test(t || '') ? t : 'prepayment');
@@ -245,12 +245,12 @@ ${ev.ready ? `<p class="ok">Nothing left on the "Still to finish" list. This pac
 <ol>${filing.steps.map((s) => `<li>${escH(s)}</li>`).join('')}</ol>
 <table><tr><th>Folder</th><th>File</th><th>What it is</th></tr>${filing.files.map(([f, n, w]) => `<tr><td>${escH(f)}</td><td>${escH(n)}</td><td>${escH(w)}</td></tr>`).join('')}</table>
 <h2>3. Send it to BD Operations for review</h2>
-<p>Open <code>Emails/${escH(emails[0])}</code>. It opens in Outlook as a new message to ${REVIEW_TO} with the package attached. <b>Attach the customer's original email</b> (the Desk cannot), check it and press Send. Nothing goes to the customer until BD Operations replies in writing that it is approved. If there is no answer within an hour, call.</p>
+<p>Open <code>Emails/${escH(emails[0])}</code>. It opens in Outlook as a new message to ${REVIEW_TO} with the package attached. ${filing.files.some(([f, n]) => f.startsWith('03') && /\.(eml|msg)$|^Customer email /i.test(n)) ? "The customer's email is already attached. Check it" : "<b>Attach the customer's original email</b> (add it on the Customer step and the Desk attaches it), check it"} and press Send. Nothing goes to the customer until BD Operations replies in writing that it is approved. If there is no answer within an hour, call.</p>
 ${emails.slice(1).filter((e) => !/customer/i.test(e)).map((e) => `<p>Also send <code>Emails/${escH(e)}</code>.</p>`).join('')}
 <h2>4. After approval, the same day</h2>
 <ol><li>Save the approval email in 07 and fill in the Gate 4 record.</li><li>Save the approved Word ${noun} as a PDF (File &gt; Save as &gt; PDF).${est ? ' A budgetary estimate goes without the bank letter.' : ' The bank letter is already in it as Attachment A.'}</li><li>Send the PDF${est ? '' : ' and the bank letter'} to the customer in your own email. A draft is in <code>Emails/${escH(emails.find((e) => /customer/i.test(e)) || '')}</code> if you want it.</li><li>Save the PDF, every attachment and the sent email in 07 Gate 4 Record and Submission. Not filed is a violation of the policy.</li></ol>
 <h2>5. Update Salesforce by hand, the same day</h2>
-<ol><li>Each line: set the quantity, and the unit price to the unit price on the ${noun}. If Salesforce applies a quantity price break, raise its price to the ${noun}'s unit price.</li><li>Shipping: add it as a line at ${q.deliveryTerm === 'FCA' ? '$0 (FCA, no shipping line)' : money(c.shippingQuoted)}.</li><li>Sales or use tax: add it as a line at ${money(c.tax)}.</li><li>Total: the Salesforce quote and the opportunity must both read ${money(c.total)}.</li><li>Reference: the Salesforce quote number is the Reference on the ${noun}${q.sfQuote ? ` (${escH(q.sfQuote)})` : ': create one and reissue with it'}.</li><li>If the ${noun} is revised and sent again, update Salesforce again.</li></ol>
+<ol><li>Each line: set the quantity, and the unit price to the unit price on the ${noun}. If Salesforce applies a quantity price break, raise its price to the ${noun}'s unit price.</li><li>Shipping: add it as a line at ${q.deliveryTerm === 'FCA' ? '$0 (FCA, no shipping line)' : money(c.shippingQuoted)}.</li><li>Sales or use tax: leave it out of Salesforce.</li><li>Total: the Salesforce quote and the opportunity must both read ${money(Math.round((c.total - (c.tax || 0)) * 100) / 100)} (the total without tax).</li><li>Reference: the Salesforce quote number is the Reference on the ${noun}${q.sfQuote ? ` (${escH(q.sfQuote)})` : ': create one and reissue with it'}.</li><li>If the ${noun} is revised and sent again, update Salesforce again.</li></ol>
 <h2>Approvals this ${noun} needs</h2><ul>${ev.approvals.map((a) => `<li>${escH(a.what)}: ${escH(a.who)}</li>`).join('')}</ul>${(ev.checks || []).length ? `<p>BD Operations also gets or confirms:</p><ul>${ev.checks.map((a) => `<li>${escH(a.what)}: ${escH(a.who)}</li>`).join('')}</ul>` : ''}
 </body></html>`;
 }
@@ -318,7 +318,10 @@ export async function buildPackage(q, env, attachments = {}) {
   const rv = reviewEmail(q, ev, { ...ctx, scenarios });
   const reviewAtt = [att(names.quoteDocx, quoteDocx, MIME.docx), att(names.calc, calcXlsx, MIME.xlsx)];
   if (quotePdf) reviewAtt.push(att(names.quotePdf, quotePdf, MIME.pdf));
-  for (const d of attachments.customerDocs || []) reviewAtt.push(att(d.name, d.bytes, d.mime || 'application/octet-stream'));
+  // A message/rfc822 part may not be base64-encoded (RFC 2046 5.2.1), so a forwarded .eml goes as a plain file:
+  // Outlook still opens it as an email from its name.
+  const custMime = (d) => (!d.mime || /^message\//i.test(d.mime) ? 'application/octet-stream' : d.mime);
+  for (const d of attachments.customerDocs || []) reviewAtt.push(att(d.name, d.bytes, custMime(d)));
   emails.push({ file: `1 Review request to ${REVIEW_TO} - ${sfShort}.eml`, ...rv, attachments: reviewAtt });
   // A budgetary estimate carries no bank letter (Policy v2 section 9, Filing Guide v2 step 9).
   const bankLetter = est ? null : env.bankLetter;
