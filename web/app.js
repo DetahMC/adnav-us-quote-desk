@@ -12,7 +12,7 @@ import { zipStates, zipStateMismatch, zipStatesText } from './core/zipstate.js';
 import { evaluate, contentHash, DEAL_TYPES, dealEvidence, REVIEW_TO, DELIVERY, isDestinationTerm, COST_OF_MONEY_BY } from './core/rules.js';
 import { scanText, scanFileName } from './core/evidence.js';
 import { msgText } from './core/msg.js';
-import { buildPackage, sharepointPath, approvalKey, isApproved, safe, NUMBERED_FOLDERS, filingWhere, filedHash, versionNo, folderNames as folderNamesOf, pathCheck, SHAREPOINT_HOME } from './core/package.js';
+import { buildPackage, sharepointPath, approvalKey, isApproved, safe, NUMBERED_FOLDERS, filingWhere, filedHash, versionNo, folderNames as folderNamesOf, pathCheck, SHAREPOINT_HOME, FOLDER_USE } from './core/package.js';
 window.NUMBERED_FOLDERS = NUMBERED_FOLDERS;
 import { loadPackaging, packOrder, quotePacking, boxesText, setPackagingOverrides, packagingInfo, guideGroupFor } from './core/packaging.js';
 import { deriveTax, collects } from './core/tax.js';
@@ -1638,13 +1638,6 @@ function docsHtml() {
     ${files.length ? `<ul class="files">${files.map(row).join('')}</ul>` : ''}<p class="small muted">Their emails from Outlook (.msg or .eml), the RFQ, drawings or their terms. Filed in folder 03, checked for terms and defense wording, and attached to the review email.</p>
     <div class="row-btns"><label class="btn">${ICON.mail} Add their emails<input type="file" multiple hidden accept=".msg,.eml,.pdf,.txt,.htm,.html" data-action="add-mail"></label><label class="btn">${ICON.plus} Add documents<input type="file" multiple hidden data-action="add-docs"></label></div></div>`;
 }
-// What goes in each numbered folder (Pricing and Bid Policy section 20).
-const FOLDER_USE = {
-  '01': 'Gate 1 summary', '02': 'Screening and chance of winning', '03': 'Everything the customer sent',
-  '04': 'Opportunity overview and the decision to bid', '05': 'Compliance matrix and the terms check',
-  '06': 'Working drafts: the quotation or estimate and the price calculator', '07': 'Gate 4 sign-off and copies of everything sent',
-  '08': 'The purchase order after award', '09': 'Other emails and notes',
-};
 async function renderFilingSteps() {
   const el = $('#filing-steps'); if (!el) return;
   try {

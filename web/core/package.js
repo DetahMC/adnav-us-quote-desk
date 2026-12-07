@@ -21,6 +21,17 @@ export const NUMBERED_FOLDERS = [
   '08 Purchase Order and Terms Review',
   '09 Correspondence',
 ];
+// What goes in each numbered folder (Pricing and Bid Policy section 20).
+export const FOLDER_USE = {
+  '01': 'Gate 1 summary', '02': 'Screening and chance of winning', '03': 'Everything the customer sent',
+  '04': 'Opportunity overview and the decision to bid', '05': 'Compliance matrix and the terms check',
+  '06': 'Working drafts: the quotation or estimate and the price calculator', '07': 'Gate 4 sign-off and copies of everything sent',
+  '08': 'The purchase order after award', '09': 'Other emails and notes',
+};
+// SharePoint's drag-and-drop upload skips empty folders (Sean, 7 Dec 2026: only the numbered folders with files
+// arrived). Every numbered folder that would be empty gets this short note, so all nine always arrive.
+export const FOLDER_NOTE = 'What goes here.txt';
+const folderNote = (name) => `${name}\r\n\r\nWhat goes here: ${FOLDER_USE[name.slice(0, 2)]}.\r\nThis note keeps the folder in place when it is uploaded to SharePoint. Leave it here.\r\n`;
 export const SHAREPOINT_HOME = 'https://adnavcorp.sharepoint.us/sites/USBDOperations';
 
 const MIME = {
@@ -355,6 +366,7 @@ export async function buildPackage(q, env, attachments = {}) {
     if (bankLetter) f['07'].file(names.bank07, bankLetter);
   }
   if ((ev.termsCheck || []).length) f['05'].file(names.terms, termsCheckEml(q, attachments, ctx));
+  for (const n of NUMBERED_FOLDERS) if (!root.file(new RegExp('^' + n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '/')).length) f[n.slice(0, 2)].file(FOLDER_NOTE, folderNote(n));
   };
   fillRequest(z.folder(custF).folder(divF).folder(reqF));
   const where = filingWhere(q);

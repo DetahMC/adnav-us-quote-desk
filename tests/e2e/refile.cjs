@@ -49,6 +49,8 @@ const { chromium } = require('playwright'); const settleTax = require('./tax-hel
     const shown = tree.slice(1); const start = v === 'newCustomer' ? 0 : 1; const prefix = shown.slice(start).join('/') + '/';
     if (!entries.every((e) => e.startsWith(prefix) || prefix.startsWith(e))) errors.push(`${label}: download is not ${prefix}`);
     if (entries.filter((e) => /^[^/]+\/$/.test(e.slice(prefix.length)) && /^\d\d /.test(e.slice(prefix.length))).length !== 9) errors.push(`${label}: not nine numbered folders under ${prefix}`);
+    const empty = entries.filter((e) => /^\d\d [^/]+\/$/.test(e.slice(prefix.length)) && !entries.some((x) => x.startsWith(e) && !x.endsWith('/')));
+    if (empty.length) errors.push(`${label}: empty folders SharePoint would skip: ${empty.join(', ')}`);
   }
   console.log('\nERRORS', errors); await b.close(); process.exit(errors.length ? 1 : 0);
 })();
