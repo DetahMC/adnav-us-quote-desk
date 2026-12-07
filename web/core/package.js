@@ -216,7 +216,7 @@ export function filingInstructions(q, ev, names, version, extra) {
 /** The terms check request as an Outlook draft, with the customer's documents attached. */
 export function termsCheckEml(q, attachments = {}, ctx = {}) {
   const e = termsCheckEmail(q, { ...ctx, customerDocs: attachments.customerDocs || [] });
-  return buildEml({ ...e, attachments: (attachments.customerDocs || []).map((d) => ({ name: d.name, bytes: d.bytes, mime: d.mime || 'application/octet-stream' })) });
+  return buildEml({ ...e, attachments: (attachments.customerDocs || []).map((d) => ({ name: d.name, bytes: d.bytes, mime: !d.mime || /^message\//i.test(d.mime) ? 'application/octet-stream' : d.mime })) });
 }
 
 const paymentLabel = (t) => (/^Net \d+/.test(t || '') ? t : 'prepayment');
@@ -318,7 +318,10 @@ export async function buildPackage(q, env, attachments = {}) {
   const rv = reviewEmail(q, ev, { ...ctx, scenarios });
   const reviewAtt = [att(names.quoteDocx, quoteDocx, MIME.docx), att(names.calc, calcXlsx, MIME.xlsx)];
   if (quotePdf) reviewAtt.push(att(names.quotePdf, quotePdf, MIME.pdf));
-  for (const d of attachments.customerDocs || []) reviewAtt.push(att(d.name, d.bytes, d.mime || 'application/octet-stream'));
+  // A message/rfc822 part may not be base64-encoded (RFC 2046 5.2.1), so a forwarded .eml goes as a plain file:
+  // Outlook still opens it as an email from its name.
+  const custMime = (d) => (!d.mime || /^message\//i.test(d.mime) ? 'application/octet-stream' : d.mime);
+  for (const d of attachments.customerDocs || []) reviewAtt.push(att(d.name, d.bytes, custMime(d)));
   emails.push({ file: `1 Review request to ${REVIEW_TO} - ${sfShort}.eml`, ...rv, attachments: reviewAtt });
   // A budgetary estimate carries no bank letter (Policy v2 section 9, Filing Guide v2 step 9).
   const bankLetter = est ? null : env.bankLetter;
