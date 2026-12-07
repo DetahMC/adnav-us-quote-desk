@@ -11,6 +11,7 @@ import { parseRequestEmail } from './core/intake.js';
 import { zipStates, zipStateMismatch, zipStatesText } from './core/zipstate.js';
 import { evaluate, contentHash, DEAL_TYPES, dealEvidence, REVIEW_TO, DELIVERY, isDestinationTerm, COST_OF_MONEY_BY } from './core/rules.js';
 import { scanText, scanFileName } from './core/evidence.js';
+import { msgText } from './core/msg.js';
 import { buildPackage, sharepointPath, approvalKey, isApproved, safe, NUMBERED_FOLDERS, filingWhere, filedHash, versionNo, folderNames as folderNamesOf, pathCheck, SHAREPOINT_HOME } from './core/package.js';
 window.NUMBERED_FOLDERS = NUMBERED_FOLDERS;
 import { loadPackaging, packOrder, quotePacking, boxesText, setPackagingOverrides, packagingInfo, guideGroupFor } from './core/packaging.js';
@@ -1561,7 +1562,7 @@ function stepApproval(ev) {
         <div class="grid">${field('customerFolder', 'Customer folder', { cls: 'c6', hint: 'Legal name as on their POs' })}${field('requestFolder', 'Request folder', { cls: 'c6', hint: 'Request number and title' })}</div>
         <div id="filing-steps"><div class="loading-line"><span class="spinner sm"></span> Preparing…</div></div></details>`;
     },
-    review: () => `<p>Download the review email, attach the customer's original email, and send it.</p>
+    review: () => `<p>${hasCustomerEmail() ? "Download the review email and send it. The customer's email is already attached." : "Download the review email, attach the customer's original email, and send it. To have it attached for you, add their email on the Customer step."}</p>
       <div class="row-btns"><button class="btn primary" data-action="dl" data-what="review">${ICON.mail} Download the review email</button></div>
       ${Q.submittedHash && Q.submittedHash !== h ? note('warn', `The ${noun()} changed after you sent it for review. Send this version instead.`) : ''}`,
     approvals: () => `${Q.terms && Q.terms !== 'standard' ? note('warn', '<b>Not our standard terms.</b> BD Operations must approve this quotation before it goes to the customer, without exception.') : ''}${stale ? note('warn', `${stale} earlier approval${stale > 1 ? 's were' : ' was'} for a version that has since changed, so ${stale > 1 ? 'they no longer count' : 'it no longer counts'}.`) : ''}
@@ -1577,15 +1578,19 @@ function stepApproval(ev) {
   };
   return taskList(ev, 'approval', bodies);
 }
-// One place for everything from the customer: their documents (filed in 03, checked for terms and
-// defense wording, attached to the review email) and any other emails worth keeping (filed in 09).
+// One place for everything from the customer (Filing Guide v2 step 4: all of it goes in 03). Their emails
+// (Sean, 7 Dec 2026) get their own upload button: like their documents they are filed in 03, checked for terms
+// and defense wording, and attached to the review email, which Filing Guide v2 step 8 requires.
+const isMailKey = (k) => k.startsWith('mail:') || /^doc:.*:email$/.test(k);
+const hasCustomerEmail = () => Object.entries(FILES).some(([k, f]) => isMailKey(k) || /\.(eml|msg)$/i.test(f.name || ''));
 function docsHtml() {
-  const docs = Object.entries(FILES).filter(([k]) => k.startsWith('doc:'));
-  const mails = Object.entries(FILES).filter(([k]) => k.startsWith('mail:'));
-  const row = ([k, f], checked) => `<li>${ICON.file}<span class="grow">${esc(f.name)}${checked ? (((Q.evidence || {})[k] || []).some((e) => e.kind === 'unread') ? ' <span class="pill warn">Could not be read: check it yourself</span>' : (Q.evidence || {})[k] ? ' <span class="pill ok">Checked</span>' : '') : ' <span class="muted small">09 Correspondence</span>'}</span><button class="btn link small danger" data-action="del-doc" data-k="${esc(k)}">Remove</button></li>`;
-  return `<div class="docs-box"><div class="sub-head">Their documents <span class="opt">optional</span></div>
-    ${docs.length || mails.length ? `<ul class="files">${docs.map((d) => row(d, true)).join('')}${mails.map((d) => row(d, false)).join('')}</ul>` : '<p class="small muted">The RFQ, drawings, their terms or their emails. Filed in folder 03, checked for terms and defense wording, and attached to the review email.</p>'}
-    <div class="row-btns"><label class="btn">${ICON.plus} Add documents<input type="file" multiple hidden data-action="add-docs"></label><label class="btn link small">Other emails to keep (filed in 09)<input type="file" multiple hidden accept=".msg,.eml,.pdf,.txt,.htm,.html" data-action="add-mail"></label></div></div>`;
+  const all = Object.entries(FILES).filter(([k]) => k.startsWith('doc:') || k.startsWith('mail:'));
+  const files = [...all.filter(([k]) => isMailKey(k)), ...all.filter(([k]) => !isMailKey(k))];
+  const pill = (k) => (((Q.evidence || {})[k] || []).some((e) => e.kind === 'unread') ? ' <span class="pill warn">Could not be read: check it yourself</span>' : (Q.evidence || {})[k] ? ' <span class="pill ok">Checked</span>' : '');
+  const row = ([k, f]) => `<li>${isMailKey(k) || /\.(eml|msg)$/i.test(f.name) ? ICON.mail : ICON.file}<span class="grow">${esc(f.name)}${pill(k)}</span><button class="btn link small danger" data-action="del-doc" data-k="${esc(k)}">Remove</button></li>`;
+  return `<div class="docs-box"><div class="sub-head">Their emails and documents <span class="opt">optional</span></div>
+    ${files.length ? `<ul class="files">${files.map(row).join('')}</ul>` : ''}<p class="small muted">Their emails from Outlook (.msg or .eml), the RFQ, drawings or their terms. Filed in folder 03, checked for terms and defense wording, and attached to the review email.</p>
+    <div class="row-btns"><label class="btn">${ICON.mail} Add their emails<input type="file" multiple hidden accept=".msg,.eml,.pdf,.txt,.htm,.html" data-action="add-mail"></label><label class="btn">${ICON.plus} Add documents<input type="file" multiple hidden data-action="add-docs"></label></div></div>`;
 }
 // What goes in each numbered folder (Pricing and Bid Policy section 20).
 const FOLDER_USE = {
@@ -1605,7 +1610,7 @@ async function renderFilingSteps() {
       if (k === '07') return 'BD Operations approval recorded here';
       if (k === '08') return 'Empty until they send the purchase order';
       if (k === '05' && !byFolder['05']) return 'Empty: no customer terms to check';
-      if (k === '09' && !byFolder['09']) return 'Empty for now: other emails worth keeping go in on the Customer step';
+      if (k === '09' && !byFolder['09']) return 'Empty for now: their emails go in 03 (add them on the Customer step)';
       return '';
     };
     const parts = fs.path.split(' > ');
@@ -2035,16 +2040,14 @@ function recordApproval(key) {
   save(); rerenderStep();
   if (isApproved(Q, evaluate(Q), contentHash(Q))) toast('All approvals recorded. Continue to Send.');
 }
-async function addMails(list) {
-  for (const f of list) { const k = 'mail:' + Date.now() + ':' + f.name; FILES[k] = { name: f.name, bytes: new Uint8Array(await f.arrayBuffer()), mime: f.type || 'application/octet-stream' }; await store.putFile(Q.id, k, FILES[k]); }
-  save(); rerenderStep();
-}
-async function addDocs(list) {
+const addMails = (list) => addDocs(list, 'mail:');
+async function addDocs(list, prefix = 'doc:') {
   for (const f of list) {
-    const k = 'doc:' + Date.now() + ':' + f.name; FILES[k] = { name: f.name, bytes: new Uint8Array(await f.arrayBuffer()), mime: f.type || 'application/octet-stream' }; await store.putFile(Q.id, k, FILES[k]);
+    const k = prefix + Date.now() + ':' + f.name; FILES[k] = { name: f.name, bytes: new Uint8Array(await f.arrayBuffer()), mime: f.type || (/\.eml$/i.test(f.name) ? 'message/rfc822' : /\.msg$/i.test(f.name) ? 'application/vnd.ms-outlook' : 'application/octet-stream') }; await store.putFile(Q.id, k, FILES[k]);
     // Read what the document says, so the answers that depend on it show the wording.
     let found = scanFileName(f.name);
-    try { const pages = await docText(FILES[k]); if (pages) found = [...found, ...scanText(pages, f.name)]; } catch { found.push({ kind: 'unread', hard: false, label: 'Could not be read', found: f.name, snippet: { before: '', match: f.name, after: '' }, where: 'Read it yourself before answering the questions' }); }
+    const unread = { kind: 'unread', hard: false, label: 'Could not be read', found: f.name, snippet: { before: '', match: f.name, after: '' }, where: 'Read it yourself before answering the questions' };
+    try { const pages = await docText(FILES[k]); if (pages) found = [...found, ...scanText(pages, f.name)]; else if (/\.msg$/i.test(f.name)) found.push(unread); } catch { found.push(unread); }
     (Q.evidence ||= {})[k] = found;
   }
   save(); rerenderStep();
@@ -2053,6 +2056,7 @@ async function addDocs(list) {
 async function docText(file) {
   const n = file.name.toLowerCase();
   if (/\.(txt|eml|csv|md|htm|html)$/.test(n)) return new TextDecoder().decode(file.bytes);
+  if (/\.msg$/.test(n)) return msgText(file.bytes);
   if (/\.pdf$/.test(n) && window.pdfjsLib) {
     const doc = await window.pdfjsLib.getDocument({ data: file.bytes.slice() }).promise; const items = [];
     for (let p = 1; p <= doc.numPages; p++) { const tc = await (await doc.getPage(p)).getTextContent(); for (const it of tc.items) items.push({ page: p, x: it.transform[4], y: it.transform[5], str: it.str }); }
@@ -2077,7 +2081,7 @@ async function build() {
   const h = contentHash(Q) + ':' + JSON.stringify(Q.approvals || []) + JSON.stringify(Q.filing || {}) + JSON.stringify(Q.filed || {}) + ((Q.done || {}).folders || '') + ':' + Object.keys(FILES).join(',');
   if (BUILD.hash === h && (BUILD.out || BUILD.job)) return BUILD.out || BUILD.job;
   const env = { JSZip: window.JSZip, DOMParser, XMLSerializer, bidTemplate: TEMPLATES.bid, estimateTemplate: TEMPLATES.estimate, calcTemplate: TEMPLATES.calc, bankLetter: TEMPLATES.bank, directory: CFG.directory || {}, toPdf: SERVER.pdf ? serverPdf : null };
-  const attachments = { salesforcePdf: FILES.salesforce || null, customerDocs: Object.entries(FILES).filter(([k]) => k.startsWith('doc:')).map(([, f]) => f), correspondence: Object.entries(FILES).filter(([k]) => k.startsWith('mail:')).map(([, f]) => f) };
+  const attachments = { salesforcePdf: FILES.salesforce || null, customerDocs: Object.entries(FILES).filter(([k]) => k.startsWith('doc:') || k.startsWith('mail:')).map(([, f]) => f) };
   BUILD.hash = h; BUILD.out = null;
   const job = buildPackage(clone(Q), env, attachments).then((out) => { if (out.leftovers.length) console.warn('Template text not resolved:', out.leftovers); if (BUILD.hash === h) BUILD.out = out; return out; });
   BUILD.job = job; job.catch(() => { if (BUILD.job === job) { BUILD.hash = null; BUILD.job = null; } });
