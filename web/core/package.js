@@ -31,6 +31,11 @@ const MIME = {
 };
 export const safe = (s) => String(s || '').replace(/[\\/:*?"<>|#%~&{}]+/g, '-').replace(/\s+/g, ' ').trim().replace(/\.+$/, '');
 const tag = (s) => safe(s).replace(/[\s-]+/g, '');
+// The quote's version as the salesperson's screen worked it out. buildPackage fills in names and drops answers
+// that don't apply (a Commercial deal has no flowdowns), which changes the hash of its working copy; filing
+// answers and filed versions are compared with the hash of the quote itself (7 Dec 2026: a Commercial quote filed
+// on 30 Nov and answered "No" downloaded as a new version, the four 06 files without any folders).
+const hashOf = (q) => q._hash || contentHash(q);
 // Windows can't unzip a path over 260 characters (error 0x80010135), and Explorer then hands
 // SharePoint empty files. Folder and file names are capped so the deepest path stays short.
 export const capName = (s, n = 26) => { const t = safe(s); if (t.length <= n) return t; const cut = t.slice(0, n); return (cut.lastIndexOf(' ') > n * 0.6 ? cut.slice(0, cut.lastIndexOf(' ')) : cut).replace(/[\s,.;:-]+$/, ''); };
@@ -41,7 +46,7 @@ export const folderNames = (q) => {
   // Once filed, the folders exist in SharePoint under the names they were filed with. A new version goes into
   // those same folders, even when the change alters a name (Sean, 4 Dec: 1 unit changed to 2 units).
   const f = q.filed && q.filed.folders;
-  if (f && f.cust && f.req && (filedHash(q) === contentHash(q) || filingWhere(q) === 'revision')) return { ...f };
+  if (f && f.cust && f.req && (filedHash(q) === hashOf(q) || filingWhere(q) === 'revision')) return { ...f };
   // Filing Guide v2 step 2: the customer folder is the customer's full legal name, never shortened (4 Dec 2026).
   // Path length is saved in the request folder, the file names and the ZIP name instead; pathCheck() warns if
   // a path would still be too long for Windows to unzip.
@@ -63,7 +68,7 @@ export const zipNameOf = (q) => `${capName(quoteRef(q), 16)}.zip`;
 export const PATH_WARN = 255; // Windows' limit is 259 characters; the estimate already assumes a long user name
 const DOWNLOADS = 'C:\\Users\\firstname.lastname\\Downloads\\';
 export function pathCheck(q, approved = false) {
-  q = deriveNames({ ...q, shipTo: { ...(q.shipTo || {}) } }); // the same names the download gets
+  q = deriveNames({ ...q, shipTo: { ...(q.shipTo || {}) }, _hash: hashOf(q) }); // the same names the download gets
   const n = folderNames(q);
   const names = fileNames(q);
   // Each numbered folder with the longest name it can hold (a customer file is cut to 32 characters plus its extension).
@@ -74,7 +79,8 @@ export function pathCheck(q, approved = false) {
   const pairs = [['03', doc], ['09', doc], ['06', names.quoteDocx], ['06', names.calc], ['06', names.salesforce], ['07', names.gate4], ['05', names.terms]];
   if (approved) pairs.push(['07', names.pdf07], ['07', names.bank07]);
   const inside = [n.cust, n.div, n.req].join('/').length + Math.max(...pairs.map(([k, f]) => 1 + F[k].length + 1 + f.length));
-  const total = DOWNLOADS.length + zipNameOf(q).replace(/\.zip$/, '').length + 1 + inside;
+  // A second download of the same ZIP is saved as "Q-030370 (1).zip" and unzips into "Q-030370 (1)".
+  const total = DOWNLOADS.length + zipNameOf(q).replace(/\.zip$/, '').length + ' (1)'.length + 1 + inside;
   return { inside, total, long: total > PATH_WARN };
 }
 
@@ -91,7 +97,7 @@ export const docNoun = (q) => (isEstimate(q) ? 'budgetary estimate' : 'quotation
 export const filedHash = (q) => (q.filed && q.filed.hash) || (q.done && q.done.folders) || '';
 export function filingWhere(q) {
   const f = q.filing || {};
-  const h = contentHash(q);
+  const h = hashOf(q);
   const filed = filedHash(q);
   const fresh = !filed || filed === h || f.at === h;
   if (f.where && fresh) return f.where === 'ask' ? '' : f.where;
@@ -273,6 +279,7 @@ export async function buildPackage(q, env, attachments = {}) {
   q = effectiveQuote(deriveNames({ ...q }));
   // A request title the Desk wrote for a quotation is rewritten for an estimate, which is never called a quote.
   if (isEstimate(q) && q.request && q.request === defaultRequestTitle({ ...q, docType: 'quotation' })) q = { ...q, request: defaultRequestTitle(q) };
+  q = { ...q, _hash: version };
   const ev = evaluate(q);
   const names = fileNames(q);
   const { JSZip, DOMParser, XMLSerializer } = env;
