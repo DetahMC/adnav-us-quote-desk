@@ -1644,8 +1644,8 @@ function stepSend(ev) {
     wrap: () => `<p>In Salesforce quote ${esc(Q.sfQuote || 'for this opportunity')}, type in these numbers:</p>
       <table class="sf-nums"><thead><tr><th>Line</th><th class="num">Qty</th><th class="num">Unit price</th></tr></thead><tbody>
       ${ev.calc.lines.filter((l) => l.part).map((l) => sfRow(esc(l.part), l.qty, l.unit, l.sfUnit !== null && l.unit !== null && Math.abs(l.sfUnit - l.unit) > 0.005 ? l.sfUnit : null)).join('')}
-      ${ev.calc.shippingQuoted ? sfRow('Shipping', 1, ev.calc.shippingQuoted) : ''}${ev.calc.tax ? sfRow('Sales tax', 1, ev.calc.tax) : ''}${ev.calc.costOfMoney ? sfRow('Cost of money', 1, ev.calc.costOfMoney) : ''}
-      </tbody><tfoot><tr><td>Total</td><td></td><td class="num">${money(ev.calc.total)}</td></tr></tfoot></table>
+      ${ev.calc.shippingQuoted ? sfRow('Shipping', 1, ev.calc.shippingQuoted) : ''}${ev.calc.costOfMoney ? sfRow('Cost of money', 1, ev.calc.costOfMoney) : ''}
+      </tbody><tfoot><tr><td>Total (no tax)</td><td></td><td class="num">${money(ev.calc.total - (ev.calc.tax || 0))}</td></tr></tfoot></table>
       <label class="check"><input type="checkbox" data-action="issued" ${issuedNow(Q) ? 'checked' : ''}> Salesforce is updated${issuedNow(Q) ? ` (${esc(longDate(Q.issuedAt.slice(0, 10)))})` : ''}</label>`,
   };
   return `${issuedNow(Q) ? note('ok', `<b>All done.</b> Sent, filed and in Salesforce.`) : ''}${taskList(ev, 'send', bodies)}`;
