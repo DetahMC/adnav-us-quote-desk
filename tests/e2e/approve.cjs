@@ -39,7 +39,7 @@ const { chromium } = require('playwright'); const settleTax = require('./tax-hel
   if (!(await page.$('label.choice.on input[data-path="deliveryTerm"]'))) await page.click('label.choice:has(input[data-path="deliveryTerm"][value="CPT"])');
   await page.waitForTimeout(15000); await settleTax(page, errors, { useSuggested: true, rate: '7.75', source: 'CDTFA rate lookup' });
   await page.selectOption('[data-path="paymentTerms"]', 'Net 30'); await page.waitForTimeout(800);
-  await page.fill('[data-path="paymentApprover"]', 'Not yet: ask Finance'); await page.press('[data-path="paymentApprover"]', 'Tab'); await page.waitForTimeout(800);
+  await page.selectOption('[data-path="paymentApprover"]', 'Not yet: ask Finance'); await page.waitForTimeout(800);
   await go('questions'); await page.click('label.choice:has(input[data-action="set-terms"][value="standard"])'); await page.waitForTimeout(300);
   for (const k of ['leadTimeOn']) { const e = await page.$(`[data-action="yn"][data-k="${k}"][data-v="no"]`); if (e) { await e.click(); await page.waitForTimeout(300); } }
   await go('review'); await page.waitForTimeout(4000); if (!/is complete/.test(await txt())) errors.push('quote not complete: ' + (await txt()).slice(0, 400));

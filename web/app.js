@@ -2,7 +2,7 @@
 // All business logic lives in web/core; this file asks only the questions a
 // person can answer, runs the automatic lookups (sales tax, freight,
 // packing) and hands the finished files out.
-import { calculate, loadPriceList, allParts, nearParts, normalizePart, productName, isAccessory, money, longDate, PAYMENT_TERMS, APPROVERS_PRICE, REQUEST_APPROVAL, FEE_SETTERS, FINANCE_APPROVERS, FINANCE_PENDING, pct } from './core/pricing.js';
+import { calculate, loadPriceList, allParts, nearParts, normalizePart, productName, isAccessory, money, longDate, PAYMENT_TERMS, APPROVERS_PRICE, REQUEST_APPROVAL, FEE_SETTERS, FINANCE_APPROVERS, FINANCE_PENDING, FINANCE_ON_ACCOUNT, isPendingName, pct } from './core/pricing.js';
 import { parseSalesforceItems, US_STATES } from './core/salesforce.js';
 import { parseTypedAddress, buildingStyleNumber } from './core/address-typed.js';
 import { looksGarbled, ocrLinesToItems } from './core/ocr-items.js';
@@ -1384,7 +1384,7 @@ function stepDelivery(ev) {
   ${card('Shipping charge', ship, { aside: term !== 'FCA' && Q.shipping.status === 'confirmed' ? `<b class="subtotal">${money(c.shippingQuoted)}</b>` : '' })}
   ${card(est ? 'Payment the estimate assumes' : 'Payment and validity', `<div class="grid">
     ${field('paymentTerms', 'Payment terms', { cls: 'c6', options: PAYMENT_TERMS.map((p) => [p.value, p.label]) })}
-    ${isNet ? field('paymentApprover', 'Who in Finance approved the net terms?', { cls: 'c6', need: !String(Q.paymentApprover || '').trim(), list: 'finance-names', hint: `Not approved yet? Choose "${FINANCE_PENDING}": the review email asks, and the review copy is marked pending approval.` }) + `<datalist id="finance-names">${[...FINANCE_APPROVERS, FINANCE_PENDING].map((a) => `<option value="${esc(a)}">`).join('')}</datalist>` : ''}
+    ${isNet ? field('paymentApprover', 'Net terms approved by', { cls: 'c6', need: !String(Q.paymentApprover || '').trim(), options: financeOptions(), hint: Q.paymentApprover === FINANCE_ON_ACCOUNT ? 'Finance approved these terms for this customer before, and they have bought on them.' : isPendingName(Q.paymentApprover) ? 'The review email asks Finance, and the review copy is marked pending approval.' : '' }) : ''}
     ${!est && isNet && c.paymentDays > 45 ? field('costOfMoneyBy', 'Cost of money charge', { cls: 'c6', options: [['', 'None: not directed'], ...COST_OF_MONEY_BY.map((a) => [a, `Directed by ${a}`])], hint: 'Only when Troy Spier or Mike Cohen direct it (Policy v2 section 10).' }) : ''}
     ${!est && isNet && c.paymentDays > 45 && Q.costOfMoneyBy ? field('costOfMoneyPct', `Rate ${esc(Q.costOfMoneyBy)} gave (% a year)`, { cls: 'c6', type: 'number', step: '0.01', need: !(Number(Q.costOfMoneyPct) > 0) }) : ''}
     ${est ? '' : field('rates.validityDays', 'Prices valid for', { cls: 'c6', options: [[30, '30 days (standard)'], [45, '45 days (needs Leadership approval)'], [60, '60 days (needs Leadership approval)'], [90, '90 days (needs Leadership approval)']] })}
@@ -2069,11 +2069,18 @@ async function savePacking(part) {
   else { setPackagingOverrides(overrides); CFG.packaging = { ...(CFG.packaging || {}), overrides }; }
   save(); rerenderStep(); autoLookups(0);
 }
+// Who approved the net terms (Policy v2 section 10): a Finance name, terms already approved for this customer's account
+// (Sean, 8 Dec 2026), or not yet. A name typed on an older quote stays in the list.
+function financeOptions() {
+  const v = String(Q.paymentApprover || '');
+  const names = [...FINANCE_APPROVERS, ...(v && ![...FINANCE_APPROVERS, FINANCE_ON_ACCOUNT].includes(v) && !isPendingName(v) ? [v] : [])];
+  return [['', 'Choose'], [FINANCE_ON_ACCOUNT, 'Already approved (on their account)'], ...names.map((a) => [a, a]), [isPendingName(v) ? v : FINANCE_PENDING, 'Not yet: ask Finance']];
+}
 // Sean, 8 Dec 2026: the review copy asked for a special price or net terms. When BD Operations' approval comes back, one
 // press makes the final quote. A price the approver changed is typed over first; a cleared price means declined.
 function approvePendingHtml(ev) {
   const items = pendingItems(Q);
-  const fin = Q.paymentApprover && !/^not yet/i.test(Q.paymentApprover) ? Q.paymentApprover : FINANCE_APPROVERS[0];
+  const fin = Q.paymentApprover && !/^not yet/i.test(Q.paymentApprover) && Q.paymentApprover !== FINANCE_ON_ACCOUNT ? Q.paymentApprover : FINANCE_APPROVERS[0];
   const rows = items.map((it) => it.kind === 'price'
     ? `<li><span class="grow">${esc(it.part)} <span class="small muted">(today ${money(it.start)})</span></span><label class="small" for="pp_${it.index}">Approved price</label> <input id="pp_${it.index}" class="sm-num" type="number" step="0.01" data-pend-price="${it.index}" value="${esc(String(it.price))}"></li>`
     : `<li><span class="grow">${esc(it.terms)} payment terms</span><label class="small" for="pp_fin">Approved by</label> <select id="pp_fin" data-pend-fin>${FINANCE_APPROVERS.map((a) => `<option ${a === fin ? 'selected' : ''}>${esc(a)}</option>`).join('')}</select></li>`).join('');

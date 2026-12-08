@@ -37,6 +37,7 @@ const SCEN = {
   'DAP with Beth\'s freight figure': { deliveryTerm: 'DAP', deliveryDoc: 'Acme contract C-12, section 8', shipping: BETH(180) },
   'FOB Destination with Beth\'s freight figure': { deliveryTerm: 'FOBD', deliveryDoc: 'Acme PO 4471', shipping: BETH(195) },
   'Net 30 approved by Finance': { paymentTerms: 'Net 30', paymentApprover: 'Elizabeth Gomez' },
+  'Net 30 already approved on their account': { paymentTerms: 'Net 30', paymentApprover: 'Already approved' },
   'Net 60 with cost of money directed by Troy': { paymentTerms: 'Net 60', paymentApprover: 'Troy Spier', costOfMoneyBy: 'Troy Spier', rates: { ...newQuote().rates, costOfMoneyRate: 0.08 } },
   'Net 60 without cost of money': { paymentTerms: 'Net 60', paymentApprover: 'Troy Spier' },
   'Prepay, tax exempt': { paymentTerms: 'Prepay', taxExempt: 'yes', tax: { status: 'exempt', note: 'Texas resale certificate on file' } },
