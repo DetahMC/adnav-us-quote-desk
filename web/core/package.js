@@ -1,7 +1,7 @@
 // Builds every output for a quote and the ZIP that mirrors SharePoint.
 // Works in the browser and in Node: the caller passes JSZip, DOMParser,
 // XMLSerializer, the two template files and (optionally) a PDF converter.
-import { evaluate, contentHash, effectiveQuote, REVIEW_TO, isEstimate } from './rules.js';
+import { evaluate, contentHash, effectiveQuote, REVIEW_TO, isEstimate, hasPending } from './rules.js';
 import { calculate } from './pricing.js';
 import { quoteRef, deriveNames, defaultRequestTitle } from './model.js';
 import { fillTemplate, documentText } from './docx.js';
@@ -47,6 +47,9 @@ const tag = (s) => safe(s).replace(/[\s-]+/g, '');
 // answers and filed versions are compared with the hash of the quote itself (7 Dec 2026: a Commercial quote filed
 // on 30 Nov and answered "No" downloaded as a new version, the four 06 files without any folders).
 const hashOf = (q) => q._hash || contentHash(q);
+// After the Approved press (Sean, 8 Dec 2026) the final quote is the same request as the review copy that was filed and
+// sent for review: a version stamp of the review copy counts for the final one too.
+export const sameVersion = (q, v) => { if (!v) return false; const h = hashOf(q); return v === h || (!!q.finalized && q.finalized.to === h && q.finalized.from === v); };
 // Windows can't unzip a path over 260 characters (error 0x80010135), and Explorer then hands
 // SharePoint empty files. Folder and file names are capped so the deepest path stays short.
 export const capName = (s, n = 26) => { const t = safe(s); if (t.length <= n) return t; const cut = t.slice(0, n); return (cut.lastIndexOf(' ') > n * 0.6 ? cut.slice(0, cut.lastIndexOf(' ')) : cut).replace(/[\s,.;:-]+$/, ''); };
@@ -57,7 +60,7 @@ export const folderNames = (q) => {
   // Once filed, the folders exist in SharePoint under the names they were filed with. A new version goes into
   // those same folders, even when the change alters a name (Sean, 4 Dec: 1 unit changed to 2 units).
   const f = q.filed && q.filed.folders;
-  if (f && f.cust && f.req && (filedHash(q) === hashOf(q) || filingWhere(q) === 'revision')) return { ...f };
+  if (f && f.cust && f.req && (sameVersion(q, filedHash(q)) || filingWhere(q) === 'revision')) return { ...f };
   // Filing Guide v2 step 2: the customer folder is the customer's full legal name, never shortened (4 Dec 2026).
   // Path length is saved in the request folder, the file names and the ZIP name instead; pathCheck() warns if
   // a path would still be too long for Windows to unzip.
@@ -110,9 +113,9 @@ export function filingWhere(q) {
   const f = q.filing || {};
   const h = hashOf(q);
   const filed = filedHash(q);
-  const fresh = !filed || filed === h || f.at === h;
+  const fresh = !filed || sameVersion(q, filed) || sameVersion(q, f.at);
   if (f.where && fresh) return f.where === 'ask' ? '' : f.where;
-  if (filed && filed !== h) return 'revision';
+  if (filed && !sameVersion(q, filed)) return 'revision';
   if (q.filed && q.filed.where) return q.filed.where;
   if (f.where) return f.where === 'ask' ? '' : f.where;
   if (f.revision) return 'revision';
@@ -130,11 +133,14 @@ export function fileNames(q) {
   const cust = tag(q.customerFolder || q.customer).slice(0, 16) || 'Customer';
   const ref = tag(q.customerRef || q.sfQuote || q.deskRef).slice(0, 14) || 'Request';
   const base = `AdNav_${cust}_${ref}`;
+  // The review copy while a price or net terms wait for approval: its own names, so the final files never replace it
+  // in 06 and it is marked NOT CURRENT there instead (Filing Guide v2, 06 naming habits).
+  const p = hasPending(q) ? '_PENDING' : '';
   const bank = `Attachment A - AdNav ${capName(q.customerFolder || q.customer, 24) || 'Customer'} ${safe(quoteRef(q))} Bank Letter JPMorgan`;
   return {
-    quoteDocx: `${base}_${docWord(q)}.docx`,
-    quotePdf: `${base}_${docWord(q)}.pdf`,
-    calc: `BACKGROUND_${base}_PriceCalc.xlsx`,
+    quoteDocx: `${base}_${docWord(q)}${p}.docx`,
+    quotePdf: `${base}_${docWord(q)}${p}.pdf`,
+    calc: `BACKGROUND_${base}_PriceCalc${p}.xlsx`,
     salesforce: `BACKGROUND_${base}_Salesforce.pdf`,
     gate4: `${base}_Gate4_Record${d}.txt`,
     bankLetter: `${bank}.pdf`,
@@ -171,6 +177,11 @@ export function gate4Record(q, ev, version, names) {
     const r = recs.find((x) => x.key === approvalKey(a, i));
     lines.push(r ? `  [x] ${a.what}. Approved by ${r.by || '(name not recorded)'} on ${longDate(r.date)}${r.evidence ? ' (' + r.evidence + ')' : ''}.` : `  [ ] ${a.what}. Approver: ${a.who}. Approved by: ____________  Date: ________`);
   });
+  const fin = q.finalized && q.finalized.to === version ? q.finalized : null;
+  if (fin) {
+    lines.push(`  Sent for review as version ${fin.from}, marked PENDING APPROVAL. Approved, and made final as this version:`);
+    for (const it of fin.items || []) lines.push(it.terms ? `    - Net terms ${it.terms}: approved by ${it.result} (Finance)` : it.result === 'declined' ? `    - ${it.part}: special price ${money(it.asked)} not approved; today's price stands` : `    - ${it.part}: special price ${money(it.result)} approved by Mike Cohen${it.result !== it.asked ? ` (asked: ${money(it.asked)})` : ''}`);
+  }
   if ((ev.checks || []).length) { lines.push('  Within that approval, BD Operations gets or confirms:'); for (const c of ev.checks) lines.push(`    - ${c.what}: ${c.who}${c.have ? ' (named: ' + c.have + ')' : ''}`); }
   lines.push('');
   lines.push(recs.length >= ev.approvals.length ? 'All approvals above were recorded in the US Quote Desk against this exact version. Save the approving emails in this folder.' : 'This record is not evidence of approval until every line above is completed. Save the approving emails in this folder.');
@@ -284,6 +295,14 @@ export function estimateScenarios(q) {
  *        toPdf?: async (docxBytes) => Uint8Array }
  * attachments: { salesforcePdf?: {name, bytes}, customerDocs?: [{name, bytes}] }
  */
+// The review copy's mark (Sean, 8 Dec 2026): a red PENDING APPROVAL watermark across every page, the way Word draws
+// one, in the header. No word of the template changes, and the final quote, made by the Approved press, has none.
+const PENDING_MARK = '<w:r><w:pict><v:shapetype id="_x0000_t136" coordsize="21600,21600" o:spt="136" adj="10800" path="m@7,l@8,m@5,21600l@6,21600e"><v:formulas><v:f eqn="sum #0 0 10800"/><v:f eqn="prod #0 2 1"/><v:f eqn="sum 21600 0 @1"/><v:f eqn="sum 0 0 @2"/><v:f eqn="sum 21600 0 @3"/><v:f eqn="if @0 @3 0"/><v:f eqn="if @0 21600 @1"/><v:f eqn="if @0 0 @2"/><v:f eqn="if @0 @4 21600"/><v:f eqn="mid @5 @6"/><v:f eqn="mid @8 @5"/><v:f eqn="mid @7 @8"/><v:f eqn="mid @6 @7"/><v:f eqn="sum @6 0 @5"/></v:formulas><v:path textpathok="t" o:connecttype="custom" o:connectlocs="@9,0;@10,10800;@11,21600;@12,10800" o:connectangles="270,180,90,0"/><v:textpath on="t" fitshape="t"/><o:lock v:ext="edit" text="t" shapetype="t"/></v:shapetype><v:shape id="PowerPlusWaterMarkObject1" o:spid="_x0000_s2049" type="#_x0000_t136" style="position:absolute;margin-left:0;margin-top:0;width:494pt;height:82pt;rotation:315;z-index:-251657216;mso-position-horizontal:center;mso-position-horizontal-relative:margin;mso-position-vertical:center;mso-position-vertical-relative:margin" o:allowincell="f" fillcolor="#C00000" stroked="f"><v:fill opacity=".3"/><v:textpath style="font-family:&quot;Calibri&quot;;font-size:1pt" string="PENDING APPROVAL"/><w10:wrap anchorx="margin" anchory="margin"/></v:shape></w:pict></w:r>';
+export function pendingWatermark(xml) {
+  const m = xml.match(/<w:p(\s[^>]*)?\/>\s*<\/w:hdr>\s*$/);
+  if (m) return xml.slice(0, m.index) + `<w:p${m[1] || ''}>${PENDING_MARK}</w:p></w:hdr>`;
+  return xml.replace(/<\/w:hdr>\s*$/, `<w:p>${PENDING_MARK}</w:p></w:hdr>`);
+}
 export async function buildPackage(q, env, attachments = {}) {
   const version = contentHash(q);
   // Folder and request names are always filled, even if the caller skipped them.
@@ -311,7 +330,7 @@ export async function buildPackage(q, env, attachments = {}) {
     dragZ.file('word/settings.xml', st);
   }
   dragZ.file('word/document.xml', new XMLSerializer().serializeToString(doc));
-  dragZ.file('word/header1.xml', new XMLSerializer().serializeToString(hdr));
+  dragZ.file('word/header1.xml', hasPending(q) ? pendingWatermark(new XMLSerializer().serializeToString(hdr)) : new XMLSerializer().serializeToString(hdr));
   // Word recalculates page numbers in the footer on open.
   const quoteDocx = await dragZ.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
   const quoteText = documentText(doc);

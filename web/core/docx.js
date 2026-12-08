@@ -259,7 +259,7 @@ function fillDetails(detailTbl, q, calc, est, secRef) {
     else if (key === 'Commercial Item Determination') resolveRed(v, () => (!est && q.prototype ? `${q.prototypeProduct}: ${secRef(5)}.` : undefined));
     else if (key === 'Pricing') {
       resolveRed(v, () => undefined);
-      if (calc.specialApplied) for (const r of runs(v)) if (text(r).includes('No volume discount or special pricing applies.')) setText(r, text(r).replace(' No volume discount or special pricing applies.', '').replace('No volume discount or special pricing applies.', ''));
+      if (calc.specialApplied || calc.lines.some((l) => l.requested !== null)) for (const r of runs(v)) if (text(r).includes('No volume discount or special pricing applies.')) setText(r, text(r).replace(' No volume discount or special pricing applies.', '').replace('No volume discount or special pricing applies.', ''));
     } else resolveRed(v, () => undefined);
     replaceInRuns(v, '  ', ' ');
   }

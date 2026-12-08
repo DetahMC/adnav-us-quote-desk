@@ -2,7 +2,7 @@
 // US Quote Filing Guide v2, the US Bid Template v2, the US Budgetary Estimate
 // Template v1 and the US Bid Training Deck v9. Everything a salesperson would
 // otherwise have to know is decided here.
-import { calculate, money, paymentDays, isService, warrantyFamily } from './pricing.js';
+import { calculate, money, paymentDays, isService, warrantyFamily, REQUEST_APPROVAL, isPendingName, FINANCE_APPROVERS } from './pricing.js';
 import { evidenceFor } from './evidence.js';
 import { packOrder, quotePacking, boxesText } from './packaging.js';
 import { zipStates, zipStateMismatch, zipStatesText, validZip } from './zipstate.js';
@@ -161,8 +161,9 @@ export function evaluate(q0) {
   if (feeSet) approvals.push({ who: q.feeSetBy || FEE_SETTERS.slice(0, 3).join(', '), what: `Fee set on this ${doc}, other than the standard fee (inside the unit price, never shown)`, have: q.feeSetBy });
   const held = (l) => (l.earlierDate ? `, an earlier price they hold from ${l.earlierDate}` : '');
   for (const l of calc.lines) if (l.special !== null) approvals.push({ who: `${DISCOUNT_APPROVER}, through BD Operations`, what: `Special price ${money(l.special)} for ${l.part}${held(l)} (today's unit price ${money(l.start)})`, have: l.approver });
-  // Asked for, not approved yet (Policy v2 section 2): BD Operations takes it to Mike Cohen; until then today's price stands.
-  for (const l of calc.lines) if (l.requested !== null) approvals.push({ who: `${DISCOUNT_APPROVER}, through BD Operations`, what: `Special price ${money(l.requested)} asked for ${l.part}${held(l)} (today's unit price ${money(l.start)}). The ${doc} uses today's price until he approves` });
+  // Asked for, not approved yet (Policy v2 section 2): BD Operations takes it to Mike Cohen. The review copy carries the
+  // asked price marked PENDING APPROVAL; it reaches the customer only after the Approved press (Sean, 8 Dec 2026).
+  for (const l of calc.lines) if (l.requested !== null) approvals.push({ who: `${DISCOUNT_APPROVER}, through BD Operations`, what: `Special price ${money(l.requested)} asked for ${l.part}${held(l)} (today's unit price ${money(l.start)}). The review copy of the ${doc} shows it, marked pending approval` });
   const tx = q.tax || {};
   { const df = [...new Set([...(q.dutyFreeClauses || []), ...dutyFreeClauses(q.flowdowns)])];
     if (df.length && q.dealType !== 'commercial') info.push(`Their request names a duty-free entry clause (${df.join(', ')}). We no longer use duty-free entry, and the clause changes nothing: the customer is not the importer and the unit price stays the same (Policy v2 section 4). It is left off the ${doc}, which never mentions duties, tariffs or fees.`); }
@@ -219,7 +220,7 @@ export function evaluate(q0) {
 
 // Stable fingerprint of everything that changes the quote content.
 // Approvals carry the hash they were given against, so any later edit voids them.
-const HASH_SKIP = new Set(['approvals', 'id', 'createdAt', 'notes', 'updatedAt', 'step', 'issuedAt', 'issuedHash', 'filed', 'submittedHash', 'importNotes', 'filing', 'taxExemptAsked', 'visited', 'done', 'answered', 'fromEmailAnswers', 'missionTag', 'termsAskedAt', 'evidence', 'deliveryTermSource', 'paymentTermsSource']);
+const HASH_SKIP = new Set(['approvals', 'finalized', 'id', 'createdAt', 'notes', 'updatedAt', 'step', 'issuedAt', 'issuedHash', 'filed', 'submittedHash', 'importNotes', 'filing', 'taxExemptAsked', 'visited', 'done', 'answered', 'fromEmailAnswers', 'missionTag', 'termsAskedAt', 'evidence', 'deliveryTermSource', 'paymentTermsSource']);
 export function contentHash(q) {
   // Only what changes the quote's content counts: bookkeeping (save time, the
   // step the user is on, lookups in progress, filing answers) never voids an approval.
@@ -235,6 +236,47 @@ export function contentHash(q) {
 function flatten(o, p = '', out = {}) {
   if (o && typeof o === 'object') { for (const k of Object.keys(o)) { out[k] = 1; flatten(o[k], k, out); } }
   return out;
+}
+// ---- Approvals asked for in the review email (Sean, 8 Dec 2026)
+// One email asks BD Operations for its approval and, through it, Mike Cohen for a special price and Finance for net
+// terms. The review copy carries what was asked, marked PENDING APPROVAL (internal only). When the approval comes
+// back, one "Approved" press makes it final: the asked prices become approved special prices (or the price the approver
+// gave), the net terms get their Finance approver, and BD Operations' approval is recorded on the final version.
+const lineHasPending = (l) => String(l.part || '').trim() !== '' && l.approver === REQUEST_APPROVAL && String(l.specialPrice ?? '').trim() !== '' && !isNaN(Number(l.specialPrice));
+const termsPending = (q) => /^Net \d+/.test(q.paymentTerms || '') && isPendingName(q.paymentApprover);
+export function hasPending(q) { return (q.lines || []).some(lineHasPending) || termsPending(q); }
+export function pendingItems(q) {
+  const out = [];
+  const calc = calculate(effectiveQuote(q));
+  for (const l of calc.lines) if (l.requested !== null) out.push({ kind: 'price', index: l.index, part: l.part, price: l.requested, start: l.start });
+  if (termsPending(q)) out.push({ kind: 'terms', terms: q.paymentTerms });
+  return out;
+}
+/**
+ * The Approved press. prices: { [line index]: price the approver gave } (missing = as asked; empty, or not below
+ * today's price = declined, so today's price stands). Returns a new quote with the approval recorded on the final
+ * version and q.finalized = { from, to }: the review copy's hash and the final one's, so the filing and the review
+ * sent for the review copy carry over (it is the same request, not a new version).
+ */
+export function approvePending(q, { by, date, prices = {}, financeBy = FINANCE_APPROVERS[0] } = {}) {
+  const from = contentHash(q);
+  const n = JSON.parse(JSON.stringify(q));
+  const calc = calculate(effectiveQuote(q));
+  const filled = (n.lines || []).filter((l) => String(l.part || '').trim() !== '');
+  const items = [];
+  for (const cl of calc.lines) {
+    if (cl.requested === null) continue;
+    const l = filled[cl.index];
+    const given = Object.prototype.hasOwnProperty.call(prices, cl.index) ? prices[cl.index] : cl.requested;
+    const p = given === '' || given === null || isNaN(Number(given)) ? null : Math.round(Number(given) * 100) / 100;
+    if (p === null || (cl.start !== null && p >= cl.start)) { l.specialPrice = ''; l.approver = ''; items.push({ part: cl.part, asked: cl.requested, result: 'declined' }); }
+    else { l.specialPrice = p; l.approver = 'Mike Cohen'; items.push({ part: cl.part, asked: cl.requested, result: p }); }
+  }
+  if (termsPending(q)) { n.paymentApprover = financeBy; items.push({ terms: q.paymentTerms, result: financeBy }); }
+  const to = contentHash(n);
+  n.finalized = { from, to, date, items };
+  n.approvals = [...(q.approvals || []).filter((a) => a.key !== 'bdops'), { key: 'bdops', by, date, hash: to }];
+  return n;
 }
 export function approvalStatus(q) {
   const h = contentHash(q);

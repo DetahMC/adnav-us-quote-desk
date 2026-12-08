@@ -152,7 +152,7 @@ for (const dealType of ['defense', 'commercial']) for (const [name, over] of Obj
     const z = await JSZip.loadAsync(out.zipBytes);
     const names = Object.keys(z.files);
     assert.ok(names.some((n) => n.endsWith(out.names.quoteDocx)), 'Word document in the ZIP');
-    assert.match(out.names.quoteDocx, est ? /_Estimate\.docx$/ : /_Quote\.docx$/);
+    assert.match(out.names.quoteDocx, est ? /_Estimate(_PENDING)?\.docx$/ : /_Quote(_PENDING)?\.docx$/);
     assert.equal(/Attachment A/.test(out.quoteText), !est, 'bank letter (Attachment A) with quotations only');
     assert.ok(names.some((n) => n.endsWith('START HERE.html')), 'filing instructions in the ZIP');
   });

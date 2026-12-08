@@ -7,9 +7,9 @@ import { env, read } from './env.mjs';
 import { pdfItems } from './pdfitems.mjs';
 import { parseSalesforceItems } from '../web/core/salesforce.js';
 import { fromSalesforce } from '../web/core/model.js';
-import { buildPackage, NUMBERED_FOLDERS, pathCheck, PATH_WARN, safe } from '../web/core/package.js';
+import { buildPackage, NUMBERED_FOLDERS, pathCheck, PATH_WARN, safe, isApproved, sameVersion, filingWhere, versionNo, folderNames } from '../web/core/package.js';
 import { money } from '../web/core/pricing.js';
-import { evaluate } from '../web/core/rules.js';
+import { evaluate, contentHash, hasPending, pendingItems, approvePending } from '../web/core/rules.js';
 
 const parsed = parseSalesforceItems(await pdfItems(new URL('./fixtures/Q-030347.pdf', import.meta.url).pathname));
 const base = () => {
@@ -441,35 +441,76 @@ test('Customer signature block: removed by default, there when the salesperson k
   assert.deepEqual(out.leftovers, []);
 });
 
-test('Special price on the product line: today\'s price until Mike Cohen approves, then his price on the quote and calculator', async () => {
+// Sean, 8 Dec 2026: one review email asks for the special price and the net terms. The review copy carries what was
+// asked, marked PENDING APPROVAL (a watermark: no template wording changes), and one Approved press makes it final.
+test('Special price asked for: the review copy shows it, marked pending; the Approved press makes it final', async () => {
   const q = base(); q.tax = { status: 'confirmed', amount: 0 };
   Object.assign(q.lines[0], { specialPrice: 160, approver: '', earlierDate: '2026-11-01' }); // below today's $179.45
   let ev = evaluate(q);
   assert.ok(ev.blockers.some((b) => b.field === 'line-0' && /only Mike Cohen approves it/.test(b.text)), 'no approver named: blocked, with the way out');
   q.lines[0].approver = 'Not yet';
   ev = evaluate(q);
-  assert.equal(ev.calc.lines[0].unit, 179.45, 'not approved yet: today\'s price');
+  assert.equal(ev.calc.lines[0].unit, 160, 'review copy: the asked price');
   assert.equal(ev.calc.lines[0].requested, 160); assert.ok(ev.calc.lines[0].ok); assert.ok(!ev.blockers.some((b) => b.field === 'line-0'));
+  assert.ok(hasPending(q));
   let out = await buildPackage(q, env);
   assert.match(out.emails[0].text, /Earlier or negotiated price: GC-POE-CABLE-20M: \$160\.00, dated [^(]+\(today \$179\.45; please take it to Mike Cohen for approval/);
-  assert.match(out.emails[0].text, /Special price asked for, not approved yet: GC-POE-CABLE-20M \(\$160\.00, today \$179\.45\)\. Please take it to Mike Cohen/);
-  assert.match(out.emails[0].text, /Special price \$160\.00 asked for GC-POE-CABLE-20M, an earlier price they hold from 2026-11-01[^\n]*Mike Cohen, through BD Operations/);
-  assert.match(out.quoteText, /GC-POE-CABLE-20M \| [^|]+ \| 1 \| \$179\.45/);
+  assert.match(out.emails[0].text, /Special price asked for, not approved yet: GC-POE-CABLE-20M \(\$160\.00, today \$179\.45\)\. Please take it to Mike Cohen\. The attached quotation shows the asked price, marked PENDING APPROVAL/);
+  assert.match(out.quoteText, /GC-POE-CABLE-20M \| [^|]+ \| 1 \| \$160\.00/);
+  assert.match(out.names.quoteDocx, /_Quote_PENDING\.docx$/); assert.match(out.names.calc, /_PriceCalc_PENDING\.xlsx$/);
+  let dz = await JSZip.loadAsync(out.quoteDocx);
+  assert.match(await dz.file('word/header1.xml').async('string'), /string="PENDING APPROVAL"/, 'review copy: watermark');
+  assert.doesNotMatch(await dz.file('word/document.xml').async('string'), /PENDING/, 'no template wording changes');
   let sheet = await (await JSZip.loadAsync(out.calcXlsx)).file('xl/worksheets/sheet1.xml').async('string');
-  assert.doesNotMatch(sheet, /<c r="G25"[^>]*><v>160<\/v>/, 'the calculator gets no special price before he approves');
-  q.lines[0].approver = 'Mike Cohen';
-  out = await buildPackage(q, env);
+  assert.match(sheet, /<c r="G25"[^>]*><v>160<\/v>/); assert.match(sheet, /<c r="H25"[^>]*t="inlineStr"[^>]*>.*?Not yet: Mike Cohen/);
+
+  // The review copy was filed and sent for review; then BD Operations approves.
+  const h0 = contentHash(q);
+  q.filing = { where: 'site', at: h0 }; q.filed = { hash: h0, date: '2026-12-08', n: 1, folders: folderNames(q), where: 'site' }; q.done = { folders: h0, foldersZip: h0 }; q.submittedHash = h0;
+  const f = approvePending(q, { by: 'Alli Martin', date: '2026-12-08' });
+  const h1 = contentHash(f);
+  assert.notEqual(h1, h0);
+  assert.deepEqual(f.finalized, { from: h0, to: h1, date: '2026-12-08', items: [{ part: 'GC-POE-CABLE-20M', asked: 160, result: 160 }] });
+  assert.equal(f.lines[0].approver, 'Mike Cohen'); assert.ok(!hasPending(f));
+  assert.ok(isApproved(f, evaluate(f), h1), 'BD Operations approval recorded on the final version');
+  assert.ok(sameVersion(f, h0), 'filed and reviewed as the review copy: carries over');
+  assert.equal(filingWhere(f), 'site', 'not a new version'); assert.equal(versionNo(f), 1);
+  out = await buildPackage(f, env);
   const l = out.ev.calc.lines[0];
   assert.equal(l.unit, 160); assert.equal(l.approver, 'Mike Cohen'); assert.ok(l.ok);
-  assert.match(out.quoteText, /GC-POE-CABLE-20M \| [^|]+ \| 1 \| \$160\.00/);
+  assert.match(out.names.quoteDocx, /_Quote\.docx$/);
+  dz = await JSZip.loadAsync(out.quoteDocx);
+  assert.doesNotMatch(await dz.file('word/header1.xml').async('string'), /PENDING/, 'final quote: no watermark');
   sheet = await (await JSZip.loadAsync(out.calcXlsx)).file('xl/worksheets/sheet1.xml').async('string');
   assert.match(sheet, /<c r="G25"[^>]*><v>160<\/v>/); assert.match(sheet, /<c r="H25"[^>]*t="inlineStr"[^>]*>.*?Mike Cohen/);
   assert.match(sheet, /<c r="C19"[^>]*t="inlineStr"[^>]*>.*?Yes/, 'calculator: they hold an earlier price');
-  assert.match(out.emails[0].text, /approved by Mike Cohen, on the quotation/);
-  assert.match(out.emails[0].text, /Special price on GC-POE-CABLE-20M \(\$160\.00, approved by Mike Cohen\)/);
-  q.lines[0].earlierDate = '';
+  assert.match(out.gate4, /Sent for review as version [0-9a-f]{8}, marked PENDING APPROVAL/);
+  assert.match(out.gate4, /GC-POE-CABLE-20M: special price \$160\.00 approved by Mike Cohen/);
+  assert.match(out.gate4, /\[x\] BD Operations approval in writing[^\n]*Approved by Alli Martin/);
+
+  // A different price from the approver, typed over the asked one; a cleared price is declined.
+  const g = approvePending(q, { by: 'Alli Martin', date: '2026-12-08', prices: { 0: '170' } });
+  assert.equal(g.lines[0].specialPrice, 170); assert.equal(evaluate(g).calc.lines[0].unit, 170);
+  const d = approvePending(q, { by: 'Alli Martin', date: '2026-12-08', prices: { 0: '' } });
+  assert.equal(evaluate(d).calc.lines[0].unit, 179.45, 'declined: today\'s price');
+  assert.equal(d.finalized.items[0].result, 'declined');
+  q.lines[0].approver = 'Mike Cohen'; q.lines[0].earlierDate = '';
   out = await buildPackage(q, env);
   assert.match(out.emails[0].text, /Earlier or negotiated price: none\./, 'a special price without a date is not an earlier price');
+});
+
+test('Net terms asked for in the review email: pending until the Approved press names Finance', async () => {
+  const q = base(); q.tax = { status: 'confirmed', amount: 0 };
+  q.paymentTerms = 'Net 30'; q.paymentApprover = 'Not yet: ask Finance';
+  const ev = evaluate(q);
+  assert.ok(!ev.blockers.some((b) => b.field === 'paymentApprover'), 'asked for: not a blocker');
+  assert.ok(hasPending(q)); assert.deepEqual(pendingItems(q), [{ kind: 'terms', terms: 'Net 30' }]);
+  const out = await buildPackage(q, env);
+  assert.match(out.emails[0].text, /Net payment terms asked for: Net 30, not approved yet/);
+  const f = approvePending(q, { by: 'Alli Martin', date: '2026-12-08' });
+  assert.equal(f.paymentApprover, 'Troy Spier'); assert.ok(!hasPending(f));
+  const out2 = await buildPackage(f, env);
+  assert.match(out2.emails[0].text, /Net payment terms: Net 30, approved by Troy Spier in Finance/);
 });
 
 // Sean, 4 Dec 2026: Windows refused to unzip (0x80010135, path too long) and SharePoint got empty files.

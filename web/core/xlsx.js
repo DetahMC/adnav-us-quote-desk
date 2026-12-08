@@ -93,8 +93,10 @@ export function calculatorInputs(q, ev) {
     const r = FIRST_ROW + i; const l = lines[i];
     qc[`B${r}`] = l ? l.part : null;
     qc[`C${r}`] = l ? l.qty : null;
-    qc[`G${r}`] = l && l.special !== null ? l.special : null;
-    qc[`H${r}`] = l && l.special !== null ? l.approver || null : null;
+    // A price still waiting for Mike Cohen goes in as the special price with "Not yet" as its approver: the calculator's
+    // own check then says it is not approved, which is true until the File and approve step's Approved press.
+    qc[`G${r}`] = l && l.special !== null ? l.special : l && l.requested !== null ? l.requested : null;
+    qc[`H${r}`] = l && l.special !== null ? l.approver || null : l && l.requested !== null ? 'Not yet: Mike Cohen' : null;
     qc[`I${r}`] = l && l.lineFeeSet ? l.feePct / 100 : null;
   }
   const r = calc.rates; // quote rates merged over the defaults
