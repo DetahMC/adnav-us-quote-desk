@@ -625,3 +625,18 @@ test('Full legal customer name on the folders; a warning only when the path is r
   assert.deepEqual([...new Set(paths.map((p) => p.split('/')[0]))], [f.cust]);
   assert.ok(paths.some((p) => p.startsWith(`${f.cust}/${f.div}/${f.req}/06 Proposal or Quote/`)));
 });
+
+// Sean, 8 Dec 2026: a customer already approved for Net 30 and buying on it is not sent to Finance again
+// (Policy v2 section 10: prepay "unless Finance has approved net terms for it").
+test('Net terms already approved on the customer\'s account: no new Finance approval asked', async () => {
+  const q = base(); q.tax = { status: 'confirmed', amount: 0 };
+  q.paymentTerms = 'Net 30'; q.paymentApprover = 'Already approved';
+  const ev = evaluate(q);
+  assert.ok(!ev.blockers.some((b) => b.field === 'paymentApprover')); assert.ok(!hasPending(q));
+  const out = await buildPackage(q, env);
+  assert.match(out.emails[0].text, /Net payment terms: Net 30, already approved by Finance for this customer's account and used on earlier orders, so not asked again/);
+  assert.match(out.quoteText, /Net 30/);
+  assert.doesNotMatch(out.names.quoteDocx, /PENDING/);
+  const sheet = await (await JSZip.loadAsync(out.calcXlsx)).file('xl/worksheets/sheet1.xml').async('string');
+  assert.match(sheet, /<c r="C18"[^>]*t="inlineStr"[^>]*>.*?Already approved by Finance for this account/);
+});

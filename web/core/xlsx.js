@@ -2,7 +2,7 @@
 // BD Operations reviews the same workbook they know. Only input cells are
 // written; every formula, list, format and sheet stays as approved. The
 // workbook is flagged to recalculate when opened.
-import { PAYMENT_TERMS, DELIVERY_TERMS } from './pricing.js';
+import { PAYMENT_TERMS, DELIVERY_TERMS, FINANCE_ON_ACCOUNT } from './pricing.js';
 import { stateName } from './model.js';
 
 const S = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
@@ -82,7 +82,7 @@ export function calculatorInputs(q, ev) {
     C10: [q.shipTo.city, stateName(q.shipTo.state)].filter(Boolean).join(', '), C11: q.shipTo.zip || '',
     C12: (DELIVERY_TERMS[q.deliveryTerm] || {}).xl || '', C13: dest ? q.deliveryDoc || '' : '',
     ...calculatorTax(q, calc),
-    C17: pay.xl, C18: pay.days ? q.paymentApprover || '' : '',
+    C17: pay.xl, C18: pay.days ? (q.paymentApprover === FINANCE_ON_ACCOUNT ? 'Already approved by Finance for this account' : q.paymentApprover || '') : '',
     // An earlier price is entered as a special price on its line, with its date: the oldest date goes here.
     C19: heldDate ? 'Yes' : 'No', C20: heldDate ? excelSerial(heldDate) : null,
     C21: num(q.feeDefault) !== null ? num(q.feeDefault) / 100 : null, C22: q.feeSetBy || '',

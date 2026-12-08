@@ -15,6 +15,9 @@ export const APPROVERS_PRICE = ['Mike Cohen']; // Policy v2 sections 2 and 11: a
 export const REQUEST_APPROVAL = 'Not yet';
 // Net terms asked for in the same review email, not yet approved by Finance (paymentApprover holds this).
 export const FINANCE_PENDING = 'Not yet: ask Finance';
+// Sean, 8 Dec 2026: net terms Finance approved before for this customer's account, already used on earlier orders.
+// Policy v2 section 10 makes the approval the customer's ("unless Finance has approved net terms for it"), so it is not asked again.
+export const FINANCE_ON_ACCOUNT = 'Already approved';
 export const isPendingName = (v) => /^not yet/i.test(String(v || '').trim());
 export const FINANCE_APPROVERS = ['Troy Spier', 'Elizabeth Gomez']; // Policy v2 section 18: Finance
 export const FEE_SETTERS = ['Mike Cohen', 'Carlos Aguirre', 'Ted Evans', 'Troy Spier (delegated by Mike Cohen and Chuck Matheny)'];

@@ -1,6 +1,6 @@
 // Email drafts as .eml files. "X-Unsent: 1" makes Outlook open them as a new,
 // editable message with the attachments already in place, ready to send.
-import { money, longDate, pct, isPendingName } from './pricing.js';
+import { money, longDate, pct, isPendingName, FINANCE_ON_ACCOUNT } from './pricing.js';
 import { addressLines, destination, quoteRef, stateName } from './model.js';
 import { paymentText, deliveryHeader, warrantyGaps } from './docx.js';
 import { REVIEW_TO, DELIVERY, isDestinationTerm, isEstimate } from './rules.js';
@@ -122,7 +122,7 @@ export function reviewEmail(q, ev, ctx) {
   if (c.lines.some((l) => l.requested !== null)) unusual.push('Special price asked for, not approved yet: ' + c.lines.filter((l) => l.requested !== null).map((l) => `${l.part} (${money(l.requested)}, today ${money(l.start)})`).join(', ') + `. Please take ${c.lines.filter((l) => l.requested !== null).length > 1 ? 'them' : 'it'} to Mike Cohen. The attached ${noun} shows the asked price${c.lines.filter((l) => l.requested !== null).length > 1 ? 's' : ''}, marked PENDING APPROVAL; it goes to the customer only once approved, at the price approved`);
   if (c.specialApplied) unusual.push('Special price on ' + c.lines.filter((l) => l.special !== null).map((l) => `${l.part} (${money(l.special)}, approved by ${l.approver || 'not named'})`).join(', '));
   if (c.anyFee) unusual.push(`Fee inside the unit price (set by ${q.feeSetBy || 'not named'})`);
-  if (/^Net \d+/.test(q.paymentTerms || '')) unusual.push(isPendingName(q.paymentApprover) ? `Net payment terms asked for: ${q.paymentTerms}, not approved yet. Please get Finance's approval (Troy Spier). The attached ${noun} shows them, marked PENDING APPROVAL` : `Net payment terms: ${q.paymentTerms}, approved by ${q.paymentApprover || 'not named'} in Finance`);
+  if (/^Net \d+/.test(q.paymentTerms || '')) unusual.push(isPendingName(q.paymentApprover) ? `Net payment terms asked for: ${q.paymentTerms}, not approved yet. Please get Finance's approval (Troy Spier). The attached ${noun} shows them, marked PENDING APPROVAL` : q.paymentApprover === FINANCE_ON_ACCOUNT ? `Net payment terms: ${q.paymentTerms}, already approved by Finance for this customer's account and used on earlier orders, so not asked again` : `Net payment terms: ${q.paymentTerms}, approved by ${q.paymentApprover || 'not named'} in Finance`);
   if (c.costOfMoney > 0) unusual.push(`Cost of money ${money(c.costOfMoney)}, directed by ${q.costOfMoneyBy}`);
   if (isDestinationTerm(q.deliveryTerm)) unusual.push(`${DELIVERY[q.deliveryTerm].short} delivery term, outside the standard terms, required by ${q.deliveryDoc || 'not named'}. Please review with Beth Barrett`);
   if (q.deliveryTerm === 'FOBO') unusual.push(`FOB Origin in place of CPT, required by ${q.deliveryDoc || 'not named'}`);
