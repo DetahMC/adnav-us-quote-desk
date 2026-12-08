@@ -906,3 +906,6 @@ body.ts-locked { overflow: hidden; }
 
 /* Whose quotes (7 Dec 2026) */
 .recent-head select#q-me { max-width: 220px; width: auto; }
+/* Approved press (8 Dec 2026): the asked-for prices, editable when the approver gave another */
+.pend-list li { display: flex; align-items: center; gap: 8px; }
+.pend-list input, .pend-list select { width: 130px; }

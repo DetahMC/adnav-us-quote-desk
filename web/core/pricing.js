@@ -10,7 +10,12 @@
 
 export const APPROVERS_PRICE = ['Mike Cohen']; // Policy v2 sections 2 and 11: any discount or special price
 // "Approved by" when Mike Cohen has not approved the special price yet: BD Operations asks him through the review email.
+// Sean, 8 Dec 2026: the review copy of the quote carries the asked-for price, marked PENDING APPROVAL (internal only),
+// so BD Operations approves the quote that goes out; one "Approved" press on the File and approve step makes it final.
 export const REQUEST_APPROVAL = 'Not yet';
+// Net terms asked for in the same review email, not yet approved by Finance (paymentApprover holds this).
+export const FINANCE_PENDING = 'Not yet: ask Finance';
+export const isPendingName = (v) => /^not yet/i.test(String(v || '').trim());
 export const FINANCE_APPROVERS = ['Troy Spier', 'Elizabeth Gomez']; // Policy v2 section 18: Finance
 export const FEE_SETTERS = ['Mike Cohen', 'Carlos Aguirre', 'Ted Evans', 'Troy Spier (delegated by Mike Cohen and Chuck Matheny)'];
 
@@ -170,14 +175,15 @@ export function calculate(q) {
     const standardUnit = priced ? round2(before * (1 + Math.max(stdFee, defaultFee ?? 0) / 100)) : null;
     // A special price (Policy v2 section 2, Calculator v12 "How to use"): any price below today's unit price, including an
     // earlier price the customer holds, is a discount that only Mike Cohen approves. Approved: it is the final unit price.
-    // Asked for but not approved yet: today's price stands and the review email asks BD Operations to take it to him.
+    // Asked for but not approved yet: the review copy carries the asked price, marked pending approval, and the
+    // review email asks BD Operations to take it to him. The customer never gets it before the approval is recorded.
     const typed = num(l.specialPrice);
     const requested = typed !== null && l.approver === REQUEST_APPROVAL ? typed : null;
     const special = requested === null ? typed : null;
     const approver = requested === null ? l.approver : '';
     // J25: fee applied (percent).
-    const feePct = !priced ? null : special !== null ? 0 : lineFee !== null ? lineFee : Math.max(stdFee, defaultFee ?? 0);
-    const unit = !priced ? null : special !== null ? round2(special) : round2(before * (1 + feePct / 100)); // K25
+    const feePct = !priced ? null : special !== null || requested !== null ? 0 : lineFee !== null ? lineFee : Math.max(stdFee, defaultFee ?? 0);
+    const unit = !priced ? null : special !== null ? round2(special) : requested !== null ? round2(requested) : round2(before * (1 + feePct / 100)); // K25
     const ext = (unit !== null && qty !== null) ? round2(qty * unit) : null; // L25
     // M25 check, plus the Desk's own stricter rules (whole quantities; Mike Cohen only).
     let check;
@@ -191,7 +197,8 @@ export function calculate(q) {
     else if (special === null && lineFee !== null && lineFee < stdFee) check = `OK. Fee below the standard fee, set by ${q.feeSetBy}`;
     else if (entry.note) check = 'OK. See the note for this part on the Price List tab';
     else if (special === null && lineFee === null && stdFee > 0 && feePct === stdFee) check = 'OK. Standard fee applied';
-    else if (requested !== null) check = `OK. Special price $${requested.toFixed(2)} asked for: today's price until Mike Cohen approves`;
+    else if (requested !== null && requested > standardUnit) check = 'Special price is above the standard unit price: check';
+    else if (requested !== null) check = `OK. Special price $${requested.toFixed(2)} pending approval by Mike Cohen`;
     else check = 'OK';
     return {
       index: i, part, desc: l.desc || productName(part), qty, entry, listPrice, transfer, dutyUnit, before, stdFee, start: standardUnit, special,

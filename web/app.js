@@ -2,17 +2,17 @@
 // All business logic lives in web/core; this file asks only the questions a
 // person can answer, runs the automatic lookups (sales tax, freight,
 // packing) and hands the finished files out.
-import { calculate, loadPriceList, allParts, nearParts, normalizePart, productName, isAccessory, money, longDate, PAYMENT_TERMS, APPROVERS_PRICE, REQUEST_APPROVAL, FEE_SETTERS, FINANCE_APPROVERS, pct } from './core/pricing.js';
+import { calculate, loadPriceList, allParts, nearParts, normalizePart, productName, isAccessory, money, longDate, PAYMENT_TERMS, APPROVERS_PRICE, REQUEST_APPROVAL, FEE_SETTERS, FINANCE_APPROVERS, FINANCE_PENDING, pct } from './core/pricing.js';
 import { parseSalesforceItems, US_STATES } from './core/salesforce.js';
 import { parseTypedAddress, buildingStyleNumber } from './core/address-typed.js';
 import { looksGarbled, ocrLinesToItems } from './core/ocr-items.js';
 import { newQuote, fromSalesforce, fromEmail, deriveNames, healAddresses, partyName, customerName, todayISO, stateName, quoteRef, destination } from './core/model.js';
 import { parseRequestEmail } from './core/intake.js';
 import { zipStates, zipStateMismatch, zipStatesText } from './core/zipstate.js';
-import { evaluate, contentHash, DEAL_TYPES, dealEvidence, REVIEW_TO, DELIVERY, isDestinationTerm, COST_OF_MONEY_BY } from './core/rules.js';
+import { evaluate, contentHash, DEAL_TYPES, dealEvidence, REVIEW_TO, DELIVERY, isDestinationTerm, COST_OF_MONEY_BY, pendingItems, approvePending } from './core/rules.js';
 import { scanText, scanFileName } from './core/evidence.js';
 import { msgText } from './core/msg.js';
-import { buildPackage, sharepointPath, approvalKey, isApproved, safe, NUMBERED_FOLDERS, filingWhere, filedHash, versionNo, folderNames as folderNamesOf, pathCheck, SHAREPOINT_HOME, FOLDER_USE } from './core/package.js';
+import { buildPackage, sharepointPath, approvalKey, isApproved, safe, NUMBERED_FOLDERS, filingWhere, filedHash, versionNo, folderNames as folderNamesOf, pathCheck, SHAREPOINT_HOME, FOLDER_USE, sameVersion } from './core/package.js';
 window.NUMBERED_FOLDERS = NUMBERED_FOLDERS;
 import { loadPackaging, packOrder, quotePacking, boxesText, setPackagingOverrides, packagingInfo, guideGroupFor } from './core/packaging.js';
 import { deriveTax, collects } from './core/tax.js';
@@ -1253,7 +1253,7 @@ function lineNote(l) {
   }
   const bits = [];
   if (l.special !== null) bits.push(`<span class="${l.ok ? 'ok' : 'bad'}">Special price ${money(l.special)}${l.approver ? ', approved by ' + esc(l.approver) : ''}.</span>`);
-  if (l.requested !== null) bits.push(`<span class="warn">Special price ${money(l.requested)} not approved yet: the ${noun()} uses today's price. The review email asks BD Operations to take it to Mike Cohen.</span>`);
+  if (l.requested !== null) bits.push(`<span class="warn">Special price ${money(l.requested)} waiting for Mike Cohen. The review copy shows it, marked PENDING APPROVAL, and the review email asks BD Operations to take it to him. When it comes back approved, press Approved on the File and approve step.</span>`);
   if (l.feePct) bits.push(`<span class="ok">${!l.lineFeeSet && l.feePct === l.stdFee ? 'Standard fee' : 'Fee'} of ${l.feePct}% built into the unit price.</span>`);
   if (l.note) bits.push(`<span class="warn">Price list note: ${esc(l.note)}</span>`);
   if (l.sfUnit !== null && l.unit !== null && Math.abs(l.sfUnit - l.unit) > 0.005) bits.push(`<span class="warn">Salesforce had ${money(l.sfUnit)}${l.sfDisc ? ` (${l.sfDisc}% off)` : ''}. The quote uses the policy price; correct Salesforce afterwards.</span>`);
@@ -1306,7 +1306,7 @@ function stepItems(ev) {
       </div>
       <div data-note="${i}">${cl ? lineNote(cl) : ''}</div>
       ${open ? `<div class="grid exc">
-        ${field(`lines.${i}.specialPrice`, 'Approved special unit price (USD)', { cls: 'c4', type: 'number', step: '0.01', optional: true })}
+        ${field(`lines.${i}.specialPrice`, 'Special unit price (USD)', { cls: 'c4', type: 'number', step: '0.01', optional: true })}
         ${field(`lines.${i}.approver`, 'Approved by', { cls: 'c4', options: [['', 'Choose'], ...APPROVERS_PRICE.map((a) => [a, a]), [REQUEST_APPROVAL, 'Not yet: ask Mike Cohen']] })}
         ${field(`lines.${i}.earlierDate`, 'Date of their earlier price', { cls: 'c4', type: 'date', optional: true, hint: 'Only when they already hold this price from us.' })}
       </div>` : `<button class="btn link small" data-action="show-exc" data-i="${i}">Special price on this line</button>`}
@@ -1384,7 +1384,7 @@ function stepDelivery(ev) {
   ${card('Shipping charge', ship, { aside: term !== 'FCA' && Q.shipping.status === 'confirmed' ? `<b class="subtotal">${money(c.shippingQuoted)}</b>` : '' })}
   ${card(est ? 'Payment the estimate assumes' : 'Payment and validity', `<div class="grid">
     ${field('paymentTerms', 'Payment terms', { cls: 'c6', options: PAYMENT_TERMS.map((p) => [p.value, p.label]) })}
-    ${isNet ? field('paymentApprover', 'Who in Finance approved the net terms?', { cls: 'c6', need: !String(Q.paymentApprover || '').trim(), list: 'finance-names', hint: 'Net terms go on only when Finance approved them for this customer.' }) + `<datalist id="finance-names">${FINANCE_APPROVERS.map((a) => `<option value="${esc(a)}">`).join('')}</datalist>` : ''}
+    ${isNet ? field('paymentApprover', 'Who in Finance approved the net terms?', { cls: 'c6', need: !String(Q.paymentApprover || '').trim(), list: 'finance-names', hint: `Not approved yet? Choose "${FINANCE_PENDING}": the review email asks, and the review copy is marked pending approval.` }) + `<datalist id="finance-names">${[...FINANCE_APPROVERS, FINANCE_PENDING].map((a) => `<option value="${esc(a)}">`).join('')}</datalist>` : ''}
     ${!est && isNet && c.paymentDays > 45 ? field('costOfMoneyBy', 'Cost of money charge', { cls: 'c6', options: [['', 'None: not directed'], ...COST_OF_MONEY_BY.map((a) => [a, `Directed by ${a}`])], hint: 'Only when Troy Spier or Mike Cohen direct it (Policy v2 section 10).' }) : ''}
     ${!est && isNet && c.paymentDays > 45 && Q.costOfMoneyBy ? field('costOfMoneyPct', `Rate ${esc(Q.costOfMoneyBy)} gave (% a year)`, { cls: 'c6', type: 'number', step: '0.01', need: !(Number(Q.costOfMoneyPct) > 0) }) : ''}
     ${est ? '' : field('rates.validityDays', 'Prices valid for', { cls: 'c6', options: [[30, '30 days (standard)'], [45, '45 days (needs Leadership approval)'], [60, '60 days (needs Leadership approval)'], [90, '90 days (needs Leadership approval)']] })}
@@ -1544,8 +1544,8 @@ function finishTasks(ev) {
   const h = contentHash(Q); const d = Q.done || {};
   const approved = isApproved(Q, ev, h);
   return [
-    { id: 'folders', stage: 'approval', title: 'Put the files in SharePoint', done: d.folders === h && d.foldersZip === h, summary: sharepointPath(Q) },
-    { id: 'review', stage: 'approval', title: 'Ask BD Operations to approve it', done: Q.submittedHash === h, summary: 'Review email downloaded for this version' },
+    { id: 'folders', stage: 'approval', title: 'Put the files in SharePoint', done: sameVersion(Q, d.folders) && sameVersion(Q, d.foldersZip), summary: sharepointPath(Q) },
+    { id: 'review', stage: 'approval', title: 'Ask BD Operations to approve it', done: sameVersion(Q, Q.submittedHash), summary: 'Review email downloaded for this version' },
     { id: 'approvals', stage: 'approval', title: 'Record the approval', done: approved, summary: (() => { const r = (Q.approvals || []).find((a) => a.hash === h); return r ? `Approved by ${r.by} on ${longDate(r.date)}` : 'Waiting for BD Operations'; })() },
     { id: 'customer', stage: 'send', title: 'Send it to the customer', done: d.customer === h, summary: `To ${Q.contact.email || 'the customer'}` },
     { id: 'folder07', stage: 'send', title: 'Save it in folder 07', done: d.folder07 === h, summary: '07 Gate 4 Record and Submission' },
@@ -1575,7 +1575,7 @@ function stepApproval(ev) {
   const stale = (Q.approvals || []).filter((a) => a.hash !== h).length;
   const bodies = {
     folders: () => {
-      const got = (Q.done || {}).foldersZip === h;
+      const got = sameVersion(Q, (Q.done || {}).foldersZip);
       const where = filingWhere(Q);
       const n = folderNamesOf(Q);
       const sameName = n.cust === n.div;
@@ -1610,8 +1610,8 @@ function stepApproval(ev) {
     },
     review: () => `<p>${hasCustomerEmail() ? "Download the review email and send it. The customer's email is already attached." : "Download the review email, attach the customer's original email, and send it. To have it attached for you, add their email on the Customer step."}</p>
       <div class="row-btns"><button class="btn primary" data-action="dl" data-what="review">${ICON.mail} Download the review email</button></div>
-      ${Q.submittedHash && Q.submittedHash !== h ? note('warn', `The ${noun()} changed after you sent it for review. Send this version instead.`) : ''}`,
-    approvals: () => `${Q.terms && Q.terms !== 'standard' ? note('warn', '<b>Not our standard terms.</b> BD Operations must approve this quotation before it goes to the customer, without exception.') : ''}${stale ? note('warn', `${stale} earlier approval${stale > 1 ? 's were' : ' was'} for a version that has since changed, so ${stale > 1 ? 'they no longer count' : 'it no longer counts'}.`) : ''}
+      ${Q.submittedHash && !sameVersion(Q, Q.submittedHash) ? note('warn', `The ${noun()} changed after you sent it for review. Send this version instead.`) : ''}`,
+    approvals: () => pendingItems(Q).length && !isApproved(Q, ev, h) ? approvePendingHtml(ev) : `${Q.terms && Q.terms !== 'standard' ? note('warn', '<b>Not our standard terms.</b> BD Operations must approve this quotation before it goes to the customer, without exception.') : ''}${stale ? note('warn', `${stale} earlier approval${stale > 1 ? 's were' : ' was'} for a version that has since changed, so ${stale > 1 ? 'they no longer count' : 'it no longer counts'}.`) : ''}
       <p>When BD Operations replies that it's approved, enter who and when.</p><ul class="approvals">${ev.approvals.map((a, i) => {
         const key = approvalKey(a, i);
         const rec = recs.find((x) => x.key === key);
@@ -1681,7 +1681,7 @@ function stepSend(ev) {
     customer: () => `<p>Download the ${noun()}${isEst() ? '' : ' and the bank letter'} and send ${isEst() ? 'it' : 'them'} to ${esc(Q.contact.email || 'the customer')} in your own email.</p>
       <div class="row-btns"><button class="btn primary" data-action="dl" data-what="pdf">${ICON.download} ${isEst() ? 'Estimate' : 'Quotation'} PDF</button>${isEst() ? '' : `<button class="btn" data-action="dl" data-what="bank">${ICON.download} Bank letter</button>`}<button class="btn link small" data-action="dl" data-what="customer">Want a draft email? (optional)</button></div>
       ${!SERVER.pdf ? note('warn', `This copy of the site cannot make PDFs. Open the Word ${noun()} and choose File > Save as > PDF.`) : ''}`,
-    folder07: () => `<p>Required the same day (Policy v2 section 9). Download the 07 files, then drag in from Outlook the email you sent and BD Operations' approval email.</p>
+    folder07: () => `<p>Required the same day (Policy v2 section 9). Download the 07 files, then drag in from Outlook the email you sent and BD Operations' approval email.</p>${finalNow() ? `<p>The download also holds the final working files for <b>06 Proposal or Quote</b>. In 06, put <b>NOT CURRENT -</b> in front of the names of the review copy (the files ending in _PENDING), then drag the new files in.</p>` : ''}
       <div class="row-btns"><button class="btn primary" data-action="dl" data-what="folder07">${ICON.download} Download the 07 files</button></div>
       <p class="small muted">${esc(sharepointPath(Q).split(' > ').slice(2).join(' > '))} &gt; 07 Gate 4 Record and Submission</p>
       ${Q.tax.status === 'exempt' ? `<p class="small">Also save their tax exemption certificate in 03 and send a copy to Elizabeth Gomez and Troy Spier.</p>` : ''}`,
@@ -2069,8 +2069,31 @@ async function savePacking(part) {
   else { setPackagingOverrides(overrides); CFG.packaging = { ...(CFG.packaging || {}), overrides }; }
   save(); rerenderStep(); autoLookups(0);
 }
+// Sean, 8 Dec 2026: the review copy asked for a special price or net terms. When BD Operations' approval comes back, one
+// press makes the final quote. A price the approver changed is typed over first; a cleared price means declined.
+function approvePendingHtml(ev) {
+  const items = pendingItems(Q);
+  const fin = Q.paymentApprover && !/^not yet/i.test(Q.paymentApprover) ? Q.paymentApprover : FINANCE_APPROVERS[0];
+  const rows = items.map((it) => it.kind === 'price'
+    ? `<li><span class="grow">${esc(it.part)} <span class="small muted">(today ${money(it.start)})</span></span><label class="small" for="pp_${it.index}">Approved price</label> <input id="pp_${it.index}" class="sm-num" type="number" step="0.01" data-pend-price="${it.index}" value="${esc(String(it.price))}"></li>`
+    : `<li><span class="grow">${esc(it.terms)} payment terms</span><label class="small" for="pp_fin">Approved by</label> <select id="pp_fin" data-pend-fin>${FINANCE_APPROVERS.map((a) => `<option ${a === fin ? 'selected' : ''}>${esc(a)}</option>`).join('')}</select></li>`).join('');
+  return `<p>The review copy asked for ${items.length > 1 ? 'these' : 'this'}, marked PENDING APPROVAL. When BD Operations replies that it's approved, press <b>Approved</b>: the Desk makes the final ${noun()}. If a price came back different, type it in first.</p>
+    <ul class="todo pend-list">${rows}</ul>
+    <div class="appr-form grid tight"><div class="f c5"><label for="ab_0">BD Operations approval from</label><input id="ab_0" data-appr-by="bdops" placeholder="Name on the approval email"></div>
+      <div class="f c4"><label for="ad_0">Date</label><input id="ad_0" type="date" data-appr-date="bdops" value="${todayISO()}"></div><div class="c3 end"><button class="btn primary" data-action="approve" data-key="bdops">${ICON.check} Approved</button></div></div>`;
+}
 function recordApproval(key) {
   Q._open = null;
+  if (key === 'bdops' && pendingItems(Q).length) {
+    const by = ($('[data-appr-by="bdops"]') || {}).value || ''; const date = ($('[data-appr-date="bdops"]') || {}).value || todayISO();
+    if (!by.trim()) return toast('Enter who approved it, as written in the approval email.');
+    const prices = {}; for (const el of document.querySelectorAll('[data-pend-price]')) prices[el.dataset.pendPrice] = el.value.trim();
+    const financeBy = ($('[data-pend-fin]') || {}).value || undefined;
+    const n = approvePending(Q, { by: by.trim(), date, prices, financeBy });
+    for (const k of Object.keys(Q)) delete Q[k]; Object.assign(Q, n);
+    save(); rerenderStep();
+    return toast(`Approved. The final ${noun()} is ready: continue to Send.`);
+  }
   const by = (document.querySelector(`[data-appr-by="${CSS.escape(key)}"]`) || {}).value || '';
   const date = (document.querySelector(`[data-appr-date="${CSS.escape(key)}"]`) || {}).value || todayISO();
   if (!by.trim()) return toast('Enter who approved it, as written in the approval email.');
@@ -2137,8 +2160,10 @@ function issuedNow(q) {
   if (!q.issuedAt) return false;
   const h = contentHash(q);
   if (q.issuedHash) return q.issuedHash === h;
-  const filed = filedHash(q); return !filed || filed === h;
+  const filed = filedHash(q); return !filed || sameVersion(q, filed);
 }
+// The approved quote replaced a review copy marked PENDING APPROVAL that is already in 06 (Sean, 8 Dec 2026).
+const finalNow = () => !!(Q.finalized && Q.finalized.to === contentHash(Q));
 function markDone(task) { (Q.done ||= {})[task] = contentHash(Q); Q._open = null; save(); rerenderStep(); }
 function download(bytes, name, mime) {
   const url = URL.createObjectURL(new Blob([bytes], { type: mime }));
@@ -2156,10 +2181,11 @@ async function downloadOne(out, what) {
   if (what === 'customer') { const e = out.emlFiles[1]; download(e.bytes, e.name, 'message/rfc822'); markDone('customer'); return; }
   if (what === 'folder07') {
     const z = new window.JSZip(); const f = z.folder('07 Gate 4 Record and Submission');
+    if (finalNow()) { const w = z.folder('06 Proposal or Quote'); w.file(out.names.quoteDocx, out.quoteDocx); w.file(out.names.calc, out.calcXlsx); if (out.quotePdf) w.file(out.names.quotePdf, out.quotePdf); }
     if (out.quotePdf) f.file(out.names.pdf07, out.quotePdf);
     if (TEMPLATES.bank) f.file(out.names.bank07, TEMPLATES.bank);
     f.file(out.names.gate4, out.gate4.replace(/\n/g, '\r\n'));
-    download(await z.generateAsync({ type: 'uint8array' }), `${safe(Q.customer)} ${safe(quoteRef(Q))} - 07 sent copies.zip`, 'application/zip'); markDone('folder07'); return;
+    download(await z.generateAsync({ type: 'uint8array' }), `${safe(Q.customer)} ${safe(quoteRef(Q))} - ${finalNow() ? "06 and 07 final files" : "07 sent copies"}.zip`, 'application/zip'); markDone('folder07'); return;
   }
 }
 async function showPreview(out) {
