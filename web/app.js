@@ -2,7 +2,7 @@
 // All business logic lives in web/core; this file asks only the questions a
 // person can answer, runs the automatic lookups (sales tax, freight,
 // packing) and hands the finished files out.
-import { calculate, loadPriceList, allParts, nearParts, normalizePart, productName, isAccessory, money, longDate, PAYMENT_TERMS, APPROVERS_PRICE, REQUEST_APPROVAL, FEE_SETTERS, FINANCE_APPROVERS, FINANCE_PENDING, FINANCE_ON_ACCOUNT, isPendingName, pct } from './core/pricing.js';
+import { calculate, loadPriceList, allParts, nearParts, makerPart, normalizePart, productName, isAccessory, money, longDate, PAYMENT_TERMS, APPROVERS_PRICE, REQUEST_APPROVAL, FEE_SETTERS, FINANCE_APPROVERS, FINANCE_PENDING, FINANCE_ON_ACCOUNT, isPendingName, pct } from './core/pricing.js';
 import { parseSalesforceItems, US_STATES } from './core/salesforce.js';
 import { parseTypedAddress, buildingStyleNumber } from './core/address-typed.js';
 import { looksGarbled, ocrLinesToItems } from './core/ocr-items.js';
@@ -287,9 +287,10 @@ function livePrices() {
     const name = app.querySelector(`[data-price-name="${i}"]`), u = app.querySelector(`[data-price-unit="${i}"]`), x = app.querySelector(`[data-price-ext="${i}"]`);
     if (!String(r.part || '').trim()) { if (name) name.textContent = ''; if (u) u.textContent = '–'; if (x) x.textContent = '–'; return; }
     const l = c.lines[++k];
-    const near = !l.entry ? nearParts(r.part) : [];
+    const mk = !l.entry ? makerPart(r.part) : null;
+    const near = !l.entry && !mk ? nearParts(r.part) : [];
     const typing = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.price === `${i}.part`;
-    if (name && !l.entry && typing) { name.textContent = ''; name.className = 'muted'; } else if (name) { name.textContent = l.entry && l.unit === null ? 'No confirmed price in Calculator v12 yet: ask Troy Spier before quoting it' : l.entry ? (productName(l.part) || catalogDesc(l.part) || '') : near.length ? `Not in Calculator v12. Did you mean ${near.join(', ')}?` : 'Not in Calculator v12: end of life, or check the part number'; name.className = l.entry && l.unit !== null ? 'muted' : 'bad-text'; }
+    if (name && !l.entry && typing) { name.textContent = ''; name.className = 'muted'; } else if (name) { name.textContent = l.entry && l.unit === null ? 'No confirmed price in Calculator v12 yet: ask Troy Spier before quoting it' : l.entry ? (productName(l.part) || catalogDesc(l.part) || '') : mk ? `Same model as ${mk}, the version in Calculator v12: if they can take it, type ${mk}` : near.length ? `Not in Calculator v12. Did you mean ${near.join(', ')}?` : 'Not in Calculator v12: end of life, or check the part number'; name.className = l.entry && l.unit !== null ? 'muted' : 'bad-text'; }
     if (u) u.textContent = l.unit !== null ? money(l.unit) : '–';
     if (x) x.textContent = l.ext !== null && l.ok ? money(l.ext) : '–';
   });
@@ -884,8 +885,11 @@ function partMatches(text, max = 60) {
   const t = String(text || '').trim().toUpperCase(); const q = squash(t);
   const all = allParts().map((x) => ({ part: x.part, name: productName(x.part) || catalogDesc(x.part) || '' }));
   if (!q) return all.slice(0, max);
+  // Another version of a maker's model (Calian 33-3990XF-14-01): the calculator item of that model comes first.
+  const mk = makerPart(t); const maker = mk ? all.filter((x) => x.part === mk).map((x) => ({ ...x, maker: true })) : [];
   const rank = (x) => { const P = x.part.toUpperCase(); const S = squash(P); return P === t ? 0 : P.startsWith(t) || S.startsWith(q) ? 1 : S.includes(q) ? 2 : squash(x.name).includes(q) ? 3 : 9; };
-  return all.map((x) => [rank(x), x]).filter(([r]) => r < 9).sort((a, b) => a[0] - b[0] || a[1].part.localeCompare(b[1].part)).map(([, x]) => x).slice(0, max);
+  const ranked = all.map((x) => [rank(x), x]).filter(([r]) => r < 9).sort((a, b) => a[0] - b[0] || a[1].part.localeCompare(b[1].part)).map(([, x]) => x).filter((x) => x.part !== mk);
+  return [...maker, ...ranked].slice(0, max);
 }
 function initPartCombo() {
   const pop = document.createElement('div'); pop.id = 'part-pop'; pop.className = 'combo-pop'; pop.setAttribute('role', 'listbox'); pop.setAttribute('aria-label', 'Part numbers'); pop.hidden = true;
@@ -902,7 +906,7 @@ function drawCombo() {
   const pop = $('#part-pop'); const inp = COMBO.input; if (!pop || !inp || !inp.isConnected) return closeCombo();
   COMBO.items = partMatches(inp.value);
   pop.innerHTML = COMBO.items.length
-    ? COMBO.items.map((x, i) => `<div class="combo-opt${i === COMBO.hit ? ' on' : ''}" role="option" id="po-${i}" aria-selected="${i === COMBO.hit}" data-i="${i}"><b>${esc(x.part)}</b>${unitPrice(x.part) !== null ? `<em class="combo-price">${money(unitPrice(x.part))}</em>` : ''}${x.name ? `<span>${esc(x.name)}</span>` : ''}</div>`).join('')
+    ? COMBO.items.map((x, i) => `<div class="combo-opt${i === COMBO.hit ? ' on' : ''}" role="option" id="po-${i}" aria-selected="${i === COMBO.hit}" data-i="${i}"><b>${esc(x.part)}</b>${unitPrice(x.part) !== null ? `<em class="combo-price">${money(unitPrice(x.part))}</em>` : ''}${x.maker ? `<span>Same model as ${esc(inp.value.trim())}: check the version${x.name ? '. ' + esc(x.name) : ''}</span>` : x.name ? `<span>${esc(x.name)}</span>` : ''}</div>`).join('')
     : '<div class="combo-none">No part in Calculator v12 matches. It may be end of life.</div>';
   pop.hidden = false; inp.setAttribute('aria-expanded', 'true'); inp.setAttribute('aria-controls', 'part-pop');
   if (COMBO.hit >= 0) inp.setAttribute('aria-activedescendant', `po-${COMBO.hit}`); else inp.removeAttribute('aria-activedescendant');
@@ -1248,6 +1252,8 @@ function stepCustomer() {
 function lineNote(l) {
   if (!l.entry) {
     const P = String(l.part || '').toUpperCase();
+    const mk = makerPart(P);
+    if (mk) return `<div class="line-note"><span class="warn">${esc(l.part)} looks like another version of the same model as ${esc(mk)}${productName(mk) || catalogDesc(mk) ? ' (' + esc(productName(mk) || catalogDesc(mk)) + ')' : ''}, the version in Calculator v12. If they can take ${esc(mk)}, use it to price this line:</span> <button class="btn small" data-action="use-part" data-from="${esc(l.part)}" data-part="${esc(mk)}" data-keep="1">Use ${esc(mk)}</button></div>`;
     const near = nearParts(P);
     return `<div class="line-note"><span class="bad">${esc(l.part)} is not in the US Quote Price Calculator v12, so it cannot be quoted (it may be end of life).${near.length ? ' Current parts close to it:' : ' Check the part number, or ask Carlos.'}</span>${near.map((x) => ` <button class="btn small" data-action="use-part" data-from="${esc(l.part)}" data-part="${esc(x)}">${esc(x)}</button>`).join('')}</div>`;
   }
@@ -1995,7 +2001,7 @@ async function onClick(e) {
     case 'filing': Q.filing = b.dataset.k === 'where' ? { where: b.dataset.v || 'ask', at: contentHash(Q) } : { ...(Q.filing || {}), [b.dataset.k]: b.dataset.v === 'true' }; if ((Q.done || {}).foldersZip) delete Q.done.foldersZip; save(); rerenderStep(); break;
     case 'save-owner': return saveOwnerProfile();
     case 'add-owner': return addOwner();
-    case 'use-part': { const ln = Q.lines.find((x) => x.part === b.dataset.from); if (ln) { ln.part = b.dataset.part; ln.desc = catalogDesc(ln.part) || ''; delete ln.suggest; } autoNames(); sync(); save(); rerenderStep(); autoLookups(0); break; }
+    case 'use-part': { const ln = Q.lines.find((x) => x.part === b.dataset.from); if (ln) { ln.part = b.dataset.part; ln.desc = catalogDesc(ln.part) || (b.dataset.keep ? ln.desc || '' : ''); delete ln.suggest; } autoNames(); sync(); save(); rerenderStep(); autoLookups(0); break; }
     case 'save-pack': return savePacking(b.dataset.part);
     case 'boxes-edit': { const { pack } = packagesNow(); Q.boxesManual = pack.boxes.length ? pack.boxes.map((x) => ({ box: x.box, count: x.count })) : [{ box: Object.keys(packagingInfo().boxes)[0], count: 1 }]; save(); rerenderStep(); autoLookups(0); break; }
     case 'boxes-auto': Q.boxesManual = null; save(); rerenderStep(); autoLookups(0); break;

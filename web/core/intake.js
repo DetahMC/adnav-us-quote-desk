@@ -1,4 +1,4 @@
-import { nearParts } from './pricing.js';
+import { nearParts, makerPart, RENAMED } from './pricing.js';
 import { dutyFreeClauses, customerFlowdowns } from './dutyfree.js';
 // Reads a customer's request email (pasted text or a saved .eml file) and pulls
 // out what a quote needs: who is asking, where it ships, which price-list parts
@@ -267,7 +267,9 @@ export function parseRequestEmail(raw, parts, { today } = {}) {
   // Header lines of quoted messages (From, Sent, To, Cc, Subject) never name what is being ordered: a subject
   // such as "Certus Mini N Quotation" is not a request for a CERTUS-MINI-N. Blanked, keeping every position.
   const upper = upperOf(main);
-  const byLen = [...parts].sort((a, b) => b.length - a.length);
+  // An item's old calculator name (TW3990XF-G) still finds it, under the name the company uses now.
+  const oldNames = Object.keys(RENAMED).filter((o) => parts.includes(RENAMED[o]));
+  const byLen = [...parts, ...oldNames].sort((a, b) => b.length - a.length);
   const qtyAt = (idx, len, U = upper) => {
     const lineStart = U.lastIndexOf('\n', idx) + 1; const lineEnd = (U.indexOf('\n', idx) + 1 || U.length + 1) - 1;
     const pre = U.slice(lineStart, idx).replace(/^\s*(?:[-*•]|\d+[.)])\s+/, ''); const post = U.slice(idx + len, lineEnd);
@@ -286,7 +288,7 @@ export function parseRequestEmail(raw, parts, { today } = {}) {
     if (taken.some(([s, e]) => h.idx < e && h.idx + h.len > s)) continue;
     taken.push([h.idx, h.idx + h.len]);
     const qty = qtyAt(h.idx, h.len);
-    f.lines.push({ part: h.part, qty: qty || 1, qtyFound: !!qty, at: h.idx, from: h.byName ? h.text.trim() : '' });
+    f.lines.push({ part: RENAMED[h.part] && parts.includes(RENAMED[h.part]) ? RENAMED[h.part] : h.part, qty: qty || 1, qtyFound: !!qty, at: h.idx, from: h.byName ? h.text.trim() : '' });
   }
   // "6 of the evaluation kits" with no product named: the kit of the one product they asked about.
   const named = [...new Set(f.lines.map((l) => l.part))];
@@ -363,8 +365,8 @@ export function parseRequestEmail(raw, parts, { today } = {}) {
   });
   f.lines = merged.map(({ part, qty, qtyFound, from, confirm }) => ({ part, qty, qtyFound, ...(from ? { from } : {}), ...(confirm ? { confirm } : {}) }));
   // Things that look like part numbers but are not on the price list.
-  const unknown = [...new Set((main.match(/\b[A-Z][A-Z0-9]{2,}(?:-[A-Z0-9]{1,}){1,5}\b/g) || []))].filter((t) => !parts.some((p) => p.toUpperCase() === t) && !taken.some(([s, e]) => upper.indexOf(t) >= s && upper.indexOf(t) < e) && !/^(RFQ|RFP|PO|Q|ITAR|EAR|FOB|DAP|CPT|FCA|NET|DFARS|FAR|ISO|AS\d|MIL|ECCN|CAGE)/.test(t));
-  f.unknownParts = unknown.slice(0, 8).map((t) => ({ text: t, qty: qtyAt(upper.indexOf(t), t.length), near: nearParts(t, parts, 3) }));
+  const unknown = [...new Set((main.match(/\b(?:[A-Z][A-Z0-9]{2,}|33-\d{3,}[A-Z]{0,3})(?:-[A-Z0-9]{1,}){1,5}\b/g) || []))].filter((t) => !parts.some((p) => p.toUpperCase() === t) && !taken.some(([s, e]) => upper.indexOf(t) >= s && upper.indexOf(t) < e) && !/^(RFQ|RFP|PO|Q|ITAR|EAR|FOB|DAP|CPT|FCA|NET|DFARS|FAR|ISO|AS\d|MIL|ECCN|CAGE)/.test(t));
+  f.unknownParts = unknown.slice(0, 8).map((t) => ({ text: t, qty: qtyAt(upper.indexOf(t), t.length), ...(makerPart(t) ? { maker: makerPart(t) } : {}), near: makerPart(t) ? [makerPart(t)] : nearParts(t, parts, 3) }));
 
   // Their reference, the subject, and the reply-by date.
   const subject = hdr('subject').replace(/^(re|fw|fwd):\s*/gi, '');
@@ -416,7 +418,7 @@ export function parseRequestEmail(raw, parts, { today } = {}) {
   if (!company && !f.contact.name) missing.push('the customer name');
   if (!f.contact.email && !f.contact.name) missing.push('the contact');
   if (!f.shipTo) missing.push('the delivery address');
-  for (const u of f.unknownParts) found.push(['Not in Calculator v12 (cannot be quoted; may be end of life)', `${u.text}${u.near.length ? ' (did they mean ' + u.near.join(' or ') + '?)' : ''}`]);
+  for (const u of f.unknownParts) if (u.maker) found.push(["Maker's part number", `${u.text} is listed in Calculator v12 as ${u.maker}`]); else found.push(['Not in Calculator v12 (cannot be quoted; may be end of life)', `${u.text}${u.near.length ? ' (did they mean ' + u.near.join(' or ') + '?)' : ''}`]);
   if (!f.lines.length) missing.push('price-list part numbers');
   return { fields: { ...f, customer: company }, found, missing, text: main.trim() };
 }

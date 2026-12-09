@@ -91,7 +91,7 @@ export function calculatorInputs(q, ev) {
   const lines = calc.lines.slice(0, MAX_LINES);
   for (let i = 0; i < MAX_LINES; i++) {
     const r = FIRST_ROW + i; const l = lines[i];
-    qc[`B${r}`] = l ? l.part : null;
+    qc[`B${r}`] = l ? l.calcPart || l.part : null; // the calculator's own name, so its price lookup finds it
     qc[`C${r}`] = l ? l.qty : null;
     // A price still waiting for Mike Cohen goes in as the special price with "Not yet" as its approver: the calculator's
     // own check then says it is not approved, which is true until the File and approve step's Approved press.
