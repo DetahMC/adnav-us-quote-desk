@@ -64,12 +64,20 @@ export function paymentDays(term) {
 }
 
 let PRICE_INDEX = null;
+// Items the company has renamed since Calculator v12 was written. The new name is the one quotes print and the
+// one the part list offers; the old calculator name still finds the item, and the calculator copy (Quote Calculator
+// column B, which looks the price up) keeps the calculator's own name.
+// TW3990XF-G: purchasing (Jenny Tran-Cruz, 23 Jul 2026) renamed it to its vendor part number 33-3990XF-01-10
+// "to avoid confusion"; Sean, 9 Dec 2026: quotes show 33-3990XF-01-10.
+export const RENAMED = { 'TW3990XF-G': '33-3990XF-01-10' };
 export function loadPriceList(rows) {
   // rows: [part, listName, one-unit list price, transfer price, note, column J (lowest unit price in Troy Spier's sheet; empty in v12), standard unit price on the quote]
   // (Calculator v12 Price List A, B, C, D, I, J, H). A transfer price that is not a number ("Not confirmed") leaves the part unpriced, as in the workbook. Column H is the quotable unit price; tests check the Desk gives it for every part.
   PRICE_INDEX = new Map();
   for (const [part, list, highest, transfer, note, full, quoted] of rows) {
-    PRICE_INDEX.set(part.toUpperCase(), { part, list, highest, transfer, note, full: full ?? null, quoted: quoted ?? null });
+    const now = RENAMED[part.toUpperCase()];
+    const e = { part: now || part, calcPart: part, list, highest, transfer, note, full: full ?? null, quoted: quoted ?? null };
+    PRICE_INDEX.set(part.toUpperCase(), e); if (now) PRICE_INDEX.set(now.toUpperCase(), e);
   }
   return PRICE_INDEX;
 }
@@ -116,7 +124,34 @@ export function nearParts(text, parts = allParts().map((x) => x.part), max = 4) 
     return P.startsWith(t + '-') || t.startsWith(P + '-') || (t.length > 5 && P.replace(/-/g, '') === t.replace(/-/g, '')) || (tt.length > 1 && inOrder(tt, P.split('-')) && P.split('-').length - tt.length <= 1);
   }).slice(0, max);
 }
-export function allParts() { return PRICE_INDEX ? [...PRICE_INDEX.values()] : []; }
+/**
+ * The Calculator v12 part that a maker's own part number stands for, or null.
+ * Some calculator parts carry the maker's model in their name: TW3990XF-G is the Calian (Tallysman)
+ * TW3990XF antenna, whose Calian ordering codes read 33-3990XF-00-10-5000, 33-3990XF-14-01 and so on.
+ * A typed number matches when one of its pieces is that model (3990XF), and only one calculator part
+ * carries it. The result is a suggestion: the maker's other versions (connector, cable) may differ, so
+ * the Desk asks the salesperson to check the version before using it. Models made only of digits (8825, 5521) are too easily another maker's number, so they
+ * count only in Calian's own 33-<model>-... ordering format. Nothing else is guessed.
+ */
+export function makerPart(text) {
+  const t = String(text || '').trim().toUpperCase();
+  if (!t || !PRICE_INDEX || PRICE_INDEX.has(t)) return null;
+  const models = new Map();
+  for (const { part, calcPart } of allParts()) {
+    const m = /^[A-Z]{2,4}(\d{3,}[A-Z]{0,3})$/.exec(calcPart.toUpperCase().split(/[-_]/)[0]);
+    if (m && m[1].length >= 4) models.set(m[1], models.has(m[1]) ? null : part); // null: two parts share it
+  }
+  const bits = t.split(/[\s\-_/.]+/).filter(Boolean);
+  const calian = /^33$/.test(bits[0] || '') && bits.length >= 3;
+  const hits = new Set();
+  bits.forEach((b, i) => {
+    const core = b.replace(/^[A-Z]{1,4}(?=\d)/, '');
+    const part = models.get(core);
+    if (part && (/[A-Z]/.test(core) || (calian && i === 1))) hits.add(part);
+  });
+  return hits.size === 1 ? [...hits][0] : null;
+}
+export function allParts() { return PRICE_INDEX ? [...new Set(PRICE_INDEX.values())] : []; }
 
 // Products (navigation units, kits, systems) and accessories (cables, antennas,
 // cases, mounts, spares, warranties), from the part number. Used for the warranty
@@ -164,6 +199,7 @@ export function calculate(q) {
     // The part number exactly as Calculator v12 spells it (M1.6x4MM-SH-SS keeps its small x), whatever was typed.
     const entry = priceEntry(l.part);
     const part = entry ? entry.part : String(l.part).trim().toUpperCase();
+    const calcPart = entry ? entry.calcPart : part; // Calculator v12's own name, for the calculator copy
     const qty = num(l.qty);
     const transfer = entry ? num(entry.transfer) : null;
     const listPrice = entry ? entry.highest : null; // D25: one-unit list price
@@ -204,7 +240,7 @@ export function calculate(q) {
     else if (requested !== null) check = `OK. Special price $${requested.toFixed(2)} pending approval by Mike Cohen`;
     else check = 'OK';
     return {
-      index: i, part, desc: l.desc || productName(part), qty, entry, listPrice, transfer, dutyUnit, before, stdFee, start: standardUnit, special,
+      index: i, part, calcPart, desc: l.desc || productName(part), qty, entry, listPrice, transfer, dutyUnit, before, stdFee, start: standardUnit, special,
       approver: approver || '', requested, earlierDate: typed !== null && l.earlierDate ? l.earlierDate : '', feePct, lineFeeSet: lineFee !== null, unit, ext, check, note: entry ? entry.note || '' : '',
       ok: check.startsWith('OK'), family: warrantyFamily(part), sfUnit: num(l.sfUnit), sfDisc: num(l.sfDisc),
     };

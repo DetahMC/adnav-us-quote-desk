@@ -3,7 +3,11 @@
 // quantity tables assume.
 // Parts the guide does not cover are assigned once in Settings > Shipping
 // (overrides: {PART: groupKey | 'box:<Box name>' (one box per unit) | 'none'}).
+import { RENAMED } from './pricing.js';
 let PK = null; let OVR = {};
+// The guide and its rules use Calculator v12's names: an item renamed since (33-3990XF-01-10, once TW3990XF-G) packs under its old name.
+const OLD_NAME = Object.fromEntries(Object.entries(RENAMED).map(([o, n]) => [n, o]));
+const guideName = (part) => { const p = String(part || '').trim().toUpperCase(); return OLD_NAME[p] || p; };
 export function loadPackaging(data, overrides) {
   PK = { ...data, partGroups: data.partGroups.map(([re, g]) => [new RegExp(re), g]), noShip: (data.noShip || []).map((re) => new RegExp(re)), guideNamed: (data.guideNamed || []).map((re) => new RegExp(re)) };
   if (overrides) OVR = overrides;
@@ -14,20 +18,20 @@ export function packagingInfo() { return PK ? { boxes: PK.boxes, groups: PK.grou
 
 /** The packing from the guide (and its family rules), ignoring admin changes. */
 export function guideGroupFor(part) {
-  const p = String(part || '').toUpperCase();
+  const p = guideName(part);
   if (PK.noShip.some((re) => re.test(p))) return 'none';
   for (const [re, g] of PK.partGroups) if (re.test(p)) return g;
   return null;
 }
 /** True when the Shipping and Packaging Guide itself names this part (or it ships nothing). */
 export function inGuide(part) {
-  const p = String(part || '').toUpperCase();
+  const p = guideName(part);
   return PK.noShip.some((re) => re.test(p)) || PK.guideNamed.some((re) => re.test(p));
 }
 export function groupLabel(g) { return g.startsWith('box:') ? `1 ${g.slice(4)} box each` : (PK.groups[g] && PK.groups[g].label) || g; }
 export function groupFor(part) {
-  const p = String(part || '').toUpperCase();
-  if (OVR[p]) return OVR[p];
+  const p = guideName(part); const named = String(part || '').trim().toUpperCase();
+  if (OVR[named] || OVR[p]) return OVR[named] || OVR[p];
   if (PK.noShip.some((re) => re.test(p))) return 'none';
   for (const [re, g] of PK.partGroups) if (re.test(p)) return g;
   return null;
@@ -71,7 +75,7 @@ export function packOrder(lines) {
     const g = groupFor(l.part);
     if (!g) { unknown.push(l.part); continue; }
     if (g === 'none') continue;
-    if (!OVR[String(l.part).toUpperCase()] && !inGuide(l.part)) assumed.push({ part: String(l.part).toUpperCase(), packedAs: groupLabel(g) });
+    if (!OVR[String(l.part).toUpperCase()] && !OVR[guideName(l.part)] && !inGuide(l.part)) assumed.push({ part: String(l.part).toUpperCase(), packedAs: groupLabel(g) });
     byGroup[g] = (byGroup[g] || 0) + qty;
     // A group whose boxes also add boxes of another group (none in the guide today).
     const grp = PK.groups[g];
