@@ -512,7 +512,15 @@ function renderHome(fromSync) {
   if (!fromSync) syncHome();
   const me = meId();
   const people = (CFG.owners || []).filter((o) => o.active !== false || o.id === me);
-  const qs = store.listQuotes().filter((q) => isMine(q, me));
+  // Sean, 15 Dec 2026: someone covering for a teammate opens that person's quotes from here. Only this tab
+  // remembers it (never "who this computer is"), so their own new quotes stay theirs.
+  let view = sessionStorage.getItem('qd.view') || ''; if (view && view !== '*' && !people.some((o) => o.id === view)) view = '';
+  if (view === me) view = '';
+  const viewName = view === '*' ? 'Everyone' : view ? (people.find((o) => o.id === view) || {}).name : '';
+  const all = store.listQuotes();
+  const qs = view === '*' ? all.filter((q) => !q.deleted) : all.filter((q) => isMine(q, view || me));
+  const ownerName = (q) => { const o = (CFG.owners || []).find((x) => x.id === (q.ownerId && q.ownerId !== '__new' ? q.ownerId : q.createdBy)); return o ? o.name : ''; };
+  const others = `<select id="q-view" aria-label="See someone else's quotes"><option value="">${view ? 'Back to my quotes' : 'See someone else\'s quotes'}</option>${people.filter((o) => o.id !== me).map((o) => `<option value="${esc(o.id)}" ${o.id === view ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}<option value="*" ${view === '*' ? 'selected' : ''}>Everyone</option></select>`;
   const who = `<select id="q-me" aria-label="Whose quotes"><option value="">Choose your name</option>${people.map((o) => `<option value="${esc(o.id)}" ${o.id === me ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select>`;
   app.innerHTML = `<div class="page narrow home">
     <div class="hero">
@@ -541,8 +549,9 @@ function renderHome(fromSync) {
       </button>
     </div>
     <section class="recent">
-      <div class="recent-head"><h2>Your quotes</h2>${qs.length > 3 ? '<input type="search" id="q-search" placeholder="Find a quote" aria-label="Find a quote">' : ''}${who}</div>
-      ${!me ? '<div class="empty">Choose your name above to see your quotes. This computer remembers it.</div>' : qs.length ? `<div class="recent-list">${qs.map(quoteRow).join('')}</div>` : `<div class="empty">${SYNCED || !SERVER.quotes ? 'Quotes you start are saved automatically and listed here, on any computer.' : 'Loading your quotes…'}</div>`}
+      <div class="recent-head"><h2>${view === '*' ? 'Everyone\'s quotes' : view ? `${esc(viewName)}'s quotes` : 'Your quotes'}</h2>${qs.length > 3 ? '<input type="search" id="q-search" placeholder="Find a quote" aria-label="Find a quote">' : ''}${others}${view ? '<button class="btn ghost" data-action="view-mine" id="q-mine">Back to my quotes</button>' : who}</div>
+      ${view ? (qs.length ? `<div class="recent-list">${qs.map((q) => quoteRow(q, view === '*' ? ownerName(q) : '')).join('')}</div>` : `<div class="empty">${esc(viewName)} has no saved quotes${SYNCED || !SERVER.quotes ? '' : ' yet (loading…)'}.</div>`)
+      : !me ? '<div class="empty">Choose your name above to see your quotes. This computer remembers it.</div>' : qs.length ? `<div class="recent-list">${qs.map((q) => quoteRow(q)).join('')}</div>` : `<div class="empty">${SYNCED || !SERVER.quotes ? 'Quotes you start are saved automatically and listed here, on any computer.' : 'Loading your quotes…'}</div>`}
     </section></div>`;
   const drop = $('#drop'); const inp = $('#sf-file');
   inp.addEventListener('change', () => inp.files[0] && importSalesforce(inp.files[0]));
@@ -551,12 +560,14 @@ function renderHome(fromSync) {
   drop.addEventListener('dragleave', () => drop.classList.remove('over'));
   drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('over'); const f = e.dataTransfer.files[0]; if (f) importSalesforce(f); });
   const sel = $('#q-me'); if (sel) sel.addEventListener('change', () => { const had = meId(); store.setPrefs({ ownerId: sel.value }); if (!had) claimLocalQuotes(); renderHome(true); });
+  const v = $('#q-view'); if (v) v.addEventListener('change', () => { if (v.value) sessionStorage.setItem('qd.view', v.value); else sessionStorage.removeItem('qd.view'); renderHome(true); });
+  const vm = $('#q-mine'); if (vm) vm.addEventListener('click', () => { sessionStorage.removeItem('qd.view'); renderHome(true); });
   const s = $('#q-search'); if (s) s.addEventListener('input', () => { const t = s.value.toLowerCase(); document.querySelectorAll('.recent-row').forEach((r) => r.classList.toggle('hidden', !r.textContent.toLowerCase().includes(t))); });
 }
-function quoteRow(q) {
+function quoteRow(q, who) {
   const ev = safeEval(q);
   const [label, kind] = stage(q, ev);
-  return `<a class="recent-row" href="#/q/${esc(q.id)}/${esc(q.step || 'customer')}"><div class="grow"><div class="t">${esc(q.customer || 'Untitled quote')} <span class="muted">${esc(q.sfQuote || q.customerRef || '')}</span></div><div class="small muted">${esc(q.request || '')}${q.updatedAt ? ' · ' + esc(longDate(q.updatedAt.slice(0, 10))) : ''}</div></div><div class="amt">${ev ? money(ev.calc.total) : ''}</div><div class="stat"><span class="pill ${kind}">${esc(label)}</span>${expiryPill(ev)}</div></a>`;
+  return `<a class="recent-row" href="#/q/${esc(q.id)}/${esc(q.step || 'customer')}"><div class="grow"><div class="t">${esc(q.customer || 'Untitled quote')} <span class="muted">${esc(q.sfQuote || q.customerRef || '')}</span></div><div class="small muted">${who ? esc(who) + ' · ' : ''}${esc(q.request || '')}${q.updatedAt ? ' · ' + esc(longDate(q.updatedAt.slice(0, 10))) : ''}</div></div><div class="amt">${ev ? money(ev.calc.total) : ''}</div><div class="stat"><span class="pill ${kind}">${esc(label)}</span>${expiryPill(ev)}</div></a>`;
 }
 // Sean, 4 Dec: flag a quote in its last 7 days, from the "Valid until" date on the document (quote date plus the
 // validity), whatever its status.
