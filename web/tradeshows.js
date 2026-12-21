@@ -155,8 +155,8 @@ function closeMenu(focus) {
 function openMenu() {
   const m = document.getElementById('ts-menu'); const n = shown().length;
   if (!m.hidden) return closeMenu();
-  m.innerHTML = `<button type="button" data-ts="dl" data-v="xlsx" ${n ? '' : 'disabled'}><b>Excel</b><span>To edit, sort and filter</span></button>
-    <button type="button" data-ts="dl" data-v="pdf" ${n ? '' : 'disabled'}><b>PDF</b><span>To read, print or send</span></button>
+  m.innerHTML = `<button type="button" data-ts="dl" data-v="xlsx" ${n ? '' : 'disabled'}><b>Excel</b><span>Travel board and a list to edit</span></button>
+    <button type="button" data-ts="dl" data-v="pdf" ${n ? '' : 'disabled'}><b>PDF</b><span>The year on a page, to print or send</span></button>
     <div class="ts-menu-note">${n ? `${esc(scopeText(n))}` : 'No shows on the page to download'}</div>`;
   m.hidden = false; document.querySelector('[data-ts="dl-menu"]').setAttribute('aria-expanded', 'true');
   m.querySelector('button:not(:disabled)')?.focus();
@@ -177,7 +177,7 @@ async function exportShows(kind) {
     const name = `AdNav Trade Shows ${asOf}`;
     if (kind === 'xlsx') {
       const { tradeShowXlsx } = await import('./core/tradeshow-xlsx.js');
-      ctx.download(await tradeShowXlsx(rows, opts, window.JSZip), `${name}.xlsx`, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      ctx.download(await tradeShowXlsx(rows, { ...opts, people: S.data.people.map(fullName) }, window.JSZip), `${name}.xlsx`, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     } else {
       if (!window.jspdf) await new Promise((ok, bad) => { const sc = document.createElement('script'); sc.src = 'vendor/jspdf.umd.min.js'; sc.onload = ok; sc.onerror = () => bad(new Error('the PDF maker did not load')); document.head.appendChild(sc); });
       const [{ tradeShowPdf }, medium, bold] = await Promise.all([import('./core/tradeshow-pdf.js'), bytesOf('vendor/fonts/Urbanist-Medium.ttf'), bytesOf('vendor/fonts/Urbanist-Bold.ttf')]);
