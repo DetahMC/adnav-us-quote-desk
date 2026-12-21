@@ -57,12 +57,30 @@ export function tradeShowPdf(rows, opts, JsPDF) {
     }
     return list.length ? (line + 1) * 18 - 3 : 0;
   };
+  let pad = 12; // space above and below the words in a row, together
   const measure = (r) => {
     font(10.5, true, C.ink); const name = wrap(r.name, WIDE.show);
     font(8.5, false, C.ink3); const notes = wrap([r.booth, r.notes].filter(Boolean).join('. ').replace(/\.\. /g, '. '), WIDE.notes);
     const nameH = name.length * 12.5 + (r.city ? 11 : 0);
-    return { name, notes, nameH, h: Math.max(nameH, notes.length * 10.8, chips(r), 16) + 12 };
+    return { name, notes, nameH, h: Math.max(nameH, notes.length * 10.8, chips(r), 16) + pad };
   };
+
+  // How many shows land on each page at the current spacing (the same sums as the drawing below).
+  const plan = () => {
+    const pages = [0]; let at = 86 + 28;
+    rows.forEach((r, i) => {
+      const { h } = measure(r); const starts = !i || rows[i - 1].month !== r.month;
+      if (at + h + (starts ? 18 : 0) > FLOOR) { pages.push(0); at = 46 + 28 + 18; } else if (starts) at += 18;
+      at += h; pages[pages.length - 1]++;
+    });
+    return pages;
+  };
+  // A last page with only a few shows on it is pulled back onto the page before by setting the rows a little tighter.
+  const loose = plan();
+  if (loose.length > 1 && loose.at(-1) <= 5) {
+    while (pad > 6 && plan().length === loose.length) pad -= 1;
+    if (plan().length === loose.length) pad = 12;
+  }
 
   // ------------------------------------------------------------ the shows
   band('Trade shows', true);

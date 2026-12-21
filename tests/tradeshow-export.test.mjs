@@ -70,3 +70,9 @@ test('PDF: every show, and the people and open items at the end; long lists run 
   for (const r of many) assert.ok(shows.includes(r.name), r.name);
   assert.ok(long.filter((t) => t.startsWith('People')).length > 1);
 });
+
+test('PDF: a few shows too many for the page are set tighter, not left alone on a page of their own', () => {
+  const fonts = { medium: file('vendor/fonts/Urbanist-Medium.ttf').toString('base64'), bold: file('vendor/fonts/Urbanist-Bold.ttf').toString('base64') };
+  const pagesFor = (n) => { const list = exportRows(Array.from({ length: n }, (_, i) => show({ name: `Show ${i}`, city: 'Tampa, FL', start: '2027-03-10', status: 'no' })), () => ''); return (Buffer.from(tradeShowPdf(list, { ...opts, fonts }, jsPDF)).toString('latin1').match(/\/Type \/Page\b(?!s)/g) || []).length; };
+  assert.deepEqual([12, 13, 14, 24].map(pagesFor), [1, 1, 1, 2]);
+});
