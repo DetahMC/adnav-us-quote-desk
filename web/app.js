@@ -225,7 +225,7 @@ function route() {
   const tab = h.startsWith('#/settings') ? 'settings' : h.startsWith('#/prices') ? 'prices' : h.startsWith('#/trade-shows') ? 'tradeshows' : 'quotes';
   document.querySelectorAll('.top-nav a').forEach((a) => a.classList.toggle('on', a.dataset.nav === tab));
   leaveTradeShows();
-  if (tab === 'tradeshows') { Q = null; return renderTradeShows({ app, toast, owners: () => CFG.owners || [] }); }
+  if (tab === 'tradeshows') { Q = null; return renderTradeShows({ app, toast, download, owners: () => CFG.owners || [] }); }
   if (tab === 'prices') { Q = null; return renderPrices(); }
   let m = /^#\/q\/([^/]+)(?:\/([a-z]+))?$/.exec(h);
   if (m) {

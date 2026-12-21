@@ -826,7 +826,7 @@ button.choice { text-align: left; padding-left: 16px; font: inherit; color: inhe
 .ts-page .qhead { align-items: flex-end; }
 .ts-kpi { display: flex; gap: 22px; color: var(--on-dark-2); font-weight: 600; font-size: 15px; flex-wrap: wrap; }
 .ts-kpi b { color: #fff; font-size: 22px; margin-right: 3px; font-weight: 800; }
-.ts-card { overflow: hidden; }
+.ts-card { overflow: visible; }
 .ts-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 16px 20px; border-bottom: 1px solid var(--line); }
 .ts-bar select { width: auto; min-width: 190px; }
 .ts-bar input[type=search] { width: 240px; min-height: 42px; }
@@ -857,6 +857,13 @@ button.choice { text-align: left; padding-left: 16px; font: inherit; color: inhe
 .ts-add { color: var(--ink-3); font-size: 13.5px; }
 tr:hover .ts-add { color: var(--accent); }
 .ts-booth { display: inline-block; padding: 1px 8px; margin-right: 4px; border-radius: 5px; background: var(--tint); color: var(--ink-2); font-weight: 700; font-size: 12px; }
+.ts-dl { position: relative; }
+.ts-menu { position: absolute; z-index: 20; top: calc(100% + 8px); right: 0; width: 264px; padding: 8px; background: #fff; border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--sh-2); }
+.ts-menu button { display: block; width: 100%; padding: 10px 12px; border: 0; border-radius: 8px; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.ts-menu button:hover:not(:disabled), .ts-menu button:focus-visible { background: var(--accent-soft); }
+.ts-menu button:disabled { opacity: .5; cursor: default; }
+.ts-menu b { display: block; font-size: 15px; } .ts-menu button span { color: var(--ink-3); font-size: 13px; }
+.ts-menu-note { margin: 6px 4px 2px; padding: 9px 8px 4px; border-top: 1px solid var(--line-2); color: var(--ink-3); font-size: 12.5px; line-height: 1.4; }
 .ts-none { padding: 34px; text-align: center; color: var(--ink-3); }
 .ts-link { border: 0; background: none; padding: 0; font: inherit; font-weight: 700; color: var(--accent); cursor: pointer; }
 .ts-link.danger, .btn.ghost.danger { color: var(--bad); }
@@ -891,6 +898,7 @@ body.ts-locked { overflow: hidden; }
 .ts-prow { display: flex; align-items: center; gap: 8px; }
 @media (max-width: 860px) {
   .ts-bar input[type=search], .ts-bar select { width: 100%; }
+  .ts-bar { position: relative; } .ts-dl { position: static; } .ts-menu { top: auto; right: 20px; margin-top: 8px; }
   .ts-table thead { display: none; }
   .ts-table, .ts-table tbody, .ts-table tr, .ts-table td { display: block; width: auto !important; }
   .ts-table tr[data-ts="open"] { display: grid; grid-template-columns: 1fr auto; padding: 12px 14px; border-bottom: 1px solid var(--line-2); }

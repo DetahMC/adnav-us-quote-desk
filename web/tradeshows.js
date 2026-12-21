@@ -3,16 +3,14 @@
 // Every change is one small request (server/tradeshows.js) that is saved for everyone straight away, in the
 // private data repository, so nothing is lost on a deploy. Other people's changes appear within 20 seconds.
 
+import { STATUS, BOOTH, dateText, byDate, groupOf, groupName, exportRows } from './core/tradeshow-model.js';
+
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const MONTH_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const STATUS = [['yes', 'Going'], ['maybe', 'Maybe'], ['no', 'Not going']];
-const BOOTH = [['booth', 'Booth'], ['floor', 'Walking the floor'], ['', 'Not decided']];
 const MIRROR = 'qd-tradeshows';
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 let S = null; // { data:{shows,people}, seeded, updated, storage }
-let ctx = null; // { app, toast, owners() }
+let ctx = null; // { app, toast, owners(), download(bytes, name, type) }
 let view = { filter: 'all', person: '', q: '', past: false };
 let panel = null; // { kind:'show', id|null, draft } | { kind:'people' }
 let poll = null; let saving = 0; let pendingTimers = {};
@@ -28,20 +26,6 @@ const api = async (body) => {
 };
 
 // ---------------------------------------------------------------- dates
-const parts = (iso) => { const [y, m, d] = iso.split('-').map(Number); return { y, m: m - 1, d }; };
-function dateText(s) {
-  if (s.start) {
-    const a = parts(s.start);
-    if (!s.end || s.end === s.start) return `${MON[a.m]} ${a.d}${s.end ? '' : s.month === 'start' ? '' : ''}`;
-    const b = parts(s.end);
-    return a.m === b.m && a.y === b.y ? `${MON[a.m]} ${a.d}–${b.d}` : `${MON[a.m]} ${a.d} – ${MON[b.m]} ${b.d}`;
-  }
-  if (s.month) return `${MON[+s.month.slice(5) - 1]} · dates TBD`;
-  return 'Dates TBD';
-}
-const sortKey = (s) => s.start || (s.month ? `${s.month}-99` : '9999');
-const groupOf = (s) => (s.start ? s.start.slice(0, 7) : s.month || '');
-const groupName = (g) => (g ? `${MONTH_LONG[+g.slice(5) - 1]} ${g.slice(0, 4)}` : 'Dates not set');
 const isPast = (s) => { const last = s.end || s.start; return !!last && last < today(); };
 
 // ---------------------------------------------------------------- people
@@ -104,7 +88,7 @@ function visible() {
   return S.data.shows.filter((s) => (view.filter === 'all' || s.status === view.filter)
     && (!view.person || s.everyone || s.people.includes(view.person))
     && (!q || `${s.name} ${s.city} ${s.notes}`.toLowerCase().includes(q)))
-    .sort((a, b) => sortKey(a).localeCompare(sortKey(b)) || (a.end || a.start).localeCompare(b.end || b.start) || a.name.localeCompare(b.name));
+    .sort(byDate);
 }
 
 function draw() {
@@ -121,6 +105,7 @@ function draw() {
         <select id="ts-person" aria-label="Who is attending"><option value="">Anyone attending</option>${S.data.people.map((p) => `<option value="${esc(p.id)}" ${view.person === p.id ? 'selected' : ''}>${esc(fullName(p))}</option>`).join('')}</select>
         <input type="search" id="ts-q" placeholder="Search shows or cities" value="${esc(view.q)}" aria-label="Search shows or cities">
         <span class="grow"></span>
+        <div class="ts-dl"><button type="button" class="btn" data-ts="dl-menu" aria-haspopup="true" aria-expanded="false">${DOWN} Download</button><div class="ts-menu" id="ts-menu" hidden></div></div>
         <button type="button" class="btn" data-ts="people">People</button>
         <button type="button" class="btn primary" data-ts="add">+ Add a show</button>
       </div>
@@ -151,6 +136,58 @@ function drawTable() {
   const shows = S.data.shows; const n = (st) => shows.filter((s) => s.status === st && !isPast(s)).length;
   const k = document.getElementById('ts-kpi'); if (k) k.innerHTML = `<span><b>${shows.filter((s) => !isPast(s)).length}</b> upcoming</span><span><b>${n('yes')}</b> going</span><span><b>${n('maybe')}</b> maybe</span><span><b>${n('no')}</b> not going</span>`;
   mark();
+}
+
+// ---------------------------------------------------------------- download (Excel or PDF, Sean 21 Dec 2026)
+// The files hold the shows the page is showing: filters, search and the past-shows switch all count, and the menu
+// says so before anyone downloads. The file code and the PDF library load only when they are first needed.
+const DOWN = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12M7 11l5 5 5-5"/><path d="M5 20h14"/></svg>';
+const shown = () => visible().filter((s) => view.past || !isPast(s));
+function scopeText(n) {
+  const by = [view.filter !== 'all' && STATUS.find((x) => x[0] === view.filter)[1], view.person && person(view.person) && fullName(person(view.person)), view.q.trim() && `“${view.q.trim()}”`].filter(Boolean);
+  const kind = view.past ? 'show' : 'upcoming show';
+  return by.length ? `${n} ${kind}${n === 1 ? '' : 's'}: ${by.join(', ')}` : n === 1 ? `1 ${kind}` : `All ${n} ${kind}s`;
+}
+function closeMenu(focus) {
+  const m = document.getElementById('ts-menu'); if (!m || m.hidden) return;
+  m.hidden = true; const b = document.querySelector('[data-ts="dl-menu"]'); b?.setAttribute('aria-expanded', 'false'); if (focus) b?.focus();
+}
+function openMenu() {
+  const m = document.getElementById('ts-menu'); const n = shown().length;
+  if (!m.hidden) return closeMenu();
+  m.innerHTML = `<button type="button" data-ts="dl" data-v="xlsx" ${n ? '' : 'disabled'}><b>Excel</b><span>To edit, sort and filter</span></button>
+    <button type="button" data-ts="dl" data-v="pdf" ${n ? '' : 'disabled'}><b>PDF</b><span>To read, print or send</span></button>
+    <div class="ts-menu-note">${n ? `${esc(scopeText(n))}` : 'No shows on the page to download'}</div>`;
+  m.hidden = false; document.querySelector('[data-ts="dl-menu"]').setAttribute('aria-expanded', 'true');
+  m.querySelector('button:not(:disabled)')?.focus();
+}
+const bytesOf = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error('a file it needs did not load'); return new Uint8Array(await r.arrayBuffer()); };
+const base64 = (u8) => { let s = ''; for (let i = 0; i < u8.length; i += 8192) s += String.fromCharCode(...u8.subarray(i, i + 8192)); return btoa(s); };
+let exporting = false;
+async function exportShows(kind) {
+  if (exporting) return; exporting = true;
+  const btn = document.querySelector('[data-ts="dl-menu"]'); closeMenu(true);
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner sm"></span> Building…'; }
+  try {
+    await refresh(); // someone else may have changed a show in the last few seconds
+    const list = shown(); const asOf = today();
+    if (!list.length) throw new Error('there are no shows on the page');
+    const rows = exportRows(list, (id) => { const p = person(id); return p ? fullName(p) : ''; });
+    const opts = { asOf, scope: scopeText(list.length), logo: await bytesOf('logo.png') };
+    const name = `AdNav Trade Shows ${asOf}`;
+    if (kind === 'xlsx') {
+      const { tradeShowXlsx } = await import('./core/tradeshow-xlsx.js');
+      ctx.download(await tradeShowXlsx(rows, opts, window.JSZip), `${name}.xlsx`, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    } else {
+      if (!window.jspdf) await new Promise((ok, bad) => { const sc = document.createElement('script'); sc.src = 'vendor/jspdf.umd.min.js'; sc.onload = ok; sc.onerror = () => bad(new Error('the PDF maker did not load')); document.head.appendChild(sc); });
+      const [{ tradeShowPdf }, medium, bold] = await Promise.all([import('./core/tradeshow-pdf.js'), bytesOf('vendor/fonts/Urbanist-Medium.ttf'), bytesOf('vendor/fonts/Urbanist-Bold.ttf')]);
+      ctx.download(tradeShowPdf(rows, { ...opts, fonts: { medium: base64(medium), bold: base64(bold) } }, window.jspdf.jsPDF), `${name}.pdf`, 'application/pdf');
+    }
+    ctx.toast(`${kind === 'pdf' ? 'PDF' : 'Excel file'} downloaded`);
+  } catch (e) { ctx.toast(`Not downloaded: ${e.message}. Try again.`); } finally {
+    exporting = false;
+    if (btn) { btn.disabled = false; btn.innerHTML = `${DOWN} Download`; }
+  }
 }
 
 function ago(iso) {
@@ -262,6 +299,7 @@ function bind() {
   document.addEventListener('change', onChange);
   document.addEventListener('keydown', (e) => {
     if (!S || !ctx || !document.querySelector('.ts-page')) return;
+    if (e.key === 'Escape') closeMenu(true);
     if (e.key === 'Escape' && panel) { e.preventDefault(); closePanel(); }
     if (e.key === 'Enter' && e.target.matches?.('tr[data-ts="open"]')) openShow(e.target.dataset.id);
     if (e.key === 'Enter' && e.target.id === 'ts-new-name') { e.preventDefault(); addPerson(); }
@@ -278,10 +316,13 @@ function setField(k, v, typed) {
 }
 async function onClick(e) {
   if (!document.querySelector('.ts-page')) return;
+  if (!e.target.closest('.ts-dl')) closeMenu();
   const t = e.target.closest('[data-ts]'); if (!t) return;
   const a = t.dataset.ts;
   if (a === 'status' || a === 'who-add' || a === 'everyone' || a === 'pending') return; // handled on change
   if (a === 'open') { if (e.target.closest('select')) return; return openShow(t.dataset.id); }
+  if (a === 'dl-menu') return openMenu();
+  if (a === 'dl') return exportShows(t.dataset.v);
   if (a === 'filter') { view.filter = t.dataset.v; document.querySelectorAll('[data-ts="filter"]').forEach((b) => { b.classList.toggle('on', b === t); b.setAttribute('aria-pressed', b === t); }); return drawTable(); }
   if (a === 'past') { view.past = !view.past; return drawTable(); }
   if (a === 'clear') { view = { ...view, filter: 'all', person: '', q: '' }; return draw(); }

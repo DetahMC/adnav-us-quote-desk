@@ -18,6 +18,8 @@ Worked out automatically:
 - **Delivery terms**: FCA, CPT, FOB Origin, DAP and FOB Destination, as the Bid Template v2 sets them out. DAP and FOB Destination need the freight figure from Beth Barrett; an estimate allows FCA or CPT only.
 - **Packing** follows the Shipping and Packaging Guide re-sent on 2 December 2026: Compass cables always follow the Large cables rule. A GNSS Compass Evaluation Kit (not in the guide) packs as one Compass box and is flagged as assumed. Pricing rules, gates and approvals live in `web/core/rules.js`.
 
+- **Trade shows downloads** (`web/tradeshows.js`): the Trade shows page downloads as Excel (`web/core/tradeshow-xlsx.js`: one table with real dates, pick lists and filters, plus a sheet of each person's shows that follows any edit) or PDF (`web/core/tradeshow-pdf.js`). Both are built in the browser and hold the shows the page is showing.
+
 Quotes save automatically in each user's browser (quotes in localStorage, uploaded files in IndexedDB). Shared settings (account owners, tax setup, packing, remembered customers) are kept on the server. Nothing is sent to Salesforce, SharePoint or Outlook. The app only produces files.
 
 ## Run it
