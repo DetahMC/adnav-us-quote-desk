@@ -71,3 +71,36 @@ export function clashes(rows) {
 }
 
 export const counts = (rows) => ({ total: rows.length, yes: rows.filter((r) => r.status === 'yes').length, maybe: rows.filter((r) => r.status === 'maybe').length, no: rows.filter((r) => r.status === 'no').length });
+
+/** How long a show lasts, in days (0 while its dates are not known). */
+export const daysOf = (r) => (r.start ? Math.round((Date.parse(r.end || r.start) - Date.parse(r.start)) / 864e5) + 1 : 0);
+/** First names, or the full name where two people share a first name: { 'Bob Pyne': 'Bob' }. */
+export function shortNames(names) {
+  const first = (n) => n.split(' ')[0]; const all = names.map(first);
+  return Object.fromEntries(names.map((n) => [n, all.filter((f) => f === first(n)).length > 1 ? n : first(n)]));
+}
+/** The days inside a month heading: "12–14", "29 – Dec 3", or "TBD". */
+export function dayText(r) {
+  if (!r.start) return 'TBD';
+  const a = parts(r.start); const b = parts(r.end || r.start);
+  return r.end && r.end !== r.start ? (a.m === b.m && a.y === b.y ? `${a.d}–${b.d}` : `${a.d} – ${MON[b.m]} ${b.d}`) : String(a.d);
+}
+/** Every month from the first show to the last, shows or not: ['2027-01', ...]. */
+export function monthSpan(rows) {
+  const has = rows.map((r) => r.month).filter(Boolean).sort(); if (!has.length) return [];
+  const out = []; let [y, m] = has[0].split('-').map(Number);
+  for (let g = has[0]; g <= has.at(-1); g = `${y}-${String(m).padStart(2, '0')}`) { out.push(g); if (++m > 12) { m = 1; y++; } }
+  return out;
+}
+/** What someone has to do next, soonest first: [{ title, text }]. */
+export function attention(rows) {
+  const out = [];
+  for (const r of rows.filter((x) => x.status === 'yes')) {
+    const more = r.seats && !r.everyone ? r.seats - r.who.length : 0; const at = r.start ? `${r.dates} · ` : '';
+    if (!r.everyone && !r.who.length) out.push({ r, title: r.name, text: `${at}Name who is going` });
+    else if (more > 0) out.push({ r, title: r.name, text: `${at}Name ${more} more (${r.who.length} of ${r.seats} so far)` });
+    if (!r.start) out.push({ r, title: r.name, text: `Confirm the dates (${r.month ? `expected ${groupName(r.month)}` : 'no month yet'})` });
+  }
+  for (const c of clashes(rows)) out.push({ r: c.a, title: `${c.name} is double-booked`, text: `${c.a.name} (${c.a.dates}) and ${c.b.name} (${c.b.dates})` });
+  return out.sort((a, b) => rows.indexOf(a.r) - rows.indexOf(b.r));
+}
