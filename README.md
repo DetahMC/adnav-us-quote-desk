@@ -38,7 +38,7 @@ npm start            # http://localhost:8080
 2. Nothing to fill in. FedEx account rates and nationwide sales tax are built in. Optional extras (all can stay unset): `GITHUB_TOKEN` (a fine-grained token with **Contents: read and write** on this repository, so shared settings survive restarts of the free plan; without it, Settings > Backup covers that), `SITE_PASSWORD` (a team password on the whole site) and `ADMIN_PASSWORD` (a password for Settings).
 3. Click **Apply**. The first build takes about 5 minutes. The site is then at `https://us-quote-desk.onrender.com` (or similar).
 
-**Updates are automatic:** every change pushed to `main` on GitHub rebuilds and replaces the live site within about 5 minutes, with nothing to click. Settings shows the site version (the commit) that is running.
+**Updates are automatic:** every change pushed to `main` on GitHub rebuilds and replaces the live site within about 5 minutes, with nothing to click. Settings shows the site version (the commit) that is running. If an update fails, Render keeps the previous version running, so a merge alone does not mean a change is live: compare `version` at `/api/health` with the latest commit on `main`. The next push to `main` tries again.
 
 The free plan sleeps after 15 minutes without visitors, and the first visit after that takes about a minute. PDF conversion takes about 12 seconds on the free plan.
 
