@@ -155,12 +155,14 @@ function closeMenu(focus) {
 function openMenu() {
   const m = document.getElementById('ts-menu'); const n = shown().length;
   if (!m.hidden) return closeMenu();
-  m.innerHTML = `<button type="button" data-ts="dl" data-v="xlsx" ${n ? '' : 'disabled'}><b>Excel</b><span>Travel board and a list to edit</span></button>
-    <button type="button" data-ts="dl" data-v="pdf" ${n ? '' : 'disabled'}><b>PDF</b><span>The year on a page, to print or send</span></button>
+  m.innerHTML = `<button type="button" data-ts="dl" data-v="xlsx" ${n ? '' : 'disabled'}><b>Excel</b><span>A list to edit, and who goes where</span></button>
+    <button type="button" data-ts="dl" data-v="pdf" ${n ? '' : 'disabled'}><b>PDF</b><span>The same, to print or send</span></button>
     <div class="ts-menu-note">${n ? `${esc(scopeText(n))}` : 'No shows on the page to download'}</div>`;
   m.hidden = false; document.querySelector('[data-ts="dl-menu"]').setAttribute('aria-expanded', 'true');
   m.querySelector('button:not(:disabled)')?.focus();
 }
+const bytesOf = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error('a file it needs did not load'); return new Uint8Array(await r.arrayBuffer()); };
+const base64 = (u8) => { let s = ''; for (let i = 0; i < u8.length; i += 8192) s += String.fromCharCode(...u8.subarray(i, i + 8192)); return btoa(s); };
 let exporting = false;
 async function exportShows(kind) {
   if (exporting) return; exporting = true;
@@ -171,15 +173,15 @@ async function exportShows(kind) {
     const list = shown(); const asOf = today();
     if (!list.length) throw new Error('there are no shows on the page');
     const rows = exportRows(list, (id) => { const p = person(id); return p ? fullName(p) : ''; });
-    const opts = { asOf, scope: scopeText(list.length) };
+    const opts = { asOf, scope: scopeText(list.length), logo: await bytesOf('logo.png') };
     const name = `AdNav Trade Shows ${asOf}`;
     if (kind === 'xlsx') {
       const { tradeShowXlsx } = await import('./core/tradeshow-xlsx.js');
-      ctx.download(await tradeShowXlsx(rows, opts, window.JSZip), `${name}.xlsx`, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      ctx.download(await tradeShowXlsx(rows, { ...opts, people: S.data.people.map(fullName) }, window.JSZip), `${name}.xlsx`, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     } else {
       if (!window.jspdf) await new Promise((ok, bad) => { const sc = document.createElement('script'); sc.src = 'vendor/jspdf.umd.min.js'; sc.onload = ok; sc.onerror = () => bad(new Error('the PDF maker did not load')); document.head.appendChild(sc); });
-      const { tradeShowPdf } = await import('./core/tradeshow-pdf.js');
-      ctx.download(tradeShowPdf(rows, opts, window.jspdf.jsPDF), `${name}.pdf`, 'application/pdf');
+      const [{ tradeShowPdf }, medium, bold] = await Promise.all([import('./core/tradeshow-pdf.js'), bytesOf('vendor/fonts/Urbanist-Medium.ttf'), bytesOf('vendor/fonts/Urbanist-Bold.ttf')]);
+      ctx.download(tradeShowPdf(rows, { ...opts, fonts: { medium: base64(medium), bold: base64(bold) } }, window.jspdf.jsPDF), `${name}.pdf`, 'application/pdf');
     }
     ctx.toast(`${kind === 'pdf' ? 'PDF' : 'Excel file'} downloaded`);
   } catch (e) { ctx.toast(`Not downloaded: ${e.message}. Try again.`); } finally {
