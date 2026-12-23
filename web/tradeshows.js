@@ -155,8 +155,8 @@ function closeMenu(focus) {
 function openMenu() {
   const m = document.getElementById('ts-menu'); const n = shown().length;
   if (!m.hidden) return closeMenu();
-  m.innerHTML = `<button type="button" data-ts="dl" data-v="xlsx" ${n ? '' : 'disabled'}><b>Excel</b><span>Travel board and a list to edit</span></button>
-    <button type="button" data-ts="dl" data-v="pdf" ${n ? '' : 'disabled'}><b>PDF</b><span>The year on a page, to print or send</span></button>
+  m.innerHTML = `<button type="button" data-ts="dl" data-v="xlsx" ${n ? '' : 'disabled'}><b>Excel</b><span>A list to edit, and who goes where</span></button>
+    <button type="button" data-ts="dl" data-v="pdf" ${n ? '' : 'disabled'}><b>PDF</b><span>The same, to print or send</span></button>
     <div class="ts-menu-note">${n ? `${esc(scopeText(n))}` : 'No shows on the page to download'}</div>`;
   m.hidden = false; document.querySelector('[data-ts="dl-menu"]').setAttribute('aria-expanded', 'true');
   m.querySelector('button:not(:disabled)')?.focus();
