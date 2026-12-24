@@ -256,3 +256,16 @@ test('names: bare address gives First Last; a D-Series named without a part list
   assert.equal(r.fields.contact.name, 'Jo Smith');
   assert.match(r.fields.unmatched.join(' '), /BOREAS-D70-MX5-BLK, BOREAS-D70-X20P-BLK/);
 });
+
+// Sean, 24 Dec 2026: a contractor's signature read "Contractor (DCS Corp)", so the quote, its folders and its files
+// carried that name although the address block (and the Bill to) said "DCS Corporation".
+test('contractor signature: the company is the name in the brackets, spelled as in the address block', () => {
+  const mail = (sig, block = '') => `From: Jo Smith <jo.smith.ctr@agency.example>\nSubject: quote\n\nHi,\nPlease quote 2 CERTUS-MINI-N.\n${block}\nThanks,\n\nJo Smith\nProgram Manager\n${sig}\n(555) 555-0100\n`;
+  const block = '\nPlease address the quote to:\nOrbital Corporation\n100 Example Parkway, Suite 5\nOrlando, FL 32819\n';
+  const customer = (...a) => parseRequestEmail(mail(...a), parts, { today }).fields.customer;
+  assert.equal(customer('Contractor (Orbital Corp)', block), 'Orbital Corporation');
+  assert.equal(customer('Contractor (Orbital Corp)'), 'Orbital Corp');
+  assert.equal(customer('Meridian Systems Inc', block), 'Meridian Systems Inc', 'a different company in the address does not replace the sender\'s');
+  const q = fromEmail(parseRequestEmail(mail('Contractor (Orbital Corp)', block), parts, { today }).fields);
+  assert.deepEqual([q.customer, q.customerFolder, q.division, q.billTo.company], ['Orbital Corporation', 'Orbital Corporation', 'Orbital Corporation Orlando', 'Orbital Corporation']);
+});

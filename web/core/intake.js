@@ -150,6 +150,11 @@ function findHits(U, M, byLen) {
   }
   return hits;
 }
+// A government contractor's signature: "Contractor (DCS Corp)". The company is the name in the brackets (Sean, 24 Dec 2026).
+const employerName = (s) => { const m = /^(?:support\s+)?contractor\s*\(([^()]+)\)$/i.exec(s); return m ? m[1].trim() : s; };
+// The same company, whichever way its legal ending is written: "DCS Corp" and "DCS Corporation".
+const coreName = (s) => String(s || '').toLowerCase().replace(/[.,]/g, '').replace(/(?:\s+(?:incorporated|inc|corporation|corp|company|co|llc|ltd|limited))+$/, '').replace(/\s+/g, ' ').trim();
+const sameCompany = (a, b) => coreName(a) !== '' && coreName(a) === coreName(b);
 function findAddresses(lines) {
   const out = [];
   const cityRe = /^(.*?[A-Za-z][A-Za-z .'-]*?),?\s+([A-Z]{2}|[A-Za-z ]{4,20}?)[,.]?\s+(\d{5})(?:-\d{4})?\b/;
@@ -241,7 +246,7 @@ export function parseRequestEmail(raw, parts, { today } = {}) {
     const sigName = String(after[0] || '').toLowerCase(); const first = String(f.contact.name || '').split(/\s+/)[0].toLowerCase();
     if (t && (!first || !sigName || sigName.startsWith(first) || first.startsWith(sigName))) f.contact.title = t.replace(/\s*[|,].*$/, '');
     const comp = after.slice(1, 6).find((x) => !/\b(manager|engineer|director|specialist|buyer|analyst|officer|lead|scientist|administrator|coordinator|president|account)\b/i.test(x) && /\b(inc|corp|corporation|llc|ltd|company|co\.|technologies|systems|labs?|laboratory|university|group|aerospace|defense|industries)\b/i.test(x) && !/@/.test(x));
-    if (comp) f.customer = comp.replace(/\s*[|].*$/, '').trim();
+    if (comp) f.customer = employerName(comp.replace(/\s*[|].*$/, '').trim());
   }
   // Phone: the last one in the email (the signature), never a FAR/DFARS clause or a part number.
   const phones = [...main.matchAll(/(?:\+?1[\s.-]?)?\(?\b(\d{3})\)?[\s.-]?(\d{3})[\s.-](\d{4})\b(?:\s*(?:x|ext\.?)\s*(\d+))?/g)].filter((m) => {
@@ -262,6 +267,10 @@ export function parseRequestEmail(raw, parts, { today } = {}) {
   const addrs = findAddresses(lines);
   f.shipTo = addrs.find((a) => a.shipTo) || addrs.find((a) => !a.billTo) || addrs[0] || null;
   f.billTo = addrs.find((a) => a.billTo && a !== f.shipTo) || null;
+  // The address block spells the same company out in full ("DCS Corporation" for a signature's "DCS Corp"): that is
+  // the name on the quote, so the heading, folders and files match the Bill to.
+  const full = [f.billTo, f.shipTo].map((a) => (a && a.company) || '').find((c) => sameCompany(c, f.customer));
+  if (full) f.customer = full;
 
   // Parts: exact price-list part numbers, with the quantity written nearest to them.
   // Header lines of quoted messages (From, Sent, To, Cc, Subject) never name what is being ordered: a subject
